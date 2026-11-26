@@ -2,7 +2,7 @@
   <a-card
     class="application-card"
     hoverable
-    @click="emits('edit')"
+    @click="!deleting && emits('edit')"
   >
     <template #cover>
       <a-image
@@ -24,18 +24,30 @@
       </a-tag>
       <TableActions class="application-card__more">
         <TableActionsItem>
-          <a-button type="text" @click="emits('edit')">
+          <a-button type="text" :disabled="deleting" @click="emits('edit')">
             <template #icon><AIcon type="EditOutlined" /></template>
             {{ $t('ProjectApplication.common.edit') }}
           </a-button>
         </TableActionsItem>
         <TableActionsItem>
-          <a-button type="text" :loading="loading" @click="emits('toggle-status')">
+          <a-button type="text" :disabled="deleting" :loading="loading" @click="emits('toggle-status')">
             <template #icon>
               <AIcon :type="item.application.status === 'enabled' ? 'StopOutlined' : 'PlayCircleOutlined'" />
             </template>
             {{ statusActionText }}
           </a-button>
+        </TableActionsItem>
+        <TableActionsItem :close-on-click="false">
+          <a-popconfirm
+            :title="deleteConfirmText"
+            :disabled="loading || opening || deleting"
+            @confirm="emits('delete')"
+          >
+            <a-button type="text" danger :disabled="loading || opening" :loading="deleting">
+              <template #icon><AIcon type="DeleteOutlined" /></template>
+              {{ $t('ProjectApplication.common.delete') }}
+            </a-button>
+          </a-popconfirm>
         </TableActionsItem>
       </TableActions>
     </div>
@@ -50,7 +62,7 @@
         :text="item.application.statusText"
         :status-names="STATUS_NAMES"
       />
-      <a-button class="application-card__open" :loading="opening" @click="emits('open')">
+      <a-button class="application-card__open" :disabled="deleting" :loading="opening" @click="emits('open')">
         {{ $t('ProjectApplication.list.open') }}
       </a-button>
     </div>
@@ -61,6 +73,7 @@
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultCover from '@authentication-manager-ui/assets/application-cover.png'
+import { applicationImage } from '../applicationModel'
 import type { ApplicationTemplate, ProjectApplication } from '../types'
 
 defineOptions({ name: 'ProjectApplicationCard' })
@@ -83,9 +96,14 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  deleting: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emits = defineEmits<{
+  delete: []
   edit: []
   open: []
   'toggle-status': []
@@ -95,8 +113,7 @@ const { t: $t } = useI18n()
 // 只有 enabled 需要绿色状态位；disabled 交给 BadgeStatus 回退为灰色。
 const STATUS_NAMES: Record<string, string> = { enabled: 'success', disabled: 'default' }
 
-// 列表封面来自模板基础图片，独立于应用和模板的图标。
-const cover = computed(() => props.item.template.coverImage || defaultCover)
+const cover = computed(() => applicationImage(props.item.application, props.item.template) || defaultCover)
 
 // 历史空类型沿用业务应用默认值；显式未知 provider 不推断类型。
 const applicationTypeText = computed(() => {
@@ -112,6 +129,10 @@ const description = computed(() =>
 const statusActionText = computed(() => $t(props.item.application.status === 'enabled'
   ? 'ProjectApplication.common.disable'
   : 'ProjectApplication.common.enable'))
+
+const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteConfirm', {
+  name: props.item.application.name,
+}))
 </script>
 
 <style scoped lang="less">
@@ -156,7 +177,7 @@ const statusActionText = computed(() => $t(props.item.application.status === 'en
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4);
 }
 
 .application-card__heading {
