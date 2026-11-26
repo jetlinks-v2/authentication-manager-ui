@@ -1,7 +1,7 @@
 import { cloneDeep } from 'lodash-es'
 import { computed, ref } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { useMenuAssetPermissionEditor } from '@jetlinks-web-core/hooks'
+import { getFixedNotificationMenuAccesses, isFixedNotificationAsset, useMenuAssetPermissionEditor } from '@jetlinks-web-core/hooks'
 import type {
   AssetTypeName,
   MenuAssetPermissionResetOptions,
@@ -40,13 +40,14 @@ interface GrantDetail {
 }
 
 interface MenuConfigMessages {
+  fixedScopeBlocked: string
   loadFailed: string
   saved: string
   notReady: string
   missingMenus: (count: number) => string
 }
 
-/** 维护模板菜单与资产权限草稿，编辑流程不改变公共编辑器的授权规则。 */
+/** 维护模板菜单与资产权限草稿；接口错误由全局 notification 提示，本地仅维护失败状态。 */
 export const useApplicationTemplateMenuConfig = (
   getTemplateId: () => string,
   messages: MenuConfigMessages,
@@ -79,9 +80,8 @@ export const useApplicationTemplateMenuConfig = (
     try {
       const response = await getAssetScopeStrategies()
       scopeStrategyOptions.value = normalizeScopeStrategyOptions(response)
-    } catch (error: any) {
+    } catch {
       scopeStrategyOptions.value = []
-      onlyMessage(error?.message || messages.loadFailed, 'error')
     } finally {
       loadingOptions.value = false
     }
@@ -133,7 +133,8 @@ export const useApplicationTemplateMenuConfig = (
         assertSuccess<MenuPermissionNode[]>(menuResponse, []),
       )
       const sourceMenus = normalizeCandidateMenus(ownMenus)
-      const grantableResponse = await getGrantableAssetAccesses(ownMenus)
+      // 无应用菜单时直接使用空候选，避免空数组请求被接口判为缺少请求体。
+      const grantableResponse = ownMenus.length ? await getGrantableAssetAccesses(ownMenus) : []
       if (sequence !== loadSequence) return
 
       const savedMenus = filterApplicationMenuInterfacePermissions(
@@ -151,9 +152,15 @@ export const useApplicationTemplateMenuConfig = (
       const editorInput: MenuAssetPermissionResetOptions = {
         menus: sourceMenus,
         grantedMenus: grantedMenus.value,
-        assetAccesses: filterAssetAccessPoliciesByMenuScope(savedAssetAccesses.value, sourceMenus),
+        // 固定资产保留历史策略用于提示，候选仍由原菜单与可授权目录决定。
+        assetAccesses: [
+          ...filterAssetAccessPoliciesByMenuScope(savedAssetAccesses.value, sourceMenus)
+            .filter(policy => !isFixedNotificationAsset(policy.assetType)),
+          ...savedAssetAccesses.value.filter(policy => isFixedNotificationAsset(policy.assetType)),
+        ],
         assetTypes: normalizeAssetTypeNames(assetTypesResponse) as AssetTypeName[],
         grantableAssets: grantableAssets.length ? grantableAssets : undefined,
+        fixedAssetGrantable: grantableAssets,
       }
       // 保存完整候选及原始回显，取消时不以只包含已选项的提交快照重建候选。
       savedEditorInput = cloneDeep(editorInput)
@@ -164,7 +171,6 @@ export const useApplicationTemplateMenuConfig = (
       if (sequence === loadSequence) {
         clearEditor()
         loadError.value = error?.message || messages.loadFailed
-        onlyMessage(loadError.value, 'error')
       }
     } finally {
       if (sequence === loadSequence) loadingEditor.value = false
@@ -198,9 +204,13 @@ export const useApplicationTemplateMenuConfig = (
     const sequence = loadSequence
     saving.value = true
     try {
-      const snapshot = editor.getSnapshot()
+      const snapshot = editor.getGrantSnapshot()
+      if (!snapshot) {
+        onlyMessage(messages.fixedScopeBlocked, 'warning')
+        return false
+      }
       const response = await saveApplicationTemplateMenus(templateId, {
-        menus: buildFullMenuGrantTree(editor.menuTree.value),
+        menus: buildFullMenuGrantTree(editor.menuTree.value, getFixedNotificationMenuAccesses(snapshot)),
         assetAccesses: buildTemplateAssetAccesses(snapshot.assetAccesses, strategyDraft.value),
       })
       assertSuccess(response, undefined)
@@ -209,8 +219,7 @@ export const useApplicationTemplateMenuConfig = (
       onlyMessage(messages.saved)
       await loadEditor()
       return true
-    } catch (error: any) {
-      onlyMessage(error?.message || messages.loadFailed, 'error')
+    } catch {
       return false
     } finally {
       saving.value = false

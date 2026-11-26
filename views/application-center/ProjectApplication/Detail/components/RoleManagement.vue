@@ -50,18 +50,7 @@
             {{ $t('ProjectApplication.common.save') }}
           </a-button>
         </div>
-        <a-spin :spinning="permissionLoading || savingPermissions">
-          <a-alert v-if="permissionError" type="error" show-icon :message="$t('ProjectApplication.role.permissionLoadFailed')">
-            <template #action><a-button size="small" @click="loadPermissions">{{ $t('ProjectApplication.list.retry') }}</a-button></template>
-          </a-alert>
-          <MenuAssetPermissionEditor v-else
-            class="permission-editor"
-            :context="editor"
-            :columns="columns"
-            :show-asset-permissions="false"
-            height="32rem"
-          />
-        </a-spin>
+        <ApplicationRolePermissions class="permission-editor" :state="permissions" />
       </main>
     </div>
     <CloudEmpty v-else :description="$t('ProjectApplication.role.empty')">
@@ -90,7 +79,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { MenuAssetPermissionEditor } from '@jetlinks-web-core/components'
+import ApplicationRolePermissions from '@authentication-manager-ui/components/ApplicationRolePermissions/index.vue'
 import type { ApplicationRole, ApplicationRoleDraft, ApplicationUser } from '../../types'
 import { useApplicationRoleManagement, type ApplicationRoleScope } from './useApplicationRoleManagement'
 
@@ -101,9 +90,8 @@ const emits = defineEmits<{
   'delete-role': [role: ApplicationRole]
 }>()
 const { t: $t } = useI18n()
-const { activeRoleId, roleModalOpen, editingRoleId, formRef, form, permissionLoading, permissionError,
-  savingPermissions, initialized, editor, activeRole, memberCount, columns, rules, savePermissions,
-  openRole, confirmRole, loadPermissions } = useApplicationRoleManagement(props, (draft, id) => emits('save-role', draft, id))
+const { activeRoleId, roleModalOpen, editingRoleId, formRef, form, permissions,
+  savingPermissions, initialized, activeRole, memberCount, rules, savePermissions, openRole, confirmRole } = useApplicationRoleManagement(props, (draft, id) => emits('save-role', draft, id))
 </script>
 
 <style scoped>
@@ -132,6 +120,7 @@ const { activeRoleId, roleModalOpen, editingRoleId, formRef, form, permissionLoa
 .permission-title h3 { margin: 0; color: var(--ink-1); font-size: var(--fs-15); }
 .permission-title span { color: var(--ink-3); font-size: var(--fs-12); }
 .permission-editor { flex: 1; min-height: 0; }
+.permission-exclusions { margin: 0 var(--space-4) var(--space-3); }
 .permission-panel :deep(.equal-height-columns) { gap: 0; }
 .permission-panel :deep(.permission-pane) { border: 0; border-radius: 0; }
 .permission-panel :deep(.equal-height-columns__pane + .equal-height-columns__pane) { border-left: 1px solid var(--line); }
