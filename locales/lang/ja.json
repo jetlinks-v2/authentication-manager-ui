@@ -3335,5 +3335,8 @@
   "privateApplication.lastLogin": "前回のログイン",
   "privateApplication.empty": "アクセスできるアプリケーションがありません。管理者に権限の割り当てを依頼してください。",
   "privateApplication.contactAdmin": "追加の権限が必要な場合は管理者にお問い合わせください。",
-  "privateOverview.edge": "エッジノード"
+  "privateOverview.edge": "エッジノード",
+  "AssetOwnership.organization": "組織",
+  "AssetOwnership.tenant": "テナント",
+  "AssetOwnership.application": "アプリケーション"
 }
