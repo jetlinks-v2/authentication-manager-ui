@@ -2,9 +2,9 @@ import { getMenuPermissionAssetTypes } from '@jetlinks-web-core/hooks/useMenuAss
 import type { MenuAssetPermissionResetOptions, MenuPermissionNode } from '@jetlinks-web-core/hooks/menuAssetPermissionEditor.types'
 
 // 这些历史菜单声明没有对应的独立资产：巡检执行结果跟随任务，热力图区域跟随空间。
+// 巡检点位由巡检模块独立注册，授权候选和已存范围均由角色编辑器保留。
 // 仅清理已确认失效的 ID，不能用 /asset/types 的缺失结果过滤暂未启动服务的有效资产。
 const retiredAssetTypes = new Set([
-  'inspectionPoint',
   'inspectionItem',
   'inspectionRule',
   'inspectionFinding',
