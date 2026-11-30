@@ -156,6 +156,8 @@
 
 全局角色的数据权限不提供「所在应用」（`supportId: business_application`），单项、批量和默认值都排除该范围。判断依据为被编辑角色的归属，不区分操作者身份；`business_application` 资产本身仍可配置其他范围。已有「所在应用」授权在无关编辑后仍保留，显式改选才替换；取消相关菜单沿用现有撤销规则。应用角色的模板展示和继承不变。
 
+新版巡检后端注册独立资产 `inspectionPoint` 并同步「巡检 → 基础配置 → 巡检点位」菜单后，角色页可以配置点位数据范围。角色加载时由 `roleAssetPermissions.ts` 保留此资产的候选及已存范围，编辑器沿用已有单选、批量设置和保存回读。旧版巡检仍提供任务和方案的数据范围。
+
 公共编辑器的 owner 投影由运行时 core 提交 `8909938` 提供，更新本模块时需同步该 core 版本。
 
 验证：模块内 `node --test tests/{globalRolePermissions,applicationRolePermissionScope,systemRoleApplications,roleAssetPermissions,menuAssetTypes}.test.mjs` 91 项通过，覆盖分组显隐、混合层级、全选隔离、隐藏授权、跨页签保存回显、范围复核及已有数据权限规则。Chromium 使用实际权限组件和 Ant Design Vue 控件、模拟授权接口，验证了双页签勾选、一次提交与重新加载回显。真实运行时角色页在未登录会话下跳转到登录页；仍需使用有 `app` 可授权菜单的测试账号核对后端候选，并在专用测试角色上保存和刷新验收。
@@ -166,9 +168,9 @@
 
 交付：实现提交 `2e733bcb`；[PR #155](https://github.com/jetlinks-v2/authentication-manager-ui/pull/155)，目标分支 `2.20`。
 
-范围为实际运行于 9100 的运行时前端 `runtime-ui/`。角色页在 `views/system/Role/Detail/components/PermissionTree.vue` 加载详情后，通过相邻 `roleAssetPermissions.ts` 清理菜单及策略中已确认失效的 `inspectionPoint`、`inspectionItem`、`inspectionRule`、`inspectionFinding`、`inspectionReport`、`aiHeatmapFloorRegion`。巡检保留任务与方案，热力图保留点位及原有空间、视频等关联资产；正常资产的原范围、菜单及按钮状态保持。只清理这六个 ID，不依据资产目录缺失删除其他资产。同步修正巡检和 AI 模块的初始化 JSON，不修改后端或运营端前端。
+范围为实际运行于 9100 的运行时前端 `runtime-ui/`。普通角色页加载授权详情后，通过 `roleAssetPermissions.ts` 清理菜单及策略中已退役的 `inspectionItem`、`inspectionRule`、`inspectionFinding`、`inspectionReport`、`aiHeatmapFloorRegion`。角色页保留服务端提供的 `inspectionPoint` 候选和策略。资产目录缺失时仍保留其他声明。
 
-存量菜单初始化可能保留历史声明，角色页兼容在展示和保存快照中清理它们，无需预先写入数据库。只修改初始化 JSON 不会自动迁移已有菜单、模板及角色数据。验证：本模块 `node --test tests/roleAssetPermissions.test.mjs` 的 6 项回归通过；9100 返回的角色组件已调用清理函数，初始化 JSON 也不再含这六个失效声明。定向严格 TypeScript 检查及 Vue SFC 编译零诊断。运行时 core 内执行 `node ../node_modules/vite/bin/vite.js build -- --module-name authentication-manager-ui` 通过（11,588 个模块，2 分 11 秒）；保留既有输出选项、CSS 注释和大包提示。以运行时编辑器执行真实授权响应，全选为 37 项，巡检仅任务/方案、热力图仅点位。三个模块 diff 检查通过；模块无独立 lint 脚本，未运行全量类型检查，可执行 `pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json`。完整浏览器页面加载超时，页面显示与真实角色保存回显尚未验收，未提交真实角色授权。
+存量菜单初始化可能保留历史声明，角色页在展示和保存快照中清理这些退役类型。点位候选依赖服务端菜单已声明 `inspectionPoint`，点位数据范围须在目标角色中保存才会生效。回归入口为 `node --test tests/roleAssetPermissions.test.mjs`。点位范围保存载荷和回显、角色与菜单编辑共 31 项回归通过，认证前端定向构建通过。本地 9100 返回现行资产和新版过滤逻辑。模块类型检查仍有 538 条诊断，修改文件无诊断。真实角色保存后可通过重新打开权限页验收回显。
 
 角色授权读取统一使用 core 的 `getMenuGrantDetail('role', roleId, query)`，对应 `GET /menu/{targetType}/{targetId}/_grant/detail`。`result.menus` 提供菜单及权限候选，顶层 `result.assetAccesses` 提供该角色的独立资产策略；不把候选列表作为已保存策略，不额外传候选展示域 `owner`。旧 `getPermissionTree_api` 仅保留菜单树返回结构的兼容适配。
 
