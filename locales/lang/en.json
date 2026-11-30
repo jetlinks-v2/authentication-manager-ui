@@ -3273,5 +3273,8 @@
   },
   "packages.ProjectHome.saasResourceDevices": "Devices",
   "packages.ProjectHome.saasDataBoard": "Data dashboards",
-  "packages.ProjectHome.saasUnitScreens": "screens"
+  "packages.ProjectHome.saasUnitScreens": "screens",
+  "AssetOwnership.organization": "Organization",
+  "AssetOwnership.tenant": "Tenant",
+  "AssetOwnership.application": "Application"
 }

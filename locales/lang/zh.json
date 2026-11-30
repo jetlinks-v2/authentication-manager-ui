@@ -3273,5 +3273,8 @@
   },
   "packages.ProjectHome.saasResourceDevices": "设备",
   "packages.ProjectHome.saasDataBoard": "数据看板",
-  "packages.ProjectHome.saasUnitScreens": "个大屏"
+  "packages.ProjectHome.saasUnitScreens": "个大屏",
+  "AssetOwnership.organization": "组织",
+  "AssetOwnership.tenant": "租户",
+  "AssetOwnership.application": "应用"
 }
