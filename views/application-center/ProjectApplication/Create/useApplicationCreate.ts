@@ -3,6 +3,7 @@ import type { FormInstance } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { hasApplicationEditPermission } from '../applicationPermissions'
 import { useProjectApplication } from '../useProjectApplication'
 import type { ApplicationKind, ProjectApplication, ProjectApplicationDraft } from '../types'
 import { useTemplatePreview } from './useTemplatePreview'
@@ -125,7 +126,8 @@ export const useApplicationCreate = (options: ApplicationCreateOptions) => {
       onlyMessage($t('ProjectApplication.create.success', { name: application.name }))
       options.onCreated(application)
       if (options.embedded()) dialogOpen.value = false
-      else menuStore.jumpPage('application-center/ProjectApplication/Detail', { params: { id: application.id } })
+      else if (hasApplicationEditPermission()) menuStore.jumpPage('application-center/ProjectApplication/Detail', { params: { id: application.id } })
+      else closeDialog()
     } finally {
       submitting.value = false
     }
