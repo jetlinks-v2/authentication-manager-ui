@@ -636,6 +636,16 @@ Verification:
 
 ## Application Center
 
+### 「开放与集成」初始化查询权限
+
+`baseMenu.json` 在「开放与集成」根节点 `application-center`（`/open`，owner 为 `iot`）绑定 `open_api` 的 `query` 动作。运行时 `jetlinks-web-core/src/views/init-home/Menu/index.vue` 初始化菜单时会保存该配置。已初始化的环境可在菜单管理为该节点补充权限。
+
+授权影响：按现有规则，角色获授该根菜单时会获得 `OpenApi → 查询`，可访问部署中由此权限控制的摄像头信息、实时视频地址和告警查询接口。
+
+验证：以模拟后端检查初始化的 `PATCH /menu/iot/_all` 载荷，确认只有目标节点新增 `open_api/query`；菜单和应用权限相关回归通过。真实回显待在注册了 `open_api` 的新环境完成初始化后，通过菜单管理核对「OpenApi → 查询」的勾选状态。
+
+运行时工作区无独立 lint 命令。模块类型检查仍有工作区诊断，复验命令为 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p modules/authentication-manager-ui/tsconfig.json`。安装声明的 `mathlive` 依赖后，在 `jetlinks-web-core` 目录重跑 `node ../node_modules/vite/bin/vite.js build -- --module-name authentication-manager-ui` 验证模块构建。
+
 ### API Application Implementation Plan
 
 Status: implemented; verification complete with backend build blocked by the workspace's unavailable parent artifact.
