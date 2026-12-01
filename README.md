@@ -65,6 +65,14 @@
 
 第三方登录菜单（`baseMenu.json` 中的 `system-third-party-login`，owner 为 `cloud`）需声明应用管理查询权限 `application/query`，供 `api/system/thirdPartyLogin.ts#queryThirdPartyApplications` 调用 `/application/_query`。更新菜单定义后需同步已保存菜单及相应授权；验收时使用仅拥有该菜单的账号确认应用列表可查询，实际登录环境权限效果待验证。
 
+### 开放平台与第三方登录按钮权限
+
+`/open/third-party-application` 的 `views/application-center/ThirdPartyApplication/Direct/{List.vue,useDirectApplications.ts}`，以及 `/system/third-party-login` 的 `views/system/ThirdPartyLogin/{index.vue,useThirdPartyLogin.ts}`，均已绑定各自菜单的 `save`（新增、编辑、启停）与 `delete` 按钮权限。覆盖工具栏、空态和行操作；入口与提交函数再次检查当前授权，第三方登录编辑详情请求结束后也检查授权。删除保留仅停用记录可删的限制，权限检查未通过时不提示操作成功。不新增按钮 ID，不改接口、菜单定义、详情页或运营端。
+
+验证：模块内执行 `node --test tests/thirdPartyButtonPermissions.test.mjs tests/thirdPartyLoginMenu.test.mjs tests/thirdPartyLoginModel.test.mjs tests/thirdPartyLoginForm.test.mjs`，30 项中 29 项通过，新增的 11 项权限回归全部通过，覆盖只读、仅保存、仅删除、跨菜单授权隔离、权限撤回、详情加载期间撤权及两页 SFC 编译。旧 `thirdPartyLoginMenu.test.mjs` 中查找 `system/Apply` 菜单的断言失败；从修改前 `92269b0` 导出该测试及所读文件独立运行，同样为 5 项通过、1 项失败。未修改这项历史菜单断言。
+
+在 runtime-ui 执行 `pnpm -F jetlinks-web-core build --outDir /tmp/jetlinks-third-party-button-permissions-build -- --module-name authentication-manager-ui`，生产构建通过（26.86 秒）；`git diff --check` 通过。`pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 未通过，共 538 项诊断，四个改动代码文件均无诊断；修复模块类型问题后重跑同一命令。工作区、宿主和本模块无独立 lint 脚本。真实角色的仅查询／仅保存／仅删除授权、页面禁用态及后端拦截仍需登录环境联调；未操作真实应用数据。本轮按用户要求在当前分支本地提交，未推送。
+
 
 ## 文档管理（已实现，待运行环境联调）
 
@@ -153,6 +161,8 @@
 
 全局角色的数据权限不提供「所在应用」（`supportId: business_application`），单项、批量和默认值都排除该范围。判断依据为被编辑角色的归属，不区分操作者身份；`business_application` 资产本身仍可配置其他范围。已有「所在应用」授权在无关编辑后仍保留，显式改选才替换；取消相关菜单沿用现有撤销规则。应用角色的模板展示和继承不变。
 
+新版巡检后端注册独立资产 `inspectionPoint` 并同步「巡检 → 基础配置 → 巡检点位」菜单后，角色页可以配置点位数据范围。角色加载时由 `roleAssetPermissions.ts` 保留此资产的候选及已存范围，编辑器沿用已有单选、批量设置和保存回读。旧版巡检仍提供任务和方案的数据范围。
+
 公共编辑器的 owner 投影由运行时 core 提交 `8909938` 提供，更新本模块时需同步该 core 版本。
 
 验证：模块内 `node --test tests/{globalRolePermissions,applicationRolePermissionScope,systemRoleApplications,roleAssetPermissions,menuAssetTypes}.test.mjs` 91 项通过，覆盖分组显隐、混合层级、全选隔离、隐藏授权、跨页签保存回显、范围复核及已有数据权限规则。Chromium 使用实际权限组件和 Ant Design Vue 控件、模拟授权接口，验证了双页签勾选、一次提交与重新加载回显。真实运行时角色页在未登录会话下跳转到登录页；仍需使用有 `app` 可授权菜单的测试账号核对后端候选，并在专用测试角色上保存和刷新验收。
@@ -163,9 +173,9 @@
 
 交付：实现提交 `2e733bcb`；[PR #155](https://github.com/jetlinks-v2/authentication-manager-ui/pull/155)，目标分支 `2.20`。
 
-范围为实际运行于 9100 的运行时前端 `runtime-ui/`。角色页在 `views/system/Role/Detail/components/PermissionTree.vue` 加载详情后，通过相邻 `roleAssetPermissions.ts` 清理菜单及策略中已确认失效的 `inspectionPoint`、`inspectionItem`、`inspectionRule`、`inspectionFinding`、`inspectionReport`、`aiHeatmapFloorRegion`。巡检保留任务与方案，热力图保留点位及原有空间、视频等关联资产；正常资产的原范围、菜单及按钮状态保持。只清理这六个 ID，不依据资产目录缺失删除其他资产。同步修正巡检和 AI 模块的初始化 JSON，不修改后端或运营端前端。
+范围为实际运行于 9100 的运行时前端 `runtime-ui/`。普通角色页加载授权详情后，通过 `roleAssetPermissions.ts` 清理菜单及策略中已退役的 `inspectionItem`、`inspectionRule`、`inspectionFinding`、`inspectionReport`、`aiHeatmapFloorRegion`。角色页保留服务端提供的 `inspectionPoint` 候选和策略。资产目录缺失时仍保留其他声明。
 
-存量菜单初始化可能保留历史声明，角色页兼容在展示和保存快照中清理它们，无需预先写入数据库。只修改初始化 JSON 不会自动迁移已有菜单、模板及角色数据。验证：本模块 `node --test tests/roleAssetPermissions.test.mjs` 的 6 项回归通过；9100 返回的角色组件已调用清理函数，初始化 JSON 也不再含这六个失效声明。定向严格 TypeScript 检查及 Vue SFC 编译零诊断。运行时 core 内执行 `node ../node_modules/vite/bin/vite.js build -- --module-name authentication-manager-ui` 通过（11,588 个模块，2 分 11 秒）；保留既有输出选项、CSS 注释和大包提示。以运行时编辑器执行真实授权响应，全选为 37 项，巡检仅任务/方案、热力图仅点位。三个模块 diff 检查通过；模块无独立 lint 脚本，未运行全量类型检查，可执行 `pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json`。完整浏览器页面加载超时，页面显示与真实角色保存回显尚未验收，未提交真实角色授权。
+存量菜单初始化可能保留历史声明，角色页在展示和保存快照中清理这些退役类型。点位候选依赖服务端菜单已声明 `inspectionPoint`，点位数据范围须在目标角色中保存才会生效。回归入口为 `node --test tests/roleAssetPermissions.test.mjs`。点位范围保存载荷和回显、角色与菜单编辑共 31 项回归通过，认证前端定向构建通过。本地 9100 返回现行资产和新版过滤逻辑。模块类型检查仍有 538 条诊断，修改文件无诊断。真实角色保存后可通过重新打开权限页验收回显。
 
 角色授权读取统一使用 core 的 `getMenuGrantDetail('role', roleId, query)`，对应 `GET /menu/{targetType}/{targetId}/_grant/detail`。`result.menus` 提供菜单及权限候选，顶层 `result.assetAccesses` 提供该角色的独立资产策略；不把候选列表作为已保存策略，不额外传候选展示域 `owner`。旧 `getPermissionTree_api` 仅保留菜单树返回结构的兼容适配。
 
@@ -602,6 +612,15 @@ Verification:
 
 ## 菜单配置的 owner 边界
 
+### 占位目录导致全量保存失败：修复计划（待确认）
+
+- 目标与证据：管理员保存 `/menu/iot/_all` 时不再提交模块挂载用的空目录。当前 `notify-manager-ui/baseMenu.json` 的 `system` 节点仅有 code、owner 和 children；`Setting/utils.ts#flattenMenus` 为其补出 `id: system`，`createMenuDrafts` 按 ID 合并后将其与真实“系统设置”同时保留。使用真实菜单 JSON 和当前转换函数，排除附件中的异常节点后仍能重新生成无 name 的 `id: system`，与附件第一条一致。后端 `MenuEntity.name` 对应非空列，`DefaultMenuService#saveOwnerMenuAll` 删除旧菜单后保存全量载荷；尚未取得目标服务异常堆栈，具体数据库错误待核实。
+- 影响范围：M 级，owning module 为 `runtime-ui/modules/authentication-manager-ui`；实现集中在 `views/system/Menu/Setting/utils.ts` 及必要的加载/同步调用点，回归补入 `tests/menuSettingOwners.test.mjs`。
+- 实施步骤：在构造草稿和同步权限前识别本地无 ID、无 name 的挂载占位目录，按同 owner、同 code 的唯一真实目录解析父级，不生成独立菜单；保留真实菜单按 ID 合并的规则、服务端已有 parentId、显示状态与排序；用通知模块真实定义覆盖已有环境及首次加入通知菜单的保存载荷。
+- 范围之外：不修改后端接口、表结构、公共 core、`ui/` 或通知模块页面，不按 code 合并具有独立 ID 的真实菜单，不直接执行目标环境的全量菜单保存。
+- 风险与兼容：占位目录缺少真实目标或存在多个同 owner/code 目标时不能猜测父级，需阻止无效载荷并明确报告；跨 owner 引用、隐藏系统菜单、已保存通知菜单及部分 owner 保存失败仍沿用现有语义。
+- 验证计划：执行 `node --test tests/menuSettingOwners.test.mjs tests/menuAssetTypes.test.mjs`，覆盖空目录不入载荷、新通知菜单正确挂载、真实同 code 不同 ID 不丢失及 owner 隔离；在 `runtime-ui/` 执行 `pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false` 和 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui`，区分既有诊断与新增问题。模块未配置独立 lint。真实后端保存、刷新回显及服务堆栈仍待联调；当前尚未实施修复。
+
 当前行为：`views/system/Menu/Setting/` 将菜单配置拆成项目菜单（`iot`）与应用菜单（`app`）两个 Tab，默认进入项目菜单。仅涉及运行端本模块；后端、初始化流程和运营端保持原实现。
 
 实现入口：页面 `index.vue` 负责 Tab、菜单树及反馈，`useMenuSetting.ts` 维护两个 Tab 的独立草稿与交互生命周期，`menuSettingService.ts` 编排查询与按 owner 保存，`utils.ts`、`menuTree.ts` 负责纯数据转换。查询通过 `api/system/menu.ts#getMenuDefinitions` 调用现有 `/menu/_query/no-paging`，同时读取 `iot`、`app` 和空 owner，避免树查询在缺少跨 owner 祖先时丢节点；本地模块定义直接按 ID 合并，避免同 code、不同 ID 的候选串选或丢失。
@@ -975,7 +994,7 @@ The related shared code is limited to:
 - `views/application-center/ProjectApplication/applicationCameraService.ts`: bound-channel loading, media gateway discovery, per-gateway channel pagination, and device-asset permission filtering for video configuration.
 - `views/application-center/ProjectApplication/useProjectApplication.ts`: remote state and mutation orchestration.
 - Ledger/create/detail components: loading, empty, validation, confirmation, submit, and post-mutation refresh behavior.
-- The ledger follows the project-application card design: the shared `PageHeader` carries a `ConditionFilter` whose name and status fields submit the component's standard `terms` model alongside the primary create action, followed by a responsive three-column card wall and an inline create card. Each card shows icon, name, status, template, description, creation time, edit/status actions, and the primary open action. Application cards reuse `jetlinks-web-core/src/components/CardBox/index.vue` (see 应用列表卡片改为 CardBox 壳层 for the bottom toolbar); unsupported gateway/camera metrics and the template filter are not rendered.
+- The ledger follows the project-application card design: the header carries a `ConditionFilter` whose name and status fields submit the component's standard `terms` model alongside the primary add action, followed by a responsive application card grid. The grid contains application records only; the header and empty-state add actions require `application-center/ProjectApplication:add`. Each card shows icon, name, status, template, description, creation time, edit/status actions, and the primary open action. Application cards reuse `jetlinks-web-core/src/components/CardBox/index.vue` (see 应用列表卡片改为 CardBox 壳层 for the bottom toolbar); unsupported gateway/camera metrics and the template filter are not rendered.
 - `views/application-center/Template/`: template ledger, create dialog, tag sidebar, and Save workspace. The Save workspace keeps the top summary as a detail display, followed by document and permission tabs; third-party templates additionally expose configuration and API authorization tabs. The permission tab reuses `MenuAssetPermissionEditor` with asset permission batch selection and writes scope strategy to `assetAccesses[].options.scopeStrategy`.
   Third-party templates also expose optional `configuration.platformId` in the existing redirect configuration form. An empty value uses the template ID at runtime; regions with identical application IDs should use different platform IDs. Saving preserves unrelated configuration, and only users with update permission can edit the field.
 - `baseMenu.json`: visible name “应用管理” and backend resource actions required by the page.
@@ -990,6 +1009,10 @@ Every created or substantially edited Vue file remains at or below 300 lines.
 `views/system/list-page.less` 为表格右侧筛选区补充 `40rem` 最小宽度；`views/system/Log/components/logDetailSections.css` 为访问日志与系统日志共用的详情折叠区增加分组间距、圆角和浅色标题背景，恢复内容区的默认左右内边距。查询、日志数据展示和详情展开逻辑保持原有契约；窄屏筛选区与详情折叠面板的最终视觉效果仍需人工验收。
 
 ### 应用模板列表操作
+
+名称入口权限（已实施，S 级）：本模块 `views/application-center/Template/index.vue` 和 `useApplicationTemplateList.ts` 的名称入口复用编辑按钮已有的 `application-center/Template:update`；无授权时名称展示普通文本，导航函数实时复核授权，阻止撤销授权后继续打开详情。新增成功后仍关闭弹窗并刷新列表，仅有新增权限时不再自动进入编辑详情。有编辑权限时保持原详情路由及模板 ID，不新增菜单权限或后端接口，不修改运营端。
+
+名称入口验证：模块内执行 `node --test tests/applicationTemplateListPermissions.test.mjs tests/applicationTemplateParameters.test.mjs`，24/24 通过；其中新增 5 项覆盖其他权限不能替代编辑权限、正常跳转、授权撤销/恢复、新增后导航，以及真实名称模板渲染为普通文本/链接，新增用例在修复前全部失败。页面 Vue 脚本/模板编译、差异空白检查通过。在 `runtime-ui/jetlinks-web-core/` 执行 `node --max-old-space-size=8192 --max-semi-space-size=64 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-template-name-build -- --module-name authentication-manager-ui`，生产构建通过（26.51 秒），保留既有构建警告。在 `runtime-ui/` 执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json`，修改前后均为 538 项诊断，忽略行列号后新增/减少均为 0，本次两个源码文件无诊断；完整类型检查未通过，工作区、core 及模块均无独立 lint 脚本。扩展执行 `node --test tests/applicationTemplateBasicInfo.test.mjs` 被未修改的 core `DocumentHelp/MarkdownPreview.vue` 引入 `md-editor-v3/lib/style.css` 时的 esbuild 输出路径错误阻断，需修复该测试打包配置后重跑；未改动该测试及其源码。真实账号的鼠标/键盘交互尚未验收，部署后需确认仅查看/新增授权时名称不可点击、编辑授权后正常跳转。日志为 `/tmp/jetlinks-template-name-tests-passed.log`、`/tmp/jetlinks-template-name-tests.log`、`/tmp/jetlinks-template-name-build.log` 及 `/tmp/jetlinks-template-name-types-{before,after}.log`；未推送。
 
 应用类型筛选与卡片展示：本模块 `views/application-center/Template/useApplicationTemplateList.ts` 为现有 `ConditionFilter` 独立配置 `provider` 搜索字段，选项复用“业务应用”（`official`）和“第三方应用”（`third-party`）的中、英、日文资源；默认使用 `in` 多选条件，请求提交类型编码，模板表格列保持不变。`views/application-center/ProjectApplication/components/ApplicationCard.vue` 在模板名称旁展示类型标签，读取应用模型中由关联模板确定的 `provider`，历史空值按业务应用展示，未知值使用现有空值占位。仅修改运行时应用模板搜索及应用管理列表卡片，不改创建弹窗、后端接口、权限或运营端。
 
@@ -1104,6 +1127,12 @@ node --max_old_space_size=8192 --max-semi-space-size=64 -e "process.argv.push('-
 
 ### 应用列表封面与详情布局
 
+新增入口调整（已实施，S 级）：仅调整本模块 `/open/application` 的 `views/application-center/ProjectApplication/index.vue`、`useApplicationList.ts`、对应中英日文案和 `baseMenu.json` 已有新增按钮名称。顶部改为“新增应用”，复用 `application-center/ProjectApplication:add`，顶部与空状态均使用 `j-permission-button`；`openCreate` 与 `action=create` 快捷入口实时校验相同授权。授权撤销时关闭并卸载新增弹窗，未授权路由动作只清除一次性参数并保留其他查询条件，不打开弹窗。栅格中的创建卡片及专属样式、无用导入和三语 `createCard` 词条已移除。不新增权限码、不改后端、详情或运营端；原 `add` 授权继续生效，权限配置中的名称按既有菜单同步流程更新。
+
+新增入口验证：模块内执行 `node --test tests/applicationListCreatePermission.test.mjs tests/applicationTemplateListPermissions.test.mjs`，11/11 通过，其中新增 6 项覆盖独立新增授权、其他权限不能替代、路由快捷入口、撤销授权、删除内联节点、两个按钮及弹窗接线和三语文案；新增测试在实现前全部失败。页面 Vue 脚本/模板/scoped CSS 编译、四个 JSON 解析及差异空白检查通过。在 `runtime-ui/jetlinks-web-core/` 执行 `node --max-old-space-size=8192 --max-semi-space-size=64 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-app-list-build -- --module-name authentication-manager-ui`，模块构建通过（26.42 秒），保留既有构建告警。在 `runtime-ui/` 执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json`，修改前后均为 538 项诊断，忽略行列号后新增/减少均为 0，本次页面和列表 hook 无诊断；完整类型检查未通过。工作区、core 和模块无独立 lint 脚本。`tests/applicationTypeFilter.test.mjs` 已补 auth store 替身，但执行仍被该测试既有的 PNG loader 缺失阻断，待修复测试配置后用 `node --test tests/applicationTypeFilter.test.mjs` 重跑；未为此扩大到图片或卡片实现。真实账号浏览器验收尚未执行，需核对顶部及空状态按钮授权、列表仅展示应用卡片、快捷入口与撤销权限后的弹窗行为。证据见 `/tmp/jetlinks-app-list-{tests,tests-red,type-filter,build,types-before,types-after}.log`；未推送。
+
+列表页标题由 `views/application-center/ProjectApplication/index.vue` 使用 `ProjectApplication.list.title` 读取 `locales/lang/` 下的中、英、日文案，中文显示「应用列表」。三语标题渲染、Vue 单文件组件编译、认证模块生产构建和差异空白检查均通过。工作区未配置独立 lint。在 `runtime-ui/` 运行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --incremental false --pretty false -p modules/authentication-manager-ui/tsconfig.json`，结果为 538 条既有诊断。筛选回归在临时补齐 PNG 加载器后仍有 1 项既有卡片标签断言失败，修复测试配置和断言后可在模块目录重跑 `node --test tests/applicationTypeFilter.test.mjs`。
+
 列表图片优先级修复（S，已完成）：运行时 `ProjectApplication/components/ApplicationCard.vue` 复用 `applicationModel.ts#applicationImage`，按应用配置图片 → 模板 `coverImage` → 默认封面的顺序显示；卡片正文内边距统一使用 `var(--space-4)`。失效图片沿用现有默认封面 fallback。
 
 详情图片免裁剪（S，已完成）：`ProjectApplication/Detail/components/ApplicationSettings.vue` 复用 core `FileUpload` 与现有 `uploadByRequest` 直接上传原文件，保留 JPG/PNG、2 MB 校验、草稿回显及保存字段，取消 256×256 裁剪。相邻 `useApplicationImageUpload.ts` 仅在上传成功后使用 `result.accessUrl` 更新图片，失败保留原图，取消编辑后忽略旧上传结果；`Detail/index.vue` 在上传期间显示保存等待状态，避免提交旧图片地址。共享上传组件和其他页面保持原行为。
@@ -1114,7 +1143,7 @@ node --max_old_space_size=8192 --max-semi-space-size=64 -e "process.argv.push('-
 
 目标与范围：运行时 `modules/authentication-manager-ui` 的 `/open/application` 列表与 `/open/application/Detail/:id` 详情。`9201` 开发服务实际运行于 `runtime-ui/jetlinks-web-core`；本轮 M 级方案已确认并实施，只调整运行时应用展示，不改变运营端 `ui/`、后端接口与数据库、公共组件、路由、菜单、权限或模板编辑流程。
 
-列表复用 Ant Design Vue Card 的封面布局，顶部为图片，正文展示名称、类型和单行描述。右侧 `TableActions` 收纳编辑、启停和删除，底部复用 `j-badge-status` 展示状态及进入应用按钮。卡片主体和编辑菜单进入详情。更多菜单及底栏点击与卡片点击隔离。`ProjectApplication/index.vue` 的栅格统一行高，创建卡片随行拉伸。封面保持 2.1:1 比例并裁剪填充，名称与描述通过现有省略组件截断。
+列表复用 Ant Design Vue Card 的封面布局，顶部为图片，正文展示名称、类型和单行描述。右侧 `TableActions` 收纳编辑、启停和删除，底部复用 `j-badge-status` 展示状态及进入应用按钮。卡片主体和编辑菜单进入详情。更多菜单及底栏点击与卡片点击隔离。`ProjectApplication/index.vue` 的栅格统一行高，仅展示应用卡片。封面保持 2.1:1 比例并裁剪填充，名称与描述通过现有省略组件截断。
 
 卡片删除沿用详情页带应用名称的二次确认。`ProjectApplication/useApplicationDeletion.ts` 共用删除请求、提交中状态与成功提示。卡片删除成功后按当前筛选刷新列表，详情删除成功后返回列表。
 
@@ -1681,3 +1710,16 @@ core 的 `DocumentHelp` 支持纯说明、复杂内容插槽与按 `code/helpKey
 同步 `2.20` 后公共帮助/页签 30 项与认证 32 项复验通过，认证目标生产构建通过（34.86 秒）；最终认证及关联 core 类型检查仍有 543 项诊断，文档管理/帮助/注册文件无诊断。core 新增的 `vue-clipboard3@^2.0.0` 已与 dompurify 一并锁定，构建使用既有 pnpm 缓存补齐本地依赖链接。根冻结锁安装检查被 `origin/2.20` 已存在的根清单与锁文件不一致阻断；额外的平台设置测试宿主缺少 fieldRegistry 替身，未作为本批通过证据。保持 Draft，待修复基线依赖与测试宿主后重跑。
 
 交付引用：公共帮助 [Web Core #243](https://github.com/jetlinks-v2/jetlinks-web-core/pull/243)（`e0909c2`）；认证 [#165](https://github.com/jetlinks-v2/authentication-manager-ui/pull/165)（`f6e8c99`）；设备 [#404](https://github.com/jetlinks-v2/device-manager-ui/pull/404)（`96b6e824`）；空间 [#100](https://github.com/jetlinks-v2/jetlinks-space-ui/pull/100)（`91b8e1d`）；网关 [#57](https://github.com/jetlinks-v2/edge-master-ui/pull/57)（`124ba67`）；算法 [#221](https://github.com/jetlinks-v2/jetlinks-ai-ui/pull/221)（`c2d85fd`）；视频 [#184](https://github.com/jetlinks-v2/jetlinks-media-ui/pull/184)（`dc87b4e`）。上述 hash 为各仓库实现提交，后续仅回填交付引用。本批仅交付各子模块代码，不提交聚合仓库的子模块指针 PR。全部为目标 `2.20` 的 Draft PR，先集成公共能力再集成消费者。
+
+## 系统页面按钮权限与查看按钮数据补齐
+
+- 目标与影响范围：补齐运行时 `runtime-ui/modules/authentication-manager-ui` 中角色管理、组织管理的按钮权限控制，以及数据字典、日历维护、文档管理的菜单“查看”按钮权限数据；不改 `ui/` 与后端代码。
+- 关键代码引用：
+  - `views/system/Role/RoleLeft/index.vue`：角色分组“新增分组 / 编辑 / 删除”按钮分别补充 `system/Role:add`、`system/Role:update`、`system/Role:delete`。
+  - `views/system/Department/components/LeftTree.vue`：底部“新增”下拉触发器改为 `j-permission-button`（`system/Department:add`），并在无 `add` 权限时禁用下拉菜单（同步拦截批量导入）。
+  - `baseMenu.json`：为 `system/Dictionary`（`dictionary:query`）、`system/Calendar`（`calendar-manager:query`）、`system/DocumentManagement`（`system_config:query`）补充 `view`（查看）按钮；为 `system/Role` 的 `add / update / delete` 按钮补齐对应 `role-group` 权限声明。
+- 验证结果与剩余风险：
+  - 定向测试 `node --test tests/systemButtonPermissions.test.mjs tests/documentManagement.test.mjs tests/systemRoleApplications.test.mjs` 54/54 通过（覆盖 SFC 模板编译与权限属性断言、菜单 JSON 按钮结构断言）。
+  - `vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false`：`RoleLeft/index.vue` 无诊断，`LeftTree.vue` 修改行无新增诊断（仅保留 28/207/275 行既有类型诊断）；`git diff --check` 通过；未配置独立 lint 脚本。
+  - 生效提醒：已部署环境需在菜单管理执行一次菜单同步，角色授权树才会显示新增的“查看”按钮权限；浏览器真实账号交互待验收。
+  - Git commit / PR：pending。

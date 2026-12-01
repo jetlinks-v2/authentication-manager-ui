@@ -151,9 +151,7 @@
           {
             "permission": "bulletin",
             "actions": [
-              "query",
-              "save",
-              "delete"
+              "query"
             ]
           }
         ],
@@ -302,8 +300,10 @@
         ],
         "permissions": [
           {
-            "permission": "tenant-self-manager",
-            "actions": ["query", "save"]
+            "permission": "system_config",
+            "actions": [
+              "query"
+            ]
           }
         ],
         "buttons": [
@@ -406,17 +406,20 @@
               },
               {
                 "permission": "business-application",
-                "actions": ["query"]
+                "actions": [
+                  "query"
+                ]
               },
               {
                 "permission": "business-application-template",
-                "actions": ["query"]
+                "actions": [
+                  "query"
+                ]
               },
               {
                 "permission": "role-group",
                 "actions": [
-                  "save",
-                  "delete"
+                  "query"
                 ]
               }
             ],
@@ -434,6 +437,12 @@
                 "permissions": [
                   {
                     "permission": "role",
+                    "actions": [
+                      "delete"
+                    ]
+                  },
+                  {
+                    "permission": "role-group",
                     "actions": [
                       "delete"
                     ]
@@ -476,6 +485,12 @@
                     "permission": "menu",
                     "actions": [
                       "grant"
+                    ]
+                  },
+                  {
+                    "permission": "role-group",
+                    "actions": [
+                      "save"
                     ]
                   }
                 ]
@@ -540,6 +555,12 @@
                     "permission": "menu",
                     "actions": [
                       "grant"
+                    ]
+                  },
+                  {
+                    "permission": "role-group",
+                    "actions": [
+                      "save"
                     ]
                   }
                 ]
@@ -1265,6 +1286,12 @@
             "permissions": [{ "permission": "system_config", "actions": ["query"] }],
             "buttons": [
               {
+                "id": "view",
+                "name": "查看",
+                "i18nMessages": { "zh_CN": "查看", "en_US": "View", "en": "View", "ja": "表示", "ja_JP": "表示" },
+                "permissions": [{ "permission": "system_config", "actions": ["query"] }]
+              },
+              {
                 "id": "save",
                 "name": "配置",
                 "i18nMessages": { "zh_CN": "配置", "en_US": "Configure", "en": "Configure", "ja": "設定", "ja_JP": "設定" },
@@ -1629,6 +1656,25 @@
             "permissions": [],
             "buttons": [
               {
+                "id": "view",
+                "name": "查看",
+                "i18nMessages": {
+                  "zh_CN": "查看",
+                  "en_US": "View",
+                  "en": "View",
+                  "ja": "表示",
+                  "ja_JP": "表示"
+                },
+                "permissions": [
+                  {
+                    "permission": "dictionary",
+                    "actions": [
+                      "query"
+                    ]
+                  }
+                ]
+              },
+              {
                 "id": "add",
                 "name": "新增",
                 "i18nMessages": {
@@ -1779,6 +1825,25 @@
             ],
             "buttons": [
               {
+                "id": "view",
+                "name": "查看",
+                "i18nMessages": {
+                  "zh_CN": "查看",
+                  "en_US": "View",
+                  "en": "View",
+                  "ja": "表示",
+                  "ja_JP": "表示"
+                },
+                "permissions": [
+                  {
+                    "permission": "calendar-manager",
+                    "actions": [
+                      "query"
+                    ]
+                  }
+                ]
+              },
+              {
                 "id": "add",
                 "name": "新增",
                 "i18nMessages": {
@@ -1886,21 +1951,7 @@
               "system-logger",
               "access-logger"
             ],
-            "permissions": [
-              {
-                "permission": "system-logger",
-                "actions": [
-                  "query"
-                ]
-              },
-              {
-                "permission": "access-logger",
-                "actions": [
-                  "self-data",
-                  "query"
-                ]
-              }
-            ],
+            "permissions": [],
             "buttons": [],
             "children": [
               {
@@ -1930,7 +1981,16 @@
                   "value": "support"
                 },
                 "supportDataAccess": true,
-                "assetType": "accessLogger"
+                "assetType": "accessLogger",
+                "permissions": [
+                  {
+                    "permission": "access-logger",
+                    "actions": [
+                      "query",
+                      "self-data"
+                    ]
+                  }
+                ]
               },
               {
                 "id": "57e5bdaaee37a611424cfc1f5ab02d1f",
@@ -1958,7 +2018,15 @@
                   "text": "不支持",
                   "value": "unsupported"
                 },
-                "assetAccesses": []
+                "assetAccesses": [],
+                "permissions": [
+                  {
+                    "permission": "system-logger",
+                    "actions": [
+                      "query"
+                    ]
+                  }
+                ]
               }
             ]
           },
@@ -2105,7 +2173,7 @@
     "id": "4984e88a42a44b22896c058742d0782d",
     "url": "/open",
     "icon": "icon-kaifangjicheng",
-    "sortIndex": 7,
+    "sortIndex": 8,
     "permissions": [],
     "buttons": [],
     "children": [
@@ -2130,23 +2198,70 @@
         "permissions": [
           {
             "permission": "business-application",
-            "actions": ["query", "delete"]
+            "actions": [
+              "query"
+            ]
           },
           {
             "permission": "business-application-template",
-            "actions": ["query"]
+            "actions": [
+              "query"
+            ]
           }
         ],
         "buttons": [
           {
-            "id": "add",
-            "name": "创建应用",
+            "id": "view",
+            "name": "查看",
             "i18nMessages": {
-              "zh_CN": "创建应用",
-              "en_US": "Create Application",
-              "en": "Create Application",
-              "ja": "アプリケーションを作成",
-              "ja_JP": "アプリケーションを作成"
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "business-application",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "business-application-template",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "role",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增应用",
+            "i18nMessages": {
+              "zh_CN": "新增应用",
+              "en_US": "Add Application",
+              "en": "Add Application",
+              "ja": "アプリケーションを追加",
+              "ja_JP": "アプリケーションを追加"
             },
             "permissions": [
               {
@@ -2322,9 +2437,58 @@
         "sortIndex": 3,
         "showPage": ["application"],
         "permissions": [
-          { "permission": "application", "actions": ["query", "save", "delete"] },
-          { "permission": "api_group", "actions": ["query", "grant", "grant_query"] },
-          { "permission": "access-logger", "actions": ["query"] }
+          {
+            "permission": "application",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "api_group",
+            "actions": [
+              "query",
+              "grant_query"
+            ]
+          },
+          {
+            "permission": "access-logger",
+            "actions": [
+              "query"
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "id": "query",
+            "name": "查看",
+            "i18nMessages": { "zh_CN": "查看", "en_US": "Query", "en": "Query", "ja": "検索", "ja_JP": "検索" },
+            "permissions": [{ "permission": "application", "actions": ["query"] }]
+          },
+          {
+            "id": "save",
+            "name": "保存",
+            "i18nMessages": { "zh_CN": "保存", "en_US": "Save", "en": "Save", "ja": "保存", "ja_JP": "保存" },
+            "permissions": [
+              {
+                "permission": "application",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "api_group",
+                "actions": [
+                  "grant"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": { "zh_CN": "删除", "en_US": "Delete", "en": "Delete", "ja": "削除", "ja_JP": "削除" },
+            "permissions": [{ "permission": "application", "actions": ["delete"] }]
+          }
         ],
         "accessSupport": {
           "text": "支持",
@@ -2354,26 +2518,56 @@
         "permissions": [
           {
             "permission": "application",
-            "actions": ["query", "save", "delete"]
+            "actions": [
+              "query"
+            ]
           },
           {
             "permission": "api_group",
-            "actions": ["query", "grant", "grant_query"]
+            "actions": [
+              "query",
+              "grant_query"
+            ]
           },
           {
             "permission": "api_spec",
-            "actions": ["query"]
+            "actions": [
+              "query"
+            ]
           },
           {
             "permission": "business-application",
-            "actions": ["query", "save"]
+            "actions": [
+              "query"
+            ]
           },
           {
             "permission": "access-logger",
-            "actions": ["query"]
+            "actions": [
+              "query"
+            ]
           }
         ],
         "buttons": [
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "application",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
           {
             "id": "add",
             "name": "新增 API 应用",
@@ -2384,7 +2578,20 @@
               "ja": "APIアプリケーションを追加",
               "ja_JP": "APIアプリケーションを追加"
             },
-            "permissions": [{ "permission": "application", "actions": ["save"] }]
+            "permissions": [
+              {
+                "permission": "application",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "api_group",
+                "actions": [
+                  "grant"
+                ]
+              }
+            ]
           },
           {
             "id": "permission",
@@ -2421,6 +2628,44 @@
               "ja_JP": "インターフェースログ"
             },
             "permissions": [{ "permission": "access-logger", "actions": ["query"] }]
+          },
+          {
+            "id": "action",
+            "name": "启用/停用",
+            "i18nMessages": {
+              "zh_CN": "启用/停用",
+              "en_US": "Enable/Disable",
+              "en": "Enable/Disable",
+              "ja": "有効化/無効化",
+              "ja_JP": "有効化/無効化"
+            },
+            "permissions": [
+              {
+                "permission": "application",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "application",
+                "actions": [
+                  "delete"
+                ]
+              }
+            ]
           }
         ],
         "accessSupport": {
@@ -2646,7 +2891,26 @@
             "actions": ["query"]
           }
         ],
-        "buttons": []
+        "buttons": [
+          {
+            "id": "query",
+            "name": "查看",
+            "i18nMessages": { "zh_CN": "查看", "en_US": "Query", "en": "Query", "ja": "検索", "ja_JP": "検索" },
+            "permissions": [{ "permission": "application", "actions": ["query"] }]
+          },
+          {
+            "id": "save",
+            "name": "保存",
+            "i18nMessages": { "zh_CN": "保存", "en_US": "Save", "en": "Save", "ja": "保存", "ja_JP": "保存" },
+            "permissions": [{ "permission": "application", "actions": ["save"] }]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": { "zh_CN": "删除", "en_US": "Delete", "en": "Delete", "ja": "削除", "ja_JP": "削除" },
+            "permissions": [{ "permission": "application", "actions": ["delete"] }]
+          }
+        ]
       }
     ]
   }
