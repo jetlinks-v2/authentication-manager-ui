@@ -273,6 +273,8 @@ Requires [Web Core #186](https://github.com/jetlinks-v2/jetlinks-web-core/pull/1
 
 导航与查询：左侧保留“全局角色 → 分组”，新增“应用角色 → 当前账号可见的业务应用”，包括普通业务应用与第三方应用，不查询开放平台 API 应用。应用根仅展开收起，各应用为可选叶子，没有子分组、重命名或删除入口；选中应用时隐藏底部新增分组。`RoleLeft/useRoleNavigation.ts` 独立加载分组与应用、提供失败重试，搜索同时匹配分组名和应用名。`roleScope.ts` 用全局、分组、应用联合类型及带类型的节点 key 隔离同 ID；全局保留 `applicationId isnull`，分组追加 `groupId`，应用使用 `applicationId eq`，用户搜索以独立 AND 条件组追加。`RoleRight/useRoleTable.ts` 切换范围时保留筛选、重置分页、关闭旧弹窗并清空旧行，沿用 ProTable 的取消及过期请求隔离。筛选工具栏在双栏可用宽度内收缩，避免新增按钮被挤出。
 
+历史全局角色的分组回显由 `RoleRight/components/useRoleForm.ts` 处理。编辑已归属 `default_group` 的角色时，即使分组查询未返回该项，已选值仍显示“默认”，下拉候选仅来自当前账号的分组查询。编辑时仅在主动换组后提交新的 `groupId`，原本未分组的角色可保留空归属。角色页和用户角色选择回归（`node --test tests/systemRoleApplications.test.mjs tests/userRoleSelection.test.mjs`）49 项通过，认证模块生产构建通过。模块未配置独立 lint；在本模块运行 `vue-tsc --noEmit -p tsconfig.json --pretty false` 修改前后均为相同的 538 项既有诊断。真实受限账号的弹窗回显与保存仍待环境联调。
+
 角色与授权：`RoleRight/components/useRoleForm.ts` 让应用角色只填写名称、说明，创建提交当前 `applicationId`，编辑不提交该字段；保存后留在当前应用并刷新。删除沿用现有接口与确认，应用角色不提供复制，全局操作保留。普通应用进入原有 `system/Role/Detail` 权限配置页，保留菜单权限与数据权限双栏、返回和保存操作。`Detail/useRoleDetail.ts` 根据角色真实的 `applicationId` 解析应用与模板，直接访问、刷新和切换角色均隔离过期响应，失败可重试且不会退回全局授权。`Detail/Permission/useRolePermission.ts` 按归属分流保存，与应用详情 `RoleManagement.vue` 共用 `components/ApplicationRolePermissions/useApplicationRolePermissions.ts` 和 `MenuAssetPermissionEditor`。菜单限定当前应用，并继续与用户和模板权限取交集；数据权限只读展示模板与赋权人共同可下授的范围，不显示编辑器默认策略。策略名称沿用授权目录，应用范围显示为“当前应用的数据”。保存前重新读取当前应用菜单、模板及用户授权，仅提交已选菜单在双方上限内的资产策略，并使用应用角色专用授权接口；第三方应用隐藏菜单授权入口，模板读取失败禁止保存，切换角色或卸载后忽略旧请求。应用详情保留原有菜单授权布局。
 
 详情加载边界：`views/system/Role/Detail/useRoleDetail.ts` 仅在 `system/Role/Detail` 且路由包含有效角色 ID 时查询详情（包括重试）。返回列表或跳往其他路由时清除详情状态并忽略旧请求结果，不再请求 `/role/`；列表查询和授权接口不变。
