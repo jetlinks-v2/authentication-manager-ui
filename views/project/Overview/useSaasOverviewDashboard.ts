@@ -97,10 +97,7 @@ export function useSaasOverviewDashboard(host: Ref<HTMLElement | undefined>, pol
       canvas: { backgroundColor: 'transparent', gridLayout: saasOverviewGrid },
       components: layout.value.map(({ feature, gridItem }) => {
         const type = `projectHome${feature}`
-        const titleKey = ({ SaasSummary: 'ProjectApplication.permission.overview', SaasRecent: 'saasRecent.title',
-          SaasAccount: 'privateApplication.account', SaasMyApplications: 'privateApplication.title',
-          SaasQuotas: 'packages.ProjectHome.saasQuotas' } as Partial<Record<SaasOverviewFeature, string>>)[feature]
-        return { id: type, type, paletteLabelKey: titleKey ?? `packages.ProjectHome.${feature}`, componentProps: { ...catalog.components[type].defaultConfig.componentProps, gridItem } }
+        return { id: type, type, componentProps: { ...catalog.components[type].defaultConfig.componentProps, gridItem } }
       }),
     }
   })

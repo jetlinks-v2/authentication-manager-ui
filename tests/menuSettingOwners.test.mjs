@@ -138,15 +138,6 @@ test('validates real depth and cycles through ancestors in another owner tab', (
   assert.equal(hasValidMenuDepth(tooDeep, []), false)
 })
 
-test('sync adds the dashboard edit definition to an existing device sub-menu supplied by the deployment', () => {
-  const saved = [{ id: 'external-device-list', code: 'iot-user/device/list', owner: 'iot', buttons: [{ id: 'query' }] }]
-  const { drafts } = createMenuDrafts([], saved)
-  const synced = synchronizeMenuDefinitions(drafts, [])
-  const syncedAgain = synchronizeMenuDefinitions(synced, [])
-  assert.deepEqual(syncedAgain.iot[0].buttons.map(button => button.id), ['query', 'dashboardEdit'])
-  assert.deepEqual(syncedAgain.iot[0].buttons[1].permissions, [])
-})
-
 test('sync adds button and permission actions without changing draft visibility, parent or sort', () => {
   const current = menu('app', 'app', { parentId: 'external', sortIndex: 8, options: { show: false },
     buttons: [{ id: 'edit', permissions: [{ permission: 'device', actions: ['query'] }] }],

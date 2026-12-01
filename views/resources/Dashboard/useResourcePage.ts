@@ -83,14 +83,9 @@ export function useResourcePage(width: Readonly<Ref<number>>) {
     resourceSaasWidget: { component: markRaw(ResourceDashboardWidget), configs: [], groupId: 'saas-resource-dashboard',
       defaultConfig: { type: 'resourceSaasWidget', componentProps: {} } },
   } }
-  const titles: Record<string, string> = {
-    message: 'resourcePage.messageTitle', map: 'resourceDashboard.DeviceDistribution', distribution: 'resourceDashboard.DeviceDistribution',
-    gateway: 'resourceDashboard.gatewayStatus.title', vision: 'resourceDashboard.VisionTaskRanking',
-  }
   const dashboard = computed<DashboardValue>(() => ({
     canvas: { backgroundColor: 'transparent', gridLayout: { colNum: 24, rowHeight: 8, marginHorizontal: 16, marginVertical: 16 } },
     components: widgets.value.map(({ id, kind, summaryId, gridItem }) => ({ id, type: 'resourceSaasWidget',
-      paletteLabelKey: summaryId ? `resourcePage.summary.${summaryId}` : titles[kind] ?? `resourceDashboard.supplemental.${kind}`,
       componentProps: { gridItem, resourcePage: { kind, summaryId }, visionEnabled: access.value.vision } })),
   }))
   /** 新旧组件集合沿用同一范围算法，迁移不会跨账号、部署、宽度或能力组合读取。 */
