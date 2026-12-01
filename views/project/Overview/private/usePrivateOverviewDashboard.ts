@@ -34,10 +34,18 @@ export function usePrivateOverviewDashboard(host: Ref<HTMLElement | undefined>) 
         runtime.access.value, runtime.showAccess.value, widgets.value)
     } catch { /* 存储不可用时仍渲染紧凑默认布局。 */ }
   }, { immediate: true, flush: 'sync' })
+  const titles: Record<string, string> = {
+    product: 'privateOverview.products', gateway: 'privateOverview.edge', devices: 'privateOverview.devices',
+    video: 'privateOverview.channels', screen: 'privateOverview.screens', message: 'privateOverview.todayMessages',
+    ai: 'privateOverview.todayEvents', recent: 'saasRecent.title', access: 'privateOverview.quickActions',
+    applications: 'packages.ProjectHome.Applications', 'my-applications': 'privateApplication.title',
+    account: 'privateApplication.account', trend: 'privateOverview.trend', assets: 'privateOverview.devicesAndChannels',
+    monitor: 'privateOverview.health', alarms: 'privateOverview.alarms',
+  }
   const dashboard = computed<DashboardValue>(() => ({
     canvas: { backgroundColor: 'transparent', gridLayout: privateOverviewGrid },
     components: widgets.value.map(({ id, panel, metricId, gridItem }) => ({
-      id, type: 'privateOverview', componentProps: { privateOverview: { panel, metricId }, gridItem },
+      id, type: 'privateOverview', paletteLabelKey: titles[metricId || panel], componentProps: { privateOverview: { panel, metricId }, gridItem },
     })),
   }))
   const loading = computed(() => runtime.capabilities.loading.value || !layoutWidth.value

@@ -1,4 +1,5 @@
 import { cloneDeep } from 'lodash-es'
+import { initDashboardButtons } from '@jetlinks-web-core/views/init-home/Menu/utils'
 import type { MenuButton, MenuDefinition, MenuPermission } from '@authentication-manager-ui/api/system/menu'
 import { messageSubscribe, USER_CENTER_MENU_CODE } from '@jetlinks-web-core/utils/consts'
 
@@ -109,7 +110,7 @@ export const synchronizeMenuDefinitions = (drafts: MenuDrafts, base: MenuDefinit
       buttons.set(button.id, { ...button, ...existing,
         permissions: mergePermissions(existing?.permissions, button.permissions) })
     }
-    return { ...cloneDeep(menu), buttons: [...buttons.values()],
+    return { ...cloneDeep(menu), buttons: initDashboardButtons({ code: menu.code, buttons: [...buttons.values()] }),
       permissions: mergePermissions(menu.permissions, local?.permissions),
       assetTypes: [...new Set([...(menu.assetTypes || []), ...(local?.assetTypes || [])])],
       children: sync(menu.children || []) }

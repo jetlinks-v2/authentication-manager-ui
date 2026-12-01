@@ -4,14 +4,14 @@
     <a-result v-else-if="errors.length" status="error" :title="t('privateOverview.loadError')">
       <template #extra><a-button @click="reload">{{ t('privateOverview.retry') }}</a-button></template>
     </a-result>
-    <DashBoardCanvas v-else :key="storageKey" :model-value="dashboard" :catalog="catalog"
-      :editable="false" :layout-editable="true" :preview-mode="false" :storage-key="storageKey" />
+    <PersonalDashboardCanvas v-else :key="storageKey" :model-value="dashboard" :catalog="catalog"
+      page-code="project/Overview" :storage-key="storageKey" />
   </div>
 </template>
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { DashBoardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
+import { PersonalDashboardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
 import { usePrivateOverviewDashboard } from './private/usePrivateOverviewDashboard'
 import { provideHomePolling } from '../../../visDashboard/Base/shared/homePollingContext'
 
