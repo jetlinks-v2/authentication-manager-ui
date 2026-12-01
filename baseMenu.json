@@ -2174,7 +2174,12 @@
     "url": "/open",
     "icon": "icon-kaifangjicheng",
     "sortIndex": 8,
-    "permissions": [],
+    "permissions": [
+      {
+        "permission": "open_api",
+        "actions": ["query"]
+      }
+    ],
     "buttons": [],
     "children": [
       {
