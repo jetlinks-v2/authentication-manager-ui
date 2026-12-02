@@ -128,6 +128,8 @@
 
 ## 文档中心浮窗
 
+顶栏入口复用公共壳层的紧凑尺寸变量：窄屏仅显示书本图标，保留完整可访问名称；阅读浮窗按视口扣除两侧边距限制宽度，避免小屏左侧越界。
+
 目标与范围：运行时 `runtime-ui/modules/authentication-manager-ui` 在右上角语言切换右侧增加书本图标与“文档”，点击后以无蒙层右侧浮窗嵌入文档站，底部左侧“打开文档中心”在新标签页打开同一地址。参考阿里云帮助浮窗，复用 `JlDrawerShell`；不新增菜单或站内路由，不修改运营端 `ui/`、共享 core 或文档站。iframe 使用文档站提供的 `embed=1` 模式，并携带当前语言，暂不传版本。底部链接仍打开完整文档中心。
 
 实现：`index.ts` 在原公告注册之外，向 `layout/headerRight` 的 `Language` 节点后插入入口。`components/DocumentCenter/index.vue` 负责浮窗和 iframe 展示，`useDocumentCenter.ts` 负责状态与配置地址；文案走现有 locale。auth 的 `system.config.scopes` 中为 `paths` 增加 `document-url`，前端读取既有 `useSystemStore().systemInfo.paths['document-url']`，不新增接口，不向文档站传递平台 Token。
