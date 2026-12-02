@@ -17,6 +17,7 @@ const { outputFiles } = await build({
     export { effectScope, nextTick, reactive, ref, createRenderer, h, defineComponent } from 'vue';
     export { http } from '@jetlinks-web/core';
     export { sessionFixture } from '@jetlinks-web-core/store/user';
+    export { registryFixture } from '@jetlinks-web-core/utils/components-registry';
   ` },
   bundle: true, write: false, format: 'esm', platform: 'node',
   alias: { '@authentication-manager-ui': root, '@jetlinks-web-core': core },
@@ -46,6 +47,8 @@ const { outputFiles } = await build({
       '@jetlinks-web-core/store': `export const useMenuStore = () => ({});`,
       '@jetlinks-web-core/store/user': `export const sessionFixture = { userInfo: {}, steps: [] };
         export const useUserStore = () => sessionFixture;`,
+      '@jetlinks-web-core/utils/components-registry': `export const registryFixture = new Map();
+        export const componentsRegistry = { getRegistry: key => registryFixture.get(key) || [] };`,
       '@jetlinks-web-core/package': `import { sessionFixture } from '@jetlinks-web-core/store/user';
         export const clearVerifyCache = () => sessionFixture.steps.push('clear-verify');`,
       '@jetlinks-web-core/router': `import { sessionFixture } from '@jetlinks-web-core/store/user';
@@ -63,7 +66,7 @@ const { outputFiles } = await build({
   } }],
 })
 const { useApplicationRoleSelection, Selector, EditDialog, UserPage, effectScope, nextTick,
-  reactive, ref, createRenderer, h, defineComponent, http, sessionFixture } = await import(
+  reactive, ref, createRenderer, h, defineComponent, http, sessionFixture, registryFixture } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
 const success = result => ({ status: 200, success: true, result })
@@ -405,6 +408,38 @@ test('saving from the user page refreshes the role directory for roles created w
   await flush()
   assert.equal(http.calls.filter(call => call.url === '/role/_query/no-paging').length, beforeSave + 1)
   assert.deepEqual(http.calls.find(call => call.url === '/user/detail/_create').data.roleIdList, ['new-app-role'])
+})
+
+test('edge contact visibility applies to table, filter and dialogs while edits preserve stored contacts', async t => {
+  fixture()
+  const registryKey = 'system/User:user-fields'
+  const contactKeys = ['telephone', 'email']
+  const shared = mount(t, UserPage)
+  assert.ok(contactKeys.every(key => shared.find('table').props.columns.some(column => column.key === key)))
+
+  registryFixture.set(registryKey, [{ mode: 'hide', target: 'contact' }])
+  t.after(() => registryFixture.delete(registryKey))
+  const edge = mount(t, UserPage)
+  for (const tag of ['table', 'ConditionFilter']) {
+    const keys = edge.find(tag).props.columns.map(column => column.key)
+    assert.ok(contactKeys.every(key => !keys.includes(key)))
+    assert.ok(keys.includes('username'))
+  }
+  edge.find('j-permission-button', node => node.props.hasPermission === 'system/User:add').props.onClick()
+  await flush()
+  assert.ok(edge.find('a-form-item', node => node.props.name === 'name'))
+  assert.ok(contactKeys.every(key => !edge.find('a-form-item', node => node.props.name === key)))
+
+  const contact = { telephone: '13800000000', email: 'user@example.test' }
+  const handler = http.handler
+  http.handler = (method, url) => url === '/user/detail/user-1'
+    ? Promise.resolve(success({ ...user, ...contact })) : handler(method, url)
+  const editing = mount(t, EditDialog, { type: 'edit', data: { id: user.id }, visible: true, hideContactFields: true })
+  await flush()
+  assert.ok(contactKeys.every(key => !editing.find('a-form-item', node => node.props.name === key)))
+  await editing.find('a-modal').props.onOk()
+  const saved = http.calls.find(call => call.method === 'put').data.user
+  for (const key of contactKeys) assert.equal(saved[key], contact[key])
 })
 
 function mountResetDialog(t, targetId = user.id, validate) {
