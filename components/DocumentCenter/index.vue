@@ -19,6 +19,9 @@
       <div v-else-if="failed" class="document-center-feedback">
         <a-alert type="warning" show-icon :message="t('DocumentCenter.loadFailed')" />
         <a-button @click="reload">{{ t('DocumentCenter.retry') }}</a-button>
+        <a :href="url" target="_blank" rel="noopener noreferrer">
+          {{ t('DocumentCenter.openCenter') }} <AIcon type="ExportOutlined" />
+        </a>
       </div>
       <div v-else class="document-center-content">
         <div v-if="loading" class="document-center-loading" role="status">
@@ -30,11 +33,6 @@
           @load="onLoad" @error="onError"
         />
       </div>
-      <template #foot>
-        <a v-if="url" :href="url" target="_blank" rel="noopener noreferrer">
-          {{ t('DocumentCenter.openCenter') }} <AIcon type="ExportOutlined" />
-        </a>
-      </template>
     </JlDrawerShell>
   </Teleport>
 </template>
@@ -64,7 +62,6 @@ const windowStyle: CSSProperties = {
 /* 抽屉通过 Teleport 挂载，覆盖仅限本浮窗的公共壳层。 */
 :global(.document-center-window .drawer-head) { background: var(--bg); }
 :global(.document-center-window .drawer-body) { padding: 0; overflow: hidden; }
-:global(.document-center-window .drawer-foot) { justify-content: flex-start; }
 .document-center-content { position: relative; flex: 1; min-height: 0; }
 .document-center-frame { display: block; width: 100%; height: 100%; border: 0; }
 .document-center-loading {

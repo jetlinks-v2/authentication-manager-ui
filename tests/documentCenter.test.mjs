@@ -126,7 +126,7 @@ test('module registration inserts docs after Language and preserves notices and 
 })
 
 
-test('opens a result in the shared frame while keeping the full center footer target', async () => {
+test('opens a result in the shared frame while keeping the full center URL', async () => {
   const { state, openDocument, stop } = fixture(documentUrl)
   try {
     const article = `${documentUrl}/doc/device-guide`

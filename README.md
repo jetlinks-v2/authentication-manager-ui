@@ -123,7 +123,7 @@
 
 ## 文档中心浮窗
 
-目标与范围：运行时 `runtime-ui/modules/authentication-manager-ui` 在右上角语言切换右侧增加书本图标与“文档”，点击后以无蒙层右侧浮窗嵌入文档站，底部左侧“打开文档中心”在新标签页打开同一地址。参考阿里云帮助浮窗，复用 `JlDrawerShell`；不新增菜单或站内路由，不修改运营端 `ui/`、共享 core 或文档站。iframe 使用文档站提供的 `embed=1` 模式，并携带当前语言，暂不传版本。底部链接仍打开完整文档中心。
+目标与范围：运行时 `runtime-ui/modules/authentication-manager-ui` 在右上角语言切换右侧提供书本图标与“文档”，点击后以无蒙层右侧浮窗嵌入文档站。浮窗复用 `JlDrawerShell`。阅读时使用嵌入页自带的“在文档中心打开”入口，加载失败时可在提示区重试或在新标签页打开配置的文档中心地址。iframe 使用文档站的 `embed=1` 模式，并携带当前语言，暂不传版本。
 
 实现：`index.ts` 在原公告注册之外，向 `layout/headerRight` 的 `Language` 节点后插入入口。`components/DocumentCenter/index.vue` 负责浮窗和 iframe 展示，`useDocumentCenter.ts` 负责状态与配置地址；文案走现有 locale。auth 的 `system.config.scopes` 中为 `paths` 增加 `document-url`，前端读取既有 `useSystemStore().systemInfo.paths['document-url']`，不新增接口，不向文档站传递平台 Token。
 
@@ -133,7 +133,7 @@
 
 本地部署：`runtime/authentication-service/src/main/resources/application.yml` 声明 `${SYSTEM_CONFIG_PATHS_DOCUMENT_URL:}`，本机被忽略的 `application-local.yml` 设置 `SYSTEM_CONFIG_PATHS_DOCUMENT_URL` 为 `http://192.168.33.76:4313/s/9169ec06-15dd-4253-b132-415b264918fc`。修改文件需重启 auth 并刷新前端；数据库已有同名配置优先于默认值。其他部署需显式提供自己的文档地址。
 
-验证结果：
+初版验证结果：
 
 - 模块目录 `node --test tests/documentCenter.test.mjs` 5/5 通过，覆盖配置地址、非法/缺失配置、关闭重开、配置变化、失败重试，以及实际模块注册与共享 VNode 合并后的语言/文档/通知/用户顺序。
 - 在 `runtime-ui/` 执行 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；`git diff --check`、三种 locale JSON 校验通过。工作区未配置独立 lint 或 `check:ui-style` 脚本。
@@ -141,7 +141,7 @@
 - `mvn -pl runtime/authentication-service -DskipTests compile` 通过；实际 Spring Boot YAML Loader、Binder 与依赖中的 `ConfigScopeProperties` 验证 5/5 通过，覆盖空默认、本地地址解析、原有 6 个 paths 字段保留及环境变量覆盖。当前本机 `GET http://localhost:8100/system/config/paths` 已返回最终 `9169ec06` 地址。
 - 隔离浏览器页面加载实际生产组件并从本机 auth 接口读取地址，确认真实文档渲染、浮窗关闭销毁、背景交互、未配置提示、左下外链与 iframe 地址一致；外链能打开文档站。随后在真实运行时 `http://192.168.32.183:9200/#/overview` 验证书本图标与“文档”位于语言右侧，点击后实际渲染“物联网云平台”文档，底部链接可见。Vue 文件 76 行，hook 51 行。
 
-正文嵌入：`useDocumentCenter.ts` 为中心首页和帮助文章 iframe 统一添加 `embed=1` 与 `language`，暂不携带 `version`（已有 URL 中的该参数也移除），保留其他查询参数与锚点。文档站当前无法将平台版本号解析为发布版本，携带 `version=2.20.0-SNAPSHOT` 会显示“未找到”，待上游支持匹配后再恢复。语言从当前 i18n locale 转为 `zh-CN/en-US/ja-JP`，切换语言时更新 iframe。完整中心外链保留原配置地址。帮助文章打开兼容配置为 `/s/{share}`、`/jetlinks/{share}` 或其文章页：按分享中心根路径校验结果，不把配置的文章路径当成中心根；仍拒绝外站和其他分享范围。验证：搜索与浮窗 14 项测试通过，目标模块构建通过（38.93 秒），`git diff --check` 通过。实际运行时 `192.168.32.183:9200/#/overview` 打开文档浮窗，iframe 地址仅携带 `embed=1&language=zh-CN`，已正常显示“物联网云平台”正文，不再显示“未找到”。本次删除版本读取与 URL 参数，沿用前次类型检查边界（577 项既有诊断，修改文件无诊断）。
+正文嵌入：`useDocumentCenter.ts` 为中心首页和帮助文章 iframe 统一添加 `embed=1` 与 `language`，暂不携带 `version`（已有 URL 中的该参数也移除），保留其他查询参数与锚点。文档站当前无法将平台版本号解析为发布版本，携带 `version=2.20.0-SNAPSHOT` 会显示“未找到”，待上游支持匹配后再恢复。语言从当前 i18n locale 转为 `zh-CN/en-US/ja-JP`，切换语言时更新 iframe。帮助文章打开兼容配置为 `/s/{share}`、`/jetlinks/{share}` 或其文章页：按分享中心根路径校验结果，不把配置的文章路径当成中心根；仍拒绝外站和其他分享范围。验证：搜索与浮窗 14 项测试通过，目标模块构建通过（38.93 秒），`git diff --check` 通过。实际运行时 `192.168.32.183:9200/#/overview` 打开文档浮窗，iframe 地址仅携带 `embed=1&language=zh-CN`，已正常显示“物联网云平台”正文，不再显示“未找到”。本次删除版本读取与 URL 参数，沿用前次类型检查边界（577 项既有诊断，修改文件无诊断）。
 
 
 状态：入口、浮窗、配置与图标已实施；正文嵌入参数已接入，前端按 Draft PR 进入评审。
