@@ -220,6 +220,35 @@ test('usage sorting expands metrics, preserves ties and zero, places invalid val
   c.quotaResponse = { result: [] }; assert.deepEqual(await c.api.loadQuotaRows('usage'), [])
 })
 
+test('upstream and downstream compete for the existing five rows and expose their effective rate limits', async () => {
+  const c = fixture()
+  const metric = (id, usage, limit) => ({ metric: { id, name: id }, usage, limit })
+  c.quotaResponse = { result: [
+    { id: 'tenantTraffic', metrics: [
+      metric('upstream', 85, { limit: 8192, period: 2000, periodUnit: 'MILLIS' }),
+      metric('downstream', 74, { limit: -1, period: 0, periodUnit: 'MILLIS' }),
+    ] },
+    ...[100, 80, 75, 70, 60].map(usage => ({ id: `resource${usage}`, metrics: [metric('entityQuota', usage, { limit: 150 })] })),
+  ] }
+  const rows = await c.api.loadQuotaRows('usage')
+  assert.deepEqual(rows.map(row => row.value), [100, 85, 80, 75, 74])
+  assert.deepEqual(rows.filter(row => row.bandwidthLimit !== undefined).map(row => [row.id, row.bandwidthLimit, row.limit]), [
+    ['tenantTraffic:upstream', 4096, null], ['tenantTraffic:downstream', -1, null],
+  ])
+  assert.ok((await c.api.loadQuotaRows()).every(row => row.bandwidthLimit === undefined))
+  c.quotaResponse.result[0].metrics[0].limit = { limit: -1 }
+  c.quotaResponse.result[0].metrics[1].limit = { limit: 0, period: 0, periodUnit: 'MILLIS' }
+  const legacy = await c.api.loadQuotaRows('usage')
+  assert.equal(legacy[1].bandwidthLimit, null)
+  assert.equal(legacy[4].bandwidthLimit, 0)
+  c.quotaResponse.result[0].metrics[1].usage = undefined
+  assert.ok((await c.api.loadQuotaRows('usage')).every(row => row.id !== 'tenantTraffic:downstream'))
+  c.quotaResponse.result = [c.quotaResponse.result[0]]
+  const available = await c.api.loadQuotaRows('usage')
+  assert.equal(available[1].failed, false)
+  assert.equal(available[1].bandwidthLimit, 0)
+})
+
 test('quota rejects failed and malformed responses', async () => {
   const c = fixture()
   for (const result of [null, {}, [null], [{ id: 'device', metrics: null }], [{ id: 'device', metrics: [{}] }]]) {

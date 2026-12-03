@@ -35,6 +35,7 @@ export interface HomeRow {
   online?: number
   offline?: number
   limit?: number | null
+  bandwidthLimit?: number | null
   unit?: string
   unitKey?: string
   date?: string

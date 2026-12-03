@@ -2257,6 +2257,8 @@
   "packages.ProjectHome.quotaTotal": "总额度",
   "packages.ProjectHome.quotaRemainingLabel": "剩余 {value}{unit}",
   "packages.ProjectHome.quotaUnknown": "额度未提供",
+  "packages.ProjectHome.bandwidthLimit": "速率上限",
+  "packages.ProjectHome.unlimitedBandwidth": "不限速",
   "packages.ProjectHome.quotaUsageUnknown": "用量暂未获取",
   "packages.ProjectHome.quotaFull": "额度已用完",
   "packages.ProjectHome.quotaScope": "当前租户资源用量；不代表费用账单",
