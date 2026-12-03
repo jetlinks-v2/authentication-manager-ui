@@ -5,6 +5,7 @@ import { onlyMessage } from '@jetlinks-web/utils'
 import type { ConditionFilterChangePayload, ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
+import { applicationMenu, useApplicationActionPermissions } from './applicationPermissions'
 import { useApplicationDeletion } from './useApplicationDeletion'
 import { useApplicationOpenGuard } from './useApplicationOpenGuard'
 import { useProjectApplication } from './useProjectApplication'
@@ -21,7 +22,8 @@ export const useApplicationList = () => {
   const router = useRouter()
   const menuStore = useMenuStore()
   const authStore = useAuthStore()
-  const permission = 'application-center/ProjectApplication'
+  const permission = applicationMenu
+  const actions = useApplicationActionPermissions()
   const canCreate = computed(() => authStore.hasPermission(`${permission}:add`))
   const store = useProjectApplication()
   const userStore = useUserStore()
@@ -138,10 +140,13 @@ export const useApplicationList = () => {
   onMounted(() => store.loadTemplates().catch(() => undefined))
 
   /** 按应用 ID 打开详情。 */
-  const openDetail = (id: string) => menuStore.jumpPage('application-center/ProjectApplication/Detail', { params: { id } })
+  const openDetail = (id: string) => {
+    if (actions.value.edit) menuStore.jumpPage(`${permission}/Detail`, { params: { id } })
+  }
 
   /** 更新应用启停状态，防止重复提交。 */
   const toggleApplicationStatus = async (application: ProjectApplication) => {
+    if (!actions.value.toggleStatus) return
     if (updatingApplicationIds.value.includes(application.id) || deletingApplicationIds.has(application.id)) return
     const actionKey = application.status === 'enabled' ? 'disable' : 'enable'
     const nextStatus = application.status === 'enabled' ? 'disabled' : 'enabled'
@@ -161,6 +166,7 @@ export const useApplicationList = () => {
 
   /** 删除成功后使用当前筛选条件重新查询，避免旧查询结果回填已删除的卡片。 */
   const handleDelete = async (application: ProjectApplication) => {
+    if (!actions.value.remove) return
     const { id } = application
     if (updatingApplicationIds.value.includes(id) || openingApplicationIds.value.includes(id)) return
     if (await deleteApplication(application)) await refresh()
@@ -174,6 +180,7 @@ export const useApplicationList = () => {
 
   return {
     permission,
+    actions,
     canCreate,
     openCreate,
     loading,

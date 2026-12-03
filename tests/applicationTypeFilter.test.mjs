@@ -53,7 +53,7 @@ const { outputFiles } = await build({
     `,
     resolveDir: moduleRoot,
   },
-  bundle: true, write: false, format: 'esm',
+  bundle: true, write: false, format: 'esm', loader: { '.png': 'dataurl' },
   plugins: [{ name: 'application-type-boundaries', setup(plugin) {
     plugin.onResolve({ filter: /^(vue|vue-i18n)$/ }, args => ({ path: import.meta.resolve(args.path), external: true }))
     plugin.onResolve({ filter: /.*/ }, args => Object.hasOwn(fixtures, args.path) ? { path: args.path, namespace: 'fixture' } : undefined)
@@ -133,14 +133,10 @@ test('card text and real list filter options agree in Chinese and English', asyn
     assert.deepEqual(field.search.termTypeOptions, ['in', 'nin'])
     for (const template of templateRows) {
       const item = { application: { id: 'app', name: '应用', status: 'enabled', createdAt: '2026-11-11', provider: template.provider }, template }
-      const app = createSSRApp(Card, { item })
-      app.use(i18n)
-      app.component('j-ellipsis', { setup: (_, { slots }) => () => h('span', slots.default?.()) })
-      app.component('AIcon', { render: () => null })
-      app.component('a-button', { render: () => null })
-      const html = await renderToString(app)
-      const label = field.search.options.find(option => option.value === (template.provider || 'official'))?.label || template.provider
-      assert.ok(html.includes(`${label} · ${template.name}`), html)
+      const html = await renderCard(item)
+      const label = field.search.options.find(option => option.value === (template.provider || 'official'))?.label || i18n.global.t('comm.table.empty')
+      assert.ok(html.includes(`title="${template.name}"`), html)
+      assert.ok(html.includes(`>${label}<`), html)
     }
   }
 })
@@ -209,4 +205,28 @@ test('parallel initial loading fills the card provider when templates finish las
   pending.resolve({ result: templateRows })
   await loadingTemplates
   assert.equal(store.applications[0].provider, 'third-party')
+})
+
+async function renderCard(item, actions = { edit: false, remove: false, toggleStatus: false }) {
+  const app = createSSRApp(Card, { item, actions })
+  app.use(i18n)
+  const shell = { setup: (_, { slots }) => () => h('span', slots.default?.()) }
+  for (const name of ['a-card', 'a-tag', 'j-ellipsis', 'TableActions', 'TableActionsItem', 'a-popconfirm', 'a-button']) {
+    app.component(name, shell)
+  }
+  for (const name of ['AIcon', 'a-image', 'j-badge-status']) app.component(name, { render: () => null })
+  return renderToString(app)
+}
+
+test('card renders only granted menu actions and keeps open available independently', async () => {
+  const item = { application: { name: 'App', status: 'enabled' }, template: { name: 'Template' } }
+  for (const grant of ['view', 'edit', 'remove', 'toggleStatus']) {
+    const actions = { edit: grant === 'edit', remove: grant === 'remove', toggleStatus: grant === 'toggleStatus' }
+    const html = await renderCard(item, actions)
+    assert.equal(html.includes('application-card__more'), grant !== 'view')
+    for (const [action, label] of [['edit', 'edit'], ['remove', 'delete'], ['toggleStatus', 'disable']]) {
+      assert.equal(html.includes(i18n.global.t('ProjectApplication.common.' + label)), actions[action])
+    }
+    assert.ok(html.includes(i18n.global.t('ProjectApplication.list.open')))
+  }
 })

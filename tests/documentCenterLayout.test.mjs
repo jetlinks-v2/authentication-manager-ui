@@ -60,6 +60,7 @@ test('document window teleports outside the header and disables only its own dra
   assert.doesNotMatch(html, /data-drawer/)
   assert.match(teleports.body || '', /data-drawer/)
   assert.match(teleports.body, /document-center-frame/)
+  assert.doesNotMatch(teleports.body, /drawer-foot|DocumentCenter\.openCenter/)
   assert.equal(drawers.length, 1)
   assert.equal(drawers[0].getContainer, false)
   assert.equal(drawers[0].rootStyle.position, 'fixed')
@@ -68,6 +69,17 @@ test('document window teleports outside the header and disables only its own dra
   assert.equal(drawers[0].autofocus, false)
   assert.equal(drawers[0].width, 480)
   assert.equal(drawers[0].contentWrapperStyle.right, 'var(--space-4)')
+})
+
+test('a failed document can still be opened externally from its error message', async (t) => {
+  state.failed.value = true
+  t.after(() => { state.failed.value = false })
+
+  const { teleports } = await render(DocumentCenter)
+  assert.match(teleports.body, /document-center-feedback/)
+  assert.match(teleports.body, /href="https:\/\/docs\.example\.com\/jetlinks\/test" target="_blank"/)
+  assert.match(teleports.body, /DocumentCenter\.openCenter/)
+  assert.doesNotMatch(teleports.body, /drawer-foot/)
 })
 
 test('ordinary drawer callers retain the original portal and modal defaults', async () => {

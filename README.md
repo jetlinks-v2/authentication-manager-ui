@@ -130,7 +130,7 @@
 
 顶栏入口复用公共壳层的紧凑尺寸变量：窄屏仅显示书本图标，保留完整可访问名称；阅读浮窗按视口扣除两侧边距限制宽度，避免小屏左侧越界。
 
-目标与范围：运行时 `runtime-ui/modules/authentication-manager-ui` 在右上角语言切换右侧增加书本图标与“文档”，点击后以无蒙层右侧浮窗嵌入文档站，底部左侧“打开文档中心”在新标签页打开同一地址。参考阿里云帮助浮窗，复用 `JlDrawerShell`；不新增菜单或站内路由，不修改运营端 `ui/`、共享 core 或文档站。iframe 使用文档站提供的 `embed=1` 模式，并携带当前语言，暂不传版本。底部链接仍打开完整文档中心。
+目标与范围：运行时 `runtime-ui/modules/authentication-manager-ui` 在右上角语言切换右侧提供书本图标与“文档”，点击后以无蒙层右侧浮窗嵌入文档站。浮窗复用 `JlDrawerShell`。阅读时使用嵌入页自带的“在文档中心打开”入口，加载失败时可在提示区重试或在新标签页打开配置的文档中心地址。iframe 使用文档站的 `embed=1` 模式，并携带当前语言，暂不传版本。
 
 实现：`index.ts` 在原公告注册之外，向 `layout/headerRight` 的 `Language` 节点后插入入口。`components/DocumentCenter/index.vue` 负责浮窗和 iframe 展示，`useDocumentCenter.ts` 负责状态与配置地址；文案走现有 locale。auth 的 `system.config.scopes` 中为 `paths` 增加 `document-url`，前端读取既有 `useSystemStore().systemInfo.paths['document-url']`，不新增接口，不向文档站传递平台 Token。
 
@@ -140,7 +140,7 @@
 
 本地部署：`runtime/authentication-service/src/main/resources/application.yml` 声明 `${SYSTEM_CONFIG_PATHS_DOCUMENT_URL:}`，本机被忽略的 `application-local.yml` 设置 `SYSTEM_CONFIG_PATHS_DOCUMENT_URL` 为 `http://192.168.33.76:4313/s/9169ec06-15dd-4253-b132-415b264918fc`。修改文件需重启 auth 并刷新前端；数据库已有同名配置优先于默认值。其他部署需显式提供自己的文档地址。
 
-验证结果：
+初版验证结果：
 
 - 模块目录 `node --test tests/documentCenter.test.mjs` 5/5 通过，覆盖配置地址、非法/缺失配置、关闭重开、配置变化、失败重试，以及实际模块注册与共享 VNode 合并后的语言/文档/通知/用户顺序。
 - 在 `runtime-ui/` 执行 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；`git diff --check`、三种 locale JSON 校验通过。工作区未配置独立 lint 或 `check:ui-style` 脚本。
@@ -148,7 +148,7 @@
 - `mvn -pl runtime/authentication-service -DskipTests compile` 通过；实际 Spring Boot YAML Loader、Binder 与依赖中的 `ConfigScopeProperties` 验证 5/5 通过，覆盖空默认、本地地址解析、原有 6 个 paths 字段保留及环境变量覆盖。当前本机 `GET http://localhost:8100/system/config/paths` 已返回最终 `9169ec06` 地址。
 - 隔离浏览器页面加载实际生产组件并从本机 auth 接口读取地址，确认真实文档渲染、浮窗关闭销毁、背景交互、未配置提示、左下外链与 iframe 地址一致；外链能打开文档站。随后在真实运行时 `http://192.168.32.183:9200/#/overview` 验证书本图标与“文档”位于语言右侧，点击后实际渲染“物联网云平台”文档，底部链接可见。Vue 文件 76 行，hook 51 行。
 
-正文嵌入：`useDocumentCenter.ts` 为中心首页和帮助文章 iframe 统一添加 `embed=1` 与 `language`，暂不携带 `version`（已有 URL 中的该参数也移除），保留其他查询参数与锚点。文档站当前无法将平台版本号解析为发布版本，携带 `version=2.20.0-SNAPSHOT` 会显示“未找到”，待上游支持匹配后再恢复。语言从当前 i18n locale 转为 `zh-CN/en-US/ja-JP`，切换语言时更新 iframe。完整中心外链保留原配置地址。帮助文章打开兼容配置为 `/s/{share}`、`/jetlinks/{share}` 或其文章页：按分享中心根路径校验结果，不把配置的文章路径当成中心根；仍拒绝外站和其他分享范围。验证：搜索与浮窗 14 项测试通过，目标模块构建通过（38.93 秒），`git diff --check` 通过。实际运行时 `192.168.32.183:9200/#/overview` 打开文档浮窗，iframe 地址仅携带 `embed=1&language=zh-CN`，已正常显示“物联网云平台”正文，不再显示“未找到”。本次删除版本读取与 URL 参数，沿用前次类型检查边界（577 项既有诊断，修改文件无诊断）。
+正文嵌入：`useDocumentCenter.ts` 为中心首页和帮助文章 iframe 统一添加 `embed=1` 与 `language`，暂不携带 `version`（已有 URL 中的该参数也移除），保留其他查询参数与锚点。文档站当前无法将平台版本号解析为发布版本，携带 `version=2.20.0-SNAPSHOT` 会显示“未找到”，待上游支持匹配后再恢复。语言从当前 i18n locale 转为 `zh-CN/en-US/ja-JP`，切换语言时更新 iframe。帮助文章打开兼容配置为 `/s/{share}`、`/jetlinks/{share}` 或其文章页：按分享中心根路径校验结果，不把配置的文章路径当成中心根；仍拒绝外站和其他分享范围。验证：搜索与浮窗 14 项测试通过，目标模块构建通过（38.93 秒），`git diff --check` 通过。实际运行时 `192.168.32.183:9200/#/overview` 打开文档浮窗，iframe 地址仅携带 `embed=1&language=zh-CN`，已正常显示“物联网云平台”正文，不再显示“未找到”。本次删除版本读取与 URL 参数，沿用前次类型检查边界（577 项既有诊断，修改文件无诊断）。
 
 
 状态：入口、浮窗、配置与图标已实施；正文嵌入参数已接入，前端按 Draft PR 进入评审。
@@ -281,6 +281,8 @@ Organizations use `OwnershipOrganizationTree.vue` and `useOwnershipOrganizationT
 状态：已实施，范围为运行时本模块 `views/system/Role`、`components/ApplicationRolePermissions`、应用详情角色组件、`baseMenu.json` 和中英日语言资源。`/system/ou/role` 沿用双栏与表格，接口及数据结构沿用现有约定。
 
 导航与查询：左侧保留“全局角色 → 分组”，新增“应用角色 → 当前账号可见的业务应用”，包括普通业务应用与第三方应用，不查询开放平台 API 应用。应用根仅展开收起，各应用为可选叶子，没有子分组、重命名或删除入口；选中应用时隐藏底部新增分组。`RoleLeft/useRoleNavigation.ts` 独立加载分组与应用、提供失败重试，搜索同时匹配分组名和应用名。`roleScope.ts` 用全局、分组、应用联合类型及带类型的节点 key 隔离同 ID；全局保留 `applicationId isnull`，分组追加 `groupId`，应用使用 `applicationId eq`，用户搜索以独立 AND 条件组追加。`RoleRight/useRoleTable.ts` 切换范围时保留筛选、重置分页、关闭旧弹窗并清空旧行，沿用 ProTable 的取消及过期请求隔离。筛选工具栏在双栏可用宽度内收缩，避免新增按钮被挤出。
+
+历史全局角色的分组回显由 `RoleRight/components/useRoleForm.ts` 处理。编辑已归属 `default_group` 的角色时，即使分组查询未返回该项，已选值仍显示“默认”，下拉候选仅来自当前账号的分组查询。编辑时仅在主动换组后提交新的 `groupId`，原本未分组的角色可保留空归属。角色页和用户角色选择回归（`node --test tests/systemRoleApplications.test.mjs tests/userRoleSelection.test.mjs`）49 项通过，认证模块生产构建通过。模块未配置独立 lint；在本模块运行 `vue-tsc --noEmit -p tsconfig.json --pretty false` 修改前后均为相同的 538 项既有诊断。真实受限账号的弹窗回显与保存仍待环境联调。
 
 角色与授权：`RoleRight/components/useRoleForm.ts` 让应用角色只填写名称、说明，创建提交当前 `applicationId`，编辑不提交该字段；保存后留在当前应用并刷新。删除沿用现有接口与确认，应用角色不提供复制，全局操作保留。普通应用进入原有 `system/Role/Detail` 权限配置页，保留菜单权限与数据权限双栏、返回和保存操作。`Detail/useRoleDetail.ts` 根据角色真实的 `applicationId` 解析应用与模板，直接访问、刷新和切换角色均隔离过期响应，失败可重试且不会退回全局授权。`Detail/Permission/useRolePermission.ts` 按归属分流保存，与应用详情 `RoleManagement.vue` 共用 `components/ApplicationRolePermissions/useApplicationRolePermissions.ts` 和 `MenuAssetPermissionEditor`。菜单限定当前应用，并继续与用户和模板权限取交集；数据权限只读展示模板与赋权人共同可下授的范围，不显示编辑器默认策略。策略名称沿用授权目录，应用范围显示为“当前应用的数据”。保存前重新读取当前应用菜单、模板及用户授权，仅提交已选菜单在双方上限内的资产策略，并使用应用角色专用授权接口；第三方应用隐藏菜单授权入口，模板读取失败禁止保存，切换角色或卸载后忽略旧请求。应用详情保留原有菜单授权布局。
 
@@ -644,6 +646,16 @@ Verification:
 已有 `front.layout`、`layoutVariant`、`headerTheme` 以及扩展配置在保存时保留。当前页面不再提供菜单布局和主题编辑器；共享 system store 仍按既有规则应用布局，缺失或非法值回退 `side`。契约与验证结果集中维护于 [core 页面说明](../../jetlinks-web-core/src/views/README.md#基础配置与初始化共享布局)。
 
 ## Application Center
+
+### 「开放与集成」初始化查询权限
+
+`baseMenu.json` 在「开放与集成」根节点 `application-center`（`/open`，owner 为 `iot`）绑定 `open_api` 的 `query` 动作。运行时 `jetlinks-web-core/src/views/init-home/Menu/index.vue` 初始化菜单时会保存该配置。已初始化的环境可在菜单管理为该节点补充权限。
+
+授权影响：按现有规则，角色获授该根菜单时会获得 `OpenApi → 查询`，可访问部署中由此权限控制的摄像头信息、实时视频地址和告警查询接口。
+
+验证：以模拟后端检查初始化的 `PATCH /menu/iot/_all` 载荷，确认只有目标节点新增 `open_api/query`；菜单和应用权限相关回归通过。真实回显待在注册了 `open_api` 的新环境完成初始化后，通过菜单管理核对「OpenApi → 查询」的勾选状态。
+
+运行时工作区无独立 lint 命令。模块类型检查仍有工作区诊断，复验命令为 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p modules/authentication-manager-ui/tsconfig.json`。安装声明的 `mathlive` 依赖后，在 `jetlinks-web-core` 目录重跑 `node ../node_modules/vite/bin/vite.js build -- --module-name authentication-manager-ui` 验证模块构建。
 
 ### API Application Implementation Plan
 
@@ -1128,6 +1140,10 @@ node --max_old_space_size=8192 --max-semi-space-size=64 -e "process.argv.push('-
 ```
 
 ### 应用列表封面与详情布局
+
+应用操作权限约定：在 `views/application-center/ProjectApplication/` 中，列表卡片和详情共用已有按钮权限。编辑 `update` 同时控制进入详情和保存设置，删除 `remove` 与启停用 `action` 可在列表独立授权。无编辑权限时直达详情返回列表，撤销编辑权限时退出详情。卡片底部“打开应用”沿用应用自身的访问校验。独立创建页在创建成功时按当前编辑授权选择详情或列表。
+
+权限验证：模块内运行 `node --test tests/applicationDetailTabs.test.mjs tests/applicationListCreatePermission.test.mjs tests/applicationRolePermissionScope.test.mjs tests/applicationTypeFilter.test.mjs tests/projectApplication*.test.mjs`，81 项通过，覆盖独立授权、卡片操作、创建后跳转、直达与历史导航、详情撤权及在途请求。认证模块定向生产构建通过。运行时全量模块类型检查 `pnpm exec vue-tsc --noEmit --incremental false -p modules/authentication-manager-ui/tsconfig.json` 在修改前后均有 538 项诊断，归一化行号后相同。无独立 lint 脚本。扩展回归 `node --test tests/application*.test.mjs tests/projectApplication*.test.mjs` 有 147 项通过，模板测试 `applicationTemplateBasicInfo.test.mjs` 因 esbuild 未配置 Markdown 预览 CSS 输出路径而未能启动。未使用真实角色登录验收。
 
 新增入口调整（已实施，S 级）：仅调整本模块 `/open/application` 的 `views/application-center/ProjectApplication/index.vue`、`useApplicationList.ts`、对应中英日文案和 `baseMenu.json` 已有新增按钮名称。顶部改为“新增应用”，复用 `application-center/ProjectApplication:add`，顶部与空状态均使用 `j-permission-button`；`openCreate` 与 `action=create` 快捷入口实时校验相同授权。授权撤销时关闭并卸载新增弹窗，未授权路由动作只清除一次性参数并保留其他查询条件，不打开弹窗。栅格中的创建卡片及专属样式、无用导入和三语 `createCard` 词条已移除。不新增权限码、不改后端、详情或运营端；原 `add` 授权继续生效，权限配置中的名称按既有菜单同步流程更新。
 
