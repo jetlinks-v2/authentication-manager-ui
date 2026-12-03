@@ -497,7 +497,6 @@ Owning pages and shared page bodies:
 - `views/system/Department/index.vue`
 - `views/system/Role/index.vue`
 - `views/system/Dictionary/index.vue`
-- `views/system/Region/index.vue`
 - `views/system/Calendar/index.vue`
 - `views/system/Platforms/Api/index.vue`
 - `views/system/Apply/Save/index.vue`
