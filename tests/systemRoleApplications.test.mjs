@@ -209,6 +209,38 @@ test('editing application role never changes ownership or the source row', async
   assert.equal(current.name, '原名称')
 })
 
+test('legacy default group is a selected label only and PATCH updates the group only after a visible choice', async t => {
+  fixture()
+  const handler = http.handler
+  http.handler = (method, url, data) => url === '/role/group/_query/no-paging'
+    ? success([{ id: 'other', name: '其他' }]) : handler(method, url, data)
+  const current = { id: 'r', name: '角色', groupId: 'default_group' }
+  const context = { scope: { kind: 'global' }, mode: 'edit', current }
+  const { rootNode } = mount(t, () => null, () => h(AddDialog, { context }))
+  await flush()
+  const control = tag => descendants(rootNode).find(node => node.tag === tag).props
+  assert.deepEqual(control('a-select').value, { value: 'default_group', label: 'Role.index.263636-15' })
+  assert.deepEqual(control('a-select').options, [{ value: 'other', label: '其他' }])
+  control('a-input')['onUpdate:value']('已改名')
+  await control('a-modal').onOk()
+  assert.deepEqual(http.calls.at(-1).data, { id: 'r', name: '已改名', description: '' })
+  control('a-select')['onUpdate:value'](control('a-select').options[0])
+  await control('a-modal').onOk()
+  assert.deepEqual(http.calls.at(-1).data, { id: 'r', name: '已改名', description: '', groupId: 'other' })
+})
+
+test('editing an ungrouped role keeps its empty ownership and allows saving basic fields', async t => {
+  fixture()
+  const context = { scope: { kind: 'global' }, mode: 'edit', current: { id: 'r', name: '角色', groupId: null } }
+  const { rootNode } = mount(t, () => null, () => h(AddDialog, { context }))
+  await flush()
+  const nodes = descendants(rootNode)
+  assert.equal(nodes.find(node => node.tag === 'a-select').props.value, undefined)
+  assert.equal(nodes.find(node => node.props?.name === 'groupId').props.rules[0].required, false)
+  await nodes.find(node => node.tag === 'a-modal').props.onOk()
+  assert.deepEqual(http.calls.at(-1).data, { id: 'r', name: '角色', description: '' })
+})
+
 test('global form retains group creation and global permission navigation', async t => {
   fixture()
   const { state } = mount(t, () => useRoleForm({ scope: { kind: 'group', groupId: 'same' }, mode: 'add' }, () => {}))

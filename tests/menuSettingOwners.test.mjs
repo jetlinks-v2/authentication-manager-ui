@@ -19,7 +19,7 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@authentication-manager-ui\// }, args => ({
         path: fileURLToPath(new URL(`../${args.path.replace('@authentication-manager-ui/', '')}.ts`, import.meta.url)),
       }))
-      plugin.onResolve({ filter: /^@jetlinks-web-core\/(api\/initHome|views\/init-home\/data\/baseMenu)$/ }, args => ({
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/(api\/initHome|views\/init-home\/data\/baseMenu|utils\/application-scope)$/ }, args => ({
         path: fileURLToPath(new URL(`../../../jetlinks-web-core/src/${args.path.replace('@jetlinks-web-core/', '')}.ts`, import.meta.url)),
       }))
       plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/utils\/|vue-i18n)/ }, args => ({ path: args.path, namespace: 'fixture' }))
@@ -29,6 +29,7 @@ const { outputFiles } = await build({
         '@jetlinks-web-core/utils/modules': `export const getModulesMenu = () => globalThis.menuFixture.definitions;`,
         '@jetlinks-web-core/utils/consts': `export const USER_CENTER_MENU_CODE = 'account-center';
           export const messageSubscribe = 'message-subscribe'; export const USER_CENTER_MENU_BUTTON_CODE = 'password';
+          export const USER_CENTER_PERSONAL_TOKEN_ADD_BUTTON_CODE = 'personal-token-add';
           export const ACCESS_AI_AGENT_CODE = 'access-ai-agent-code';`,
         '@jetlinks-web-core/utils/comm': `export const onlyMessage = (...args) => globalThis.menuFixture.messages.push(args);`,
         'vue-i18n': `export const useI18n = () => ({ t: (key, args) => args ? key + ':' + args.owners : key });`,

@@ -1,16 +1,17 @@
 <template>
-  <PageChrome>
+  <PageChrome v-if="actions.edit">
     <a-button class="detail-page__back" type="text" @click="backToList">
       <template #icon><AIcon type="LeftOutlined" /></template>
       {{ $t('ProjectApplication.detail.back') }}
     </a-button>
   </PageChrome>
 
-  <main class="detail-page">
+  <main v-if="actions.edit" class="detail-page">
     <PageChrome v-if="application && detail && template" flush>
       <ApplicationSummary
         class="detail-page__summary"
         :data="{ application, template }"
+        :actions="actions"
         :deleting="deleting"
         :syncing-credential="syncingCredential"
         :settings-editing="settingsEditing"
@@ -81,9 +82,9 @@
   </main>
 </template>
 
-<script setup lang="ts" name="ProjectApplicationDetail">
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { PageChrome, SlantedTabs } from '@jetlinks-web-core/components'
@@ -95,6 +96,7 @@ import DeviceBinding from './components/DeviceBinding.vue'
 import RoleManagement from './components/RoleManagement.vue'
 import UserManagement from './components/UserManagement.vue'
 import { useApplicationDeviceBinding } from './useApplicationDeviceBinding'
+import { applicationMenu, applicationListLocation, requireApplicationEdit, useApplicationActionPermissions } from '../applicationPermissions'
 import { useApplicationDeletion } from '../useApplicationDeletion'
 import { useApplicationOpenGuard } from '../useApplicationOpenGuard'
 import { useProjectApplication } from '../useProjectApplication'
@@ -104,7 +106,14 @@ import type {
   ProjectApplication,
 } from '../types'
 
+defineOptions({ name: 'ProjectApplicationDetail', beforeRouteEnter: requireApplicationEdit })
+
 const route = useRoute()
+const router = useRouter()
+const actions = useApplicationActionPermissions()
+watch(() => actions.value.edit, allowed => {
+  if (!allowed && route.name === `${applicationMenu}/Detail`) void router.replace(applicationListLocation(route))
+}, { immediate: true })
 const menuStore = useMenuStore()
 const store = useProjectApplication()
 const { deletingApplicationIds, deleteApplication } = useApplicationDeletion()
@@ -125,7 +134,7 @@ const settingsSaving = ref(false)
 const settingsRef = ref<InstanceType<typeof ApplicationSettings>>()
 const syncingCredential = ref(false)
 
-const applicationId = computed(() => String(route.params.id || ''))
+const applicationId = computed(() => actions.value.edit && route.name === `${applicationMenu}/Detail` ? String(route.params.id || '') : '')
 const deleting = computed(() => deletingApplicationIds.has(applicationId.value))
 const application = computed(() => store.applications.find((item) => item.id === applicationId.value))
 const detail = computed(() => store.details[applicationId.value])
@@ -151,7 +160,7 @@ watch(applicationId, async id => {
   loading.value = true
   try {
     await Promise.all([store.loadTemplates(), store.loadApplication(id)])
-    if (version !== detailLoadVersion) return
+    if (version !== detailLoadVersion || applicationId.value !== id) return
     await store.loadDetail(id)
   } catch {
     // The shared request layer reports the backend error.
@@ -163,7 +172,7 @@ watch(applicationId, async id => {
 const backToList = () => menuStore.jumpPage('application-center/ProjectApplication', {})
 
 const toggleStatus = async () => {
-  if (!application.value) return
+  if (!actions.value.toggleStatus || !application.value) return
   const actionKey = application.value.status === 'enabled' ? 'disable' : 'enable'
   const status = application.value.status === 'enabled' ? 'disabled' : 'enabled'
   const updated = await store.updateApplication(applicationId.value, { status })
@@ -194,11 +203,11 @@ const syncCredential = async () => {
 }
 
 const handleDelete = async () => {
-  if (application.value && await deleteApplication(application.value)) backToList()
+  if (actions.value.remove && application.value && await deleteApplication(application.value)) backToList()
 }
 
 const editSettings = () => {
-  settingsRef.value?.startEdit()
+  if (actions.value.edit) settingsRef.value?.startEdit()
 }
 
 const cancelSettings = () => {
@@ -206,10 +215,11 @@ const cancelSettings = () => {
 }
 
 const saveSettings = () => {
-  settingsRef.value?.saveSettings()
+  if (actions.value.edit) settingsRef.value?.saveSettings()
 }
 
 const updateSettings = async (patch: Partial<ProjectApplication>) => {
+  if (!actions.value.edit) return
   settingsSaving.value = true
   try {
     const updated = await store.updateApplication(applicationId.value, patch)

@@ -34,7 +34,7 @@
                     </a-form-item>
                 </a-col>
             </a-row>
-            <a-row :gutter="24" v-if="form.IsShow('add', 'edit')">
+            <a-row :gutter="24" v-if="form.IsShow('add', 'edit') && !props.hideContactFields">
                 <a-col :span="12">
                     <a-form-item
                         name="telephone"
@@ -224,6 +224,7 @@ const props = defineProps<{
     type: modalType;
     data: any;
     visible: boolean;
+    hideContactFields?: boolean;
 }>();
 // 弹窗相关
 const loading = ref(false);

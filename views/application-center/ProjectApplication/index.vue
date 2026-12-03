@@ -37,6 +37,7 @@
               v-for="item in cardItems"
               :key="item.application.id"
               :item="item"
+              :actions="actions"
               :loading="updatingApplicationIds.includes(item.application.id)"
               :opening="openingApplicationIds.includes(item.application.id)"
               :deleting="deletingApplicationIds.has(item.application.id)"
@@ -79,6 +80,7 @@ defineOptions({ name: 'ProjectApplication' })
 
 const {
   permission,
+  actions,
   canCreate,
   openCreate,
   loading,
