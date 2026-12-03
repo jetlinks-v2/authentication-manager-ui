@@ -27,9 +27,7 @@ import {
   saveBusinessApplicationRoleMenuGrant,
 } from '@authentication-manager-ui/api/application-center/businessApplication'
 import { getCurrentUserMenuTree, getGrantableAssetAccesses } from '@authentication-manager-ui/api/application-center/applicationTemplate'
-import { matchesMenuOnlyWrite, menuOnlyBaseline, readRoleMenuBindings } from '../../views/application-center/ProjectApplication/menuOnlyRoleGrant'
-
-type RoleBindings = Awaited<ReturnType<typeof readRoleMenuBindings>>
+import { buildMenuOnlyRoleGrant, readRoleMenuBindings } from '../../views/application-center/ProjectApplication/menuOnlyRoleGrant'
 
 interface GrantDetail {
   menus?: MenuPermissionNode[]
@@ -50,7 +48,7 @@ const inheritedFixedGrantable = (
     && policy.accesses.some(item => item.supportId === access.supportId))),
 })) : []
 
-/** 应用详情与系统角色权限页共用授权边界；保存前刷新应用及模板，切换目标后忽略过期请求。 */
+/** 应用详情直接保存菜单勾选；系统角色权限页保存前刷新授权范围。切换目标后忽略过期响应。 */
 export function useApplicationRolePermissions(
   target: () => ApplicationRolePermissionTarget, mode: ApplicationRolePermissionMode = 'with-assets',
 ) {
@@ -63,8 +61,7 @@ export function useApplicationRolePermissions(
   const inheritedAssetAccesses = ref<AssetAccessPolicy[]>([])
   const blockedMenuNames = ref<string[]>([])
   const refreshError = ref(false)
-  const menuSaveWarning = ref('')
-  let baseline: ReturnType<typeof menuOnlyBaseline> | undefined
+  const menuSaveFailed = ref(false)
   let savedRoleMenus: MenuPermissionNode[] = []
   const savedFixedPolicies = ref<AssetAccessPolicy[]>([])
   const assetDefinitions = ref<GrantableAssetType[]>([])
@@ -103,8 +100,7 @@ export function useApplicationRolePermissions(
     permissionLoading.value = false
     inheritedAssetAccesses.value = []
     savedRoleMenus = []
-    baseline = undefined
-    menuSaveWarning.value = ''
+    menuSaveFailed.value = false
     blockedMenuNames.value = []
     refreshError.value = false
     savedFixedPolicies.value = []
@@ -125,13 +121,13 @@ export function useApplicationRolePermissions(
     return normalizeAssetTypeNames(response)
   }
 
-  const readRoleDetail = async (applicationId: string, roleId: string, confirmed?: RoleBindings): Promise<{
-    menus: MenuPermissionNode[]; assetAccesses?: AssetAccessPolicy[]; bindings?: RoleBindings
+  const readRoleDetail = async (applicationId: string, roleId: string): Promise<{
+    menus: MenuPermissionNode[]; assetAccesses?: AssetAccessPolicy[]
   }> => {
     if (menusOnly) {
-      // 实际关系用于回显和写前核对；没有额外查询权限时仍可读应用内详情，但不能把它当作写入依据。
-      const bindings = confirmed ?? await readRoleMenuBindings(applicationId, roleId).catch(() => undefined)
-      if (bindings) return { bindings, menus: bindings.map(b => ({ id: b.menuId, granted: true, buttons: b.buttons })) }
+      // 优先回显实际绑定，缺少关系查询权限时使用应用内授权详情。
+      const bindings = await readRoleMenuBindings(applicationId, roleId).catch(() => undefined)
+      if (bindings) return { menus: bindings.map(b => ({ id: b.menuId, granted: true, buttons: b.buttons })) }
     }
     const response = await getBusinessApplicationRoleMenuGrantDetail(applicationId, roleId)
     const detail = assertSuccess<GrantDetail>(response, {})
@@ -189,7 +185,7 @@ export function useApplicationRolePermissions(
     return scope
   }
 
-  const refreshPermissions = async (confirmed?: RoleBindings) => {
+  const loadPermissions = async () => {
     const sequence = ++loadSequence
     const { scope, role } = target()
     if (scope.isExternal || !role?.id || !scope.applicationId || !scope.templateId) {
@@ -199,23 +195,19 @@ export function useApplicationRolePermissions(
     initialized.value = false
     permissionLoading.value = true
     permissionError.value = false
-    menuSaveWarning.value = ''
-    baseline = undefined
+    menuSaveFailed.value = false
     try {
       const [roleDetail, assetTypes, bounds] = await Promise.all([
-        readRoleDetail(scope.applicationId, role.id, confirmed), loadAssetTypes(), readScope(scope),
+        readRoleDetail(scope.applicationId, role.id), loadAssetTypes(), readScope(scope),
       ])
       if (sequence !== loadSequence) return
       loadedAssetTypes = assetTypes
       if (!menusOnly) {
-        savedRoleMenus = previousRoleBindings(roleDetail.menus)
         savedFixedPolicies.value = (roleDetail.assetAccesses || []).filter(policy => isFixedNotificationAsset(policy.assetType))
       }
-      resetEditor(bounds, roleDetail.menus)
-      if (menusOnly) {
-        baseline = menuOnlyBaseline(bounds.candidates, editor.getSnapshot().menus, roleDetail.bindings)
-        if (!roleDetail.bindings) menuSaveWarning.value = 'menuBindingsUnavailable'
-      }
+      const permissionScope = resetEditor(bounds, roleDetail.menus)
+      // 菜单关系查询只返回 ID，详情页从可编辑节点取回撤销绑定所需的 owner。
+      savedRoleMenus = previousRoleBindings(menusOnly ? permissionScope.grantedMenus : roleDetail.menus)
       initialized.value = true
     } catch {
       if (sequence === loadSequence) { clearPermissions(); permissionError.value = true }
@@ -224,14 +216,12 @@ export function useApplicationRolePermissions(
     }
   }
 
-  const loadPermissions = () => refreshPermissions()
-
   watch([
     () => target().role?.id,
     () => target().scope.applicationId,
     () => target().scope.templateId,
     () => target().scope.isExternal,
-  ], loadPermissions, { immediate: true, deep: true })
+  ], loadPermissions, { immediate: true, flush: menusOnly ? 'sync' : 'pre' })
 
   const savePermissions = async () => {
     const { scope: currentScope, role } = target()
@@ -241,11 +231,6 @@ export function useApplicationRolePermissions(
     const roleName = role.name
     const sequence = loadSequence
     const draft = editor.getSnapshot()
-    if (menusOnly && (!baseline || !baseline.changed(draft.menus))) {
-      if (baseline?.verified) menuSaveWarning.value = ''
-      return
-    }
-    const previousMenus = [...savedRoleMenus, ...editor.flatMenus.value]
     // 请求期间切换角色、应用或卸载后，不把旧草稿写给新目标，也不覆盖新角色的回显。
     const isCurrent = () => !disposed && sequence === loadSequence && roleId === target().role?.id
       && scope.applicationId === target().scope.applicationId && scope.templateId === target().scope.templateId
@@ -255,13 +240,10 @@ export function useApplicationRolePermissions(
     try {
       let payload: { menus: MenuPermissionNode[]; assetAccesses?: AssetAccessPolicy[] }
       if (menusOnly) {
-        const [bounds, bindings] = await Promise.all([readScope(scope), readRoleMenuBindings(scope.applicationId, roleId)])
-        if (!isCurrent() || !baseline) return
-        const result = baseline.prepare(draft.menus, bounds.candidates, bindings)
-        if (result.warning) { menuSaveWarning.value = result.warning; return }
-        payload = result
-        menuSaveWarning.value = ''
+        menuSaveFailed.value = false
+        payload = buildMenuOnlyRoleGrant(draft.menus, savedRoleMenus)
       } else {
+        const previousMenus = [...savedRoleMenus, ...editor.flatMenus.value]
         const bounds = await readScope(scope)
         if (!isCurrent()) return
         const permissionScope = resetEditor(bounds, draft.menus)
@@ -279,17 +261,11 @@ export function useApplicationRolePermissions(
       if (menusOnly && response?.success !== true) throw new Error('Menu grant not confirmed')
       assertSuccess(response, undefined)
       if (!isCurrent()) return
-      const confirmed = menusOnly ? await readRoleMenuBindings(scope.applicationId, roleId) : undefined
-      if (!isCurrent()) return
-      if (confirmed && !matchesMenuOnlyWrite(payload.menus, confirmed)) {
-        menuSaveWarning.value = 'menuWriteFailed'
-        return
-      }
       onlyMessage($t('ProjectApplication.role.permissionSuccess', { name: roleName }))
-      await refreshPermissions(confirmed)
+      await loadPermissions()
     } catch {
       if (isCurrent()) {
-        if (menusOnly) menuSaveWarning.value = scopeReady ? 'menuWriteFailed' : 'menuVerificationFailed'
+        if (menusOnly) menuSaveFailed.value = true
         else if (!scopeReady) refreshError.value = true
       }
     } finally {
@@ -297,6 +273,6 @@ export function useApplicationRolePermissions(
     }
   }
 
-  return { permissionLoading, permissionError, refreshError, menuSaveWarning, blockedMenuNames, savingPermissions, initialized, inheritedAssetOptions, editor, columns,
+  return { permissionLoading, permissionError, refreshError, menuSaveFailed, blockedMenuNames, savingPermissions, initialized, inheritedAssetOptions, editor, columns,
     loadPermissions, savePermissions }
 }

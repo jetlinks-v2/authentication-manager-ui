@@ -520,30 +520,51 @@ test('application detail uses only the menu/button intersection on load, switch,
   assert.equal(grantableCalls().length, 0)
 })
 
-test('unchanged detail or edit then undo does not verify, write, or report success', async t => {
+// The grant PUT must be the first request after clicking Save. Later reads refresh the display.
+async function saveDetailDirectly(state) {
+  const first = http.calls.length
+  const roleId = state.activeRoleId.value
+  await state.savePermissions()
+  assert.equal(http.calls[first]?.method, 'put')
+  assert.equal(http.calls[first].url, '/business-application/app/roles/' + roleId + '/menus/_grant')
+}
+
+test('detail submits the current selection even if no checkbox has changed', async t => {
   const { state, api } = fixture(t, { entry: 'detail' }); await flush()
-  const row = state.editor.flatMenus.value[0]
-  const calls = http.calls.length
-  await state.savePermissions()
-  state.editor.toggleButton(row, row.buttons[1], true)
-  state.editor.toggleButton(row, row.buttons[1], false)
-  await state.savePermissions()
-  assert.equal(http.calls.length, calls); assert.deepEqual(api.writes, []); assert.deepEqual(notifications, [])
+  await saveDetailDirectly(state)
+  assert.equal(api.writes.length, 1)
+  assert.deepEqual(api.roles.a.menus[0].buttons, [{ id: 'view', granted: true }])
+  assert.equal(notifications.length, 1)
 })
 
-test('detail never replays retained menu scopes or silently drops hidden bindings, even if projection looks empty', async t => {
+test('detail adds a menu alongside an existing grant, then saves a button-only edit', async t => {
   const { state, api } = fixture(t, { entry: 'detail' }); await flush()
-  api.template.menus.push(menu('help')); api.userMenus.push(menu('help'))
-  api.roles.a.menus[0].assetAccesses = []; await state.loadPermissions()
-  state.editor.setMenusChecked([state.editor.flatMenus.value[1]], true)
-  const draft = state.editor.getSnapshot()
-  await state.savePermissions()
-  assert.equal(state.menuSaveWarning.value, 'menuBindingProtected')
-  assert.deepEqual(state.editor.getSnapshot(), draft); assert.deepEqual(api.writes, [])
-  api.roles.a.menus.push(menu('hidden-from-template')); await state.loadPermissions()
-  state.editor.setMenusChecked(state.editor.flatMenus.value, false)
-  await state.savePermissions(); assert.equal(state.menuSaveWarning.value, 'menuBindingProtected')
-  assert.deepEqual(api.writes, []); assert.deepEqual(notifications, []); assert.equal(grantableCalls().length, 0)
+  api.template.menus.push(menu('help'))
+  api.userMenus.push(menu('help'))
+  api.roles.a.menus.push(menu('hidden-from-template'))
+  await state.loadPermissions()
+
+  const find = id => state.editor.flatMenus.value.find(m => m.id === id)
+  state.editor.toggleMenu(find('help'), true)
+  await saveDetailDirectly(state)
+  const grantedIds = () => api.roles.a.menus.map(m => m.id).sort()
+  assert.deepEqual(grantedIds(), ['device', 'help'])
+  assert.deepEqual(api.roles.a.menus.find(m => m.id === 'device').buttons, [{ id: 'view', granted: true }])
+  assert.equal(find('help').granted, true)
+
+  const device = find('device')
+  state.editor.toggleButton(device, device.buttons.find(b => b.id === 'save'), true)
+  await saveDetailDirectly(state)
+  assert.deepEqual(grantedIds(), ['device', 'help'])
+  assert.deepEqual(api.roles.a.menus.find(m => m.id === 'device').buttons,
+    [{ id: 'view', granted: true }, { id: 'save', granted: true }])
+  assert.equal(find('device').buttons.find(b => b.id === 'save').granted, true)
+  for (const { data } of api.writes) {
+    assert.deepEqual(Object.keys(data), ['menus'])
+    assert.ok(data.menus.every(m => !Object.hasOwn(m, 'assetAccesses')))
+  }
+  assert.deepEqual(api.roles.a.assetAccesses, [policy('ignore')])
+  assert.equal(grantableCalls().length, 0)
 })
 
 test('detail can explicitly replace all old bindings and then clear them without touching independent policies', async t => {
@@ -562,27 +583,31 @@ test('detail can explicitly replace all old bindings and then clear them without
   assert.deepEqual(api.roles.a.menus, []); assert.deepEqual(api.roles.a.assetAccesses, [policy('ignore')]); assert.equal(grantableCalls().length, 0)
 })
 
-test('detail detects changed scope or bindings without resetting the edited selection or posting', async t => {
+test('detail submits the displayed choices after the scope changes and omits navigation-only parents', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
-  state.editor.setMenusChecked(state.editor.flatMenus.value, false)
-  const draft = state.editor.getSnapshot()
-  api.userMenus[0].buttons.pop(); await state.savePermissions()
-  assert.equal(state.menuSaveWarning.value, 'menuGrantChanged'); assert.deepEqual(state.editor.getSnapshot(), draft)
-  api.userMenus = [deviceMenu()]; api.roles.a.menus[0].buttons = [button('save')]; await state.savePermissions()
-  assert.equal(state.menuSaveWarning.value, 'menuGrantChanged'); assert.deepEqual(state.editor.getSnapshot(), draft)
-  assert.deepEqual(api.writes, []); assert.deepEqual(notifications, [])
+  const parent = menu('root', { granted: false })
+  api.template.menus = [parent, deviceMenu({ parentId: 'root' })]
+  api.userMenus = copy(api.template.menus)
+  await state.loadPermissions()
+  const device = state.editor.flatMenus.value.find(m => m.id === 'device')
+  state.editor.toggleButton(device, device.buttons.find(b => b.id === 'save'), true)
+  api.userMenus = []
+  await saveDetailDirectly(state)
+  assert.deepEqual(api.writes[0].data.menus.map(m => m.id), ['device'])
+  assert.deepEqual(api.writes[0].data.menus[0].buttons.map(b => b.id), ['view', 'save'])
 })
 
-test('incomplete binding reads block writes without hiding candidates or losing the draft', async t => {
+test('detail can load the grant detail and save when the binding query is unavailable', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  api.bindingPage = () => ({ success: false, message: 'denied' })
+  await state.loadPermissions()
+  assert.equal(state.initialized.value, true)
+  assert.ok(http.calls.some(call => call.url.endsWith('/roles/a/menus/_grant/detail')))
   state.editor.setMenusChecked(state.editor.flatMenus.value, false)
-  api.bindingPage = () => ({ result: { data: [], total: 1 } })
-  const draft = state.editor.getSnapshot(); await state.savePermissions()
-  assert.equal(state.menuSaveWarning.value, 'menuVerificationFailed'); assert.deepEqual(state.editor.getSnapshot(), draft)
-  await state.loadPermissions(); assert.equal(state.initialized.value, true); assert.equal(state.editor.flatMenus.value.length, 1)
-  assert.equal(state.menuSaveWarning.value, 'menuBindingsUnavailable')
-  api.bindingPage = null; state.editor.setMenusChecked(state.editor.flatMenus.value, false); await state.savePermissions()
-  assert.equal(state.menuSaveWarning.value, 'menuBindingsUnavailable'); assert.deepEqual(api.writes, [])
+  await saveDetailDirectly(state)
+  assert.deepEqual(api.roles.a.menus, [])
+  assert.equal(state.menuSaveFailed.value, false)
+  assert.equal(notifications.length, 1)
 })
 
 test('detail checks all binding pages and rejects duplicate rows, drifting totals and missing counts', async t => {
@@ -597,15 +622,50 @@ test('detail checks all binding pages and rejects duplicate rows, drifting total
   }
 })
 
-test('detail handles rejected writes and role switches during verification without success or wrong-role writes', async t => {
+test('detail keeps selections on a rejected request and retries the same grant', async t => {
   const { state, api } = fixture(t, { entry: 'detail' }); await flush()
-  state.editor.setMenusChecked(state.editor.flatMenus.value, false); const draft = state.editor.getSnapshot()
-  api.saveFailure = 'denied'; await state.savePermissions(); assert.equal(state.menuSaveWarning.value, 'menuWriteFailed')
-  assert.deepEqual(state.editor.getSnapshot(), draft); assert.deepEqual(notifications, [])
-  const gate = deferred(); api.beforeTemplate = () => gate.promise
-  const saving = state.savePermissions(); state.activeRoleId.value = 'b'; await nextTick(); gate.resolve()
-  await saving; await flush(); assert.equal(api.writes.length, 1); assert.equal(grantableCalls().length, 0)
-  assert.equal(state.menuSaveWarning.value, '')
+  state.editor.setMenusChecked(state.editor.flatMenus.value, false)
+  const draft = state.editor.getSnapshot()
+  for (const failure of ['denied', 'throw']) {
+    api.saveFailure = failure
+    await saveDetailDirectly(state)
+    assert.equal(state.menuSaveFailed.value, true)
+    assert.deepEqual(state.editor.getSnapshot(), draft)
+    assert.deepEqual(notifications, [])
+  }
+  api.saveFailure = null
+  await saveDetailDirectly(state)
+  assert.deepEqual(api.writes[2], api.writes[0])
+  assert.equal(state.menuSaveFailed.value, false)
+  assert.deepEqual(api.roles.a.menus, [])
+  assert.equal(notifications.length, 1)
+})
+
+test('switching roles and clicking Save immediately cannot send the previous draft', async t => {
+  const { state, api } = fixture(t, { entry: 'detail' }); await flush()
+  state.editor.setMenusChecked(state.editor.flatMenus.value, false)
+  state.activeRoleId.value = 'b'
+  await state.savePermissions()
+  assert.deepEqual(api.writes, [])
+  await flush()
+  assert.deepEqual(state.editor.getSnapshot().menus[0].buttons.map(b => b.id), ['save'])
+})
+
+test('detail submits once, to the original role, when switching roles during a pending save', async t => {
+  const { state, api } = fixture(t, { entry: 'detail' }); await flush()
+  state.editor.setMenusChecked(state.editor.flatMenus.value, false)
+  const gate = deferred()
+  api.beforeSave = () => gate.promise
+  const saving = state.savePermissions()
+  await state.savePermissions()
+  state.activeRoleId.value = 'b'
+  await flush()
+  gate.resolve()
+  await saving
+  assert.deepEqual(api.writes.map(write => write.roleId), ['a'])
+  assert.deepEqual(api.roles.a.menus, [])
+  assert.deepEqual(state.editor.getSnapshot().menus[0].buttons.map(b => b.id), ['save'])
+  assert.deepEqual(notifications, [])
 })
 
 test('detail shows a stored menu with no granted buttons as checked and lets the user explicitly revoke it', async t => {
@@ -618,12 +678,18 @@ test('detail shows a stored menu with no granted buttons as checked and lets the
   assert.equal(grantableCalls().length, 0)
 })
 
-test('a successful PUT with unmatched binding readback does not report success or discard the draft', async t => {
+test('a successful grant is acknowledged even when reloading the role fails', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
   state.editor.setMenusChecked(state.editor.flatMenus.value, false)
-  const draft = state.editor.getSnapshot()
-  api.beforeSave = () => { api.bindingPage = () => ({ success: true, result: { total: 1, data: [{ menuId: 'device', buttons: [] }] } }) }
-  await state.savePermissions()
-  assert.equal(api.writes.length, 1); assert.equal(state.menuSaveWarning.value, 'menuWriteFailed')
-  assert.deepEqual(notifications, []); assert.deepEqual(state.editor.getSnapshot(), draft)
+  api.beforeSave = () => { api.applicationFailure = true }
+  await saveDetailDirectly(state)
+  assert.equal(api.writes.length, 1)
+  assert.deepEqual(api.roles.a.menus, [])
+  assert.equal(notifications.length, 1)
+  assert.equal(state.permissionError.value, true)
+  assert.equal(state.menuSaveFailed.value, false)
+  api.applicationFailure = false
+  await state.loadPermissions()
+  assert.equal(state.initialized.value, true)
+  assert.deepEqual(state.editor.getSnapshot().menus, [])
 })
