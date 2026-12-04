@@ -44,4 +44,5 @@ const embeddedMap = computed<DashboardWidget | undefined>(() => {
 <style scoped>
 .resource-device-map { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .resource-device-map__loading { width: 100%; height: 100%; overflow: hidden; }
+.resource-device-map :deep(.device-map-card__status .ant-empty-image) { height: 64px; }
 </style>
