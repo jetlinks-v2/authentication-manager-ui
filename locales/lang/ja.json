@@ -2058,6 +2058,8 @@
   "packages.ProjectHome.quotaTotal": "総容量",
   "packages.ProjectHome.quotaRemainingLabel": "残り {value}{unit}",
   "packages.ProjectHome.quotaUnknown": "容量が未提供です",
+  "packages.ProjectHome.bandwidthLimit": "速度上限",
+  "packages.ProjectHome.unlimitedBandwidth": "速度制限なし",
   "packages.ProjectHome.quotaUsageUnknown": "使用量を取得できていません",
   "packages.ProjectHome.quotaFull": "容量を使い切りました",
   "packages.ProjectHome.quotaScope": "現在のテナントのリソース使用量です。請求書ではありません",
