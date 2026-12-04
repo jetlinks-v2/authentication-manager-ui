@@ -9,7 +9,7 @@
 .action-arrow { font-size: 11px; transition: transform .18s ease; }
 .action-link :deep(.action-arrow) { margin-inline-start: 0; }
 .action-link:hover .action-arrow { transform: translateX(2px); }
-.ranking-switch.ant-segmented { max-width: 100%; overflow-x: auto; padding: 3px; border-radius: 9px; background: #f3f4f6; color: #4e5969; }
+.ranking-switch.ant-segmented { height: auto; max-width: 100%; overflow-x: auto; padding: 3px; border-radius: 9px; background: #f3f4f6; color: #4e5969; }
 .ranking-switch .ant-segmented-group,
 .ranking-switch :deep(.ant-segmented-group) { gap: 2px; }
 .ranking-switch .ant-segmented-item,
