@@ -25,6 +25,12 @@ export function formatOverviewNumber(value?: number | null, locale = 'zh-CN'): s
     : '—'
 }
 
+export function formatOverviewBandwidth(bytesPerSecond: number, locale: string): string {
+  const scale = bytesPerSecond >= 1024 ** 2 ? 2 : bytesPerSecond >= 1024 ? 1 : 0
+  const value = (bytesPerSecond / 1024 ** scale).toLocaleString(locale, { maximumSignificantDigits: 4 })
+  return `${value} ${['B/s', 'KiB/s', 'MiB/s'][scale]}`
+}
+
 /** 只有明确的正额度才能计算比例；零额度、不限和未知额度均不伪造百分比。 */
 export function quotaPercent(row: HomeRow): number | undefined {
   if (row.failed || typeof row.value !== 'number' || !Number.isFinite(row.value)
