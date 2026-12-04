@@ -2257,6 +2257,8 @@
   "packages.ProjectHome.quotaTotal": "Allowance",
   "packages.ProjectHome.quotaRemainingLabel": "{value}{unit} remaining",
   "packages.ProjectHome.quotaUnknown": "Allowance unavailable",
+  "packages.ProjectHome.bandwidthLimit": "Rate limit",
+  "packages.ProjectHome.unlimitedBandwidth": "No rate limit",
   "packages.ProjectHome.quotaUsageUnknown": "Usage unavailable",
   "packages.ProjectHome.quotaFull": "Allowance reached",
   "packages.ProjectHome.quotaScope": "Current tenant resource usage, not a billing statement",
