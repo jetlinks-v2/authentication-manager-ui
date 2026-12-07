@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import ts from 'typescript'
-import { computed, effectScope, reactive, ref, watch } from 'vue'
+import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue'
 import { parse } from 'vue/compiler-sfc'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -14,37 +14,50 @@ function fixture(initialGrants = [], action) {
   const grants = ref(initialGrants)
   const route = reactive({ query: { action, type: 'business' } })
   const replacements = []
+  const actionsCalled = []
   const store = reactive({ applications: [], templates: [],
+    createApplication: async draft => ({ id: 'created', ...draft }),
+    updateApplication: async (id, patch) => { actionsCalled.push(['update', id, patch]); return null },
     loadApplications: async () => {}, loadTemplates: async () => {} })
   const dependencies = {
-    vue: { computed, ref, watch, onMounted() {} },
+    vue: { computed, nextTick, reactive, ref, watch, onMounted() {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace: async ({ query }) => {
       replacements.push(query)
       route.query = query
     } }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web/utils': { onlyMessage() {} },
-    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage() {} }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage: (name, options) => actionsCalled.push([name, options]) }) },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: key => grants.value.includes(key) }) },
     '@jetlinks-web-core/store/user': { useUserStore: () => ({ userInfo: { id: 'user' } }) },
     '@jetlinks-web-core/components/AssetOwnershipCondition': { createAssetOwnershipField: () => ({}) },
     './ownershipSelectors': { createOwnershipCreatorSelector() {} },
     './applicationModel': { getApplicationProviderOptions: () => [] },
-    './useApplicationDeletion': { useApplicationDeletion: () => ({ deletingApplicationIds: new Set(), deleteApplication: async () => false }) },
+    './useApplicationDeletion': { useApplicationDeletion: () => ({ deletingApplicationIds: new Set(), deleteApplication: async ({ id }) => { actionsCalled.push(['remove', id]); return true } }) },
     './useApplicationOpenGuard': { useApplicationOpenGuard: () => ({ openingApplicationIds: ref([]), openApplication() {} }) },
     './useProjectApplication': { useProjectApplication: () => store },
   }
-  const js = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', js)(id => {
-    assert.ok(id in dependencies, `Unexpected dependency: ${id}`)
-    return dependencies[id]
-  }, module, module.exports)
+  function loadModule(sourceText) {
+    const js = ts.transpileModule(sourceText, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText
+    const module = { exports: {} }
+    new Function('require', 'module', 'exports', js)(id => {
+      assert.ok(id in dependencies, `Unexpected dependency: ${id}`)
+      return dependencies[id]
+    }, module, module.exports)
+    return module.exports
+  }
+  dependencies['./applicationPermissions'] = loadModule(read('../views/application-center/ProjectApplication/applicationPermissions.ts'))
+  dependencies['../applicationPermissions'] = dependencies['./applicationPermissions']
+  dependencies['../useProjectApplication'] = dependencies['./useProjectApplication']
+  dependencies['./useTemplatePreview'] = { useTemplatePreview: () => ({ closePreview() {} }) }
+  const { useApplicationCreate } = loadModule(read('../views/application-center/ProjectApplication/Create/useApplicationCreate.ts'))
+  const create = options => scope.run(() => useApplicationCreate(options))
+  const { useApplicationList } = loadModule(source)
   const scope = effectScope()
-  const state = scope.run(() => module.exports.useApplicationList())
-  return { ...state, grants, route, replacements, stop: () => scope.stop() }
+  const state = scope.run(useApplicationList)
+  return { ...state, create, grants, route, replacements, actionsCalled, stop: () => scope.stop() }
 }
 
 test('only the existing add button grant opens the create dialog', () => {
@@ -122,4 +135,44 @@ test('list and existing add permission labels consistently say add application',
   assert.equal(button.name, '新增应用')
   assert.equal(button.i18nMessages.zh_CN, '新增应用')
   assert.deepEqual(button.permissions, [{ permission: 'business-application', actions: ['save'] }])
+})
+
+test('each card handler reads its own live button grant', async t => {
+  const menu = 'application-center/ProjectApplication'
+  const app = { id: 'app-1', status: 'enabled' }
+  const f = fixture()
+  t.after(f.stop)
+  const attemptAll = async () => {
+    f.openDetail(app.id)
+    await f.toggleApplicationStatus(app)
+    await f.handleDelete(app)
+    return f.actionsCalled.splice(0)
+  }
+  for (const [grant, expected] of [
+    ['view', []],
+    ['remove', [['remove', app.id]]],
+    ['action', [['update', app.id, { status: 'disabled' }]]],
+    ['update', [[menu + '/Detail', { params: { id: app.id } }]]],
+  ]) {
+    f.grants.value = [menu + ':' + grant]
+    assert.deepEqual(await attemptAll(), expected)
+    f.grants.value = []
+    assert.deepEqual(await attemptAll(), [])
+  }
+})
+
+test('standalone create chooses its destination using edit permission when creation completes', async t => {
+  const menu = 'application-center/ProjectApplication'
+  const f = fixture([addPermission, menu + ':update'])
+  t.after(f.stop)
+  const dialog = f.create({ open: () => true, embedded: () => false, onCreated() {} })
+  await nextTick()
+  dialog.store.templates.push({ id: 't1', provider: 'official' })
+  dialog.form.templateId = 't1'
+  dialog.form.name = 'New'
+  await dialog.submit()
+  assert.deepEqual(f.actionsCalled.pop(), [menu + '/Detail', { params: { id: 'created' } }])
+  f.grants.value = [addPermission]
+  await dialog.submit()
+  assert.deepEqual(f.actionsCalled.pop(), [menu, {}])
 })

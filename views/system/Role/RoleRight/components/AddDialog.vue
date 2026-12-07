@@ -32,13 +32,14 @@
                 name="groupId"
                 :label="$t('components.AddDialog.956922-6')"
                 :rules="[
-                    { required: true, message: $t('components.AddDialog.956922-7') },
+                    { required: context.mode === 'add' || !!context.current?.groupId, message: $t('components.AddDialog.956922-7') },
                 ]"
             >
                 <a-select
                     :loading="groupLoading"
                     show-search
-                    v-model:value="form.groupId"
+                    v-model:value="selectedGroup"
+                    label-in-value
                     :placeholder="$t('components.AddDialog.956922-7')"
                     :options="groupOptions"
                     optionFilterProp="label"
@@ -65,6 +66,6 @@ import type { RoleFormContext } from './useRoleForm'
 defineOptions({ name: 'RoleAddDialog' })
 const props = defineProps({ context: { type: Object as PropType<RoleFormContext>, required: true } })
 const emits = defineEmits<{ close: []; save: [id: string] }>()
-const { isApplication, form, formRef, groupOptions, groupLoading, groupError, saveError,
+const { isApplication, form, formRef, selectedGroup, groupOptions, groupLoading, groupError, saveError,
   loading, loadGroups, confirm } = useRoleForm(props.context, id => emits('save', id))
 </script>
