@@ -163,6 +163,7 @@ const getContentPanelOverrides = () => ({
   'project/Overview': false,
   'resources/Dashboard': false,
   'system/Announcement': false,
+  'system/Personnel': false,
 })
 
 export default {

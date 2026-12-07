@@ -1027,6 +1027,146 @@
             ]
           },
           {
+            "code": "system/Personnel",
+            "name": "人员管理",
+            "owner": "iot",
+            "id": "system-personnel",
+            "url": "/system/ou/personnel",
+            "icon": "icon-yuandian",
+            "sortIndex": 40,
+            "showPage": [
+              "inspection-position",
+              "inspection-personnel"
+            ],
+            "i18nMessages": {
+              "name": {
+                "zh_CN": "人员管理",
+                "en_US": "Personnel Management",
+                "en": "Personnel Management",
+                "ja": "人員管理",
+                "ja_JP": "人員管理"
+              }
+            },
+            "permissions": [
+              {
+                "permission": "inspection-position",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "inspection-personnel",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              }
+            ],
+            "buttons": [
+              {
+                "id": "positionSave",
+                "name": "保存岗位",
+                "i18nMessages": {
+                  "zh_CN": "保存岗位",
+                  "en_US": "Save position",
+                  "en": "Save position",
+                  "ja": "職務を保存",
+                  "ja_JP": "職務を保存"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-position",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "positionDelete",
+                "name": "删除岗位",
+                "i18nMessages": {
+                  "zh_CN": "删除岗位",
+                  "en_US": "Delete position",
+                  "en": "Delete position",
+                  "ja": "職務を削除",
+                  "ja_JP": "職務を削除"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-position",
+                    "actions": [
+                      "query",
+                      "delete"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "personnelSave",
+                "name": "保存人员",
+                "i18nMessages": {
+                  "zh_CN": "保存人员",
+                  "en_US": "Save personnel",
+                  "en": "Save personnel",
+                  "ja": "担当者を保存",
+                  "ja_JP": "担当者を保存"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-personnel",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "personnelResetPassword",
+                "name": "重置绑定用户密码",
+                "i18nMessages": {
+                  "zh_CN": "重置绑定用户密码",
+                  "en": "Reset linked user password",
+                  "en_US": "Reset linked user password",
+                  "ja": "紐付けユーザーのパスワードをリセット",
+                  "ja_JP": "紐付けユーザーのパスワードをリセット"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-personnel",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "user",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "accessSupport": {
+              "text": "支持",
+              "value": "support"
+            },
+            "assetTypes": [
+              "inspectionPosition",
+              "inspectionPersonnel",
+              "user"
+            ],
+            "supportDataAccess": true
+          },
+          {
             "code": "system/User",
             "name": "用户管理",
             "owner": "iot",
@@ -2914,6 +3054,191 @@
             "name": "删除",
             "i18nMessages": { "zh_CN": "删除", "en_US": "Delete", "en": "Delete", "ja": "削除", "ja_JP": "削除" },
             "permissions": [{ "permission": "application", "actions": ["delete"] }]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "system",
+    "name": "系统设置",
+    "owner": "app",
+    "i18nMessages": {
+      "name": {
+        "zh_CN": "系统设置",
+        "en_US": "System Settings",
+        "en": "System Settings",
+        "ja": "システム設定",
+        "ja_JP": "システム設定"
+      }
+    },
+    "id": "system-personnel-app-root",
+    "sortIndex": 100,
+    "url": "/system",
+    "icon": "icon-xitongshezhi",
+    "options": {
+      "meta": {
+        "applicationSidebar": true
+      }
+    },
+    "children": [
+      {
+        "code": "Org-And-Users",
+        "name": "组织与用户",
+        "owner": "app",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "组织与用户",
+            "en_US": "Org & Users",
+            "en": "Org & Users",
+            "ja": "組織とユーザー",
+            "ja_JP": "組織とユーザー"
+          }
+        },
+        "id": "system-personnel-app-org-and-users",
+        "sortIndex": 20,
+        "url": "/system/ou",
+        "icon": "icon-zuzhi",
+        "children": [
+          {
+            "code": "system/Personnel",
+            "name": "人员管理",
+            "owner": "app",
+            "id": "system-personnel-app",
+            "url": "/system/ou/personnel",
+            "icon": "icon-yuandian",
+            "sortIndex": 40,
+            "showPage": [
+              "inspection-position",
+              "inspection-personnel"
+            ],
+            "i18nMessages": {
+              "name": {
+                "zh_CN": "人员管理",
+                "en_US": "Personnel Management",
+                "en": "Personnel Management",
+                "ja": "人員管理",
+                "ja_JP": "人員管理"
+              }
+            },
+            "permissions": [
+              {
+                "permission": "inspection-position",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "inspection-personnel",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              }
+            ],
+            "buttons": [
+              {
+                "id": "positionSave",
+                "name": "保存岗位",
+                "i18nMessages": {
+                  "zh_CN": "保存岗位",
+                  "en_US": "Save position",
+                  "en": "Save position",
+                  "ja": "職務を保存",
+                  "ja_JP": "職務を保存"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-position",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "positionDelete",
+                "name": "删除岗位",
+                "i18nMessages": {
+                  "zh_CN": "删除岗位",
+                  "en_US": "Delete position",
+                  "en": "Delete position",
+                  "ja": "職務を削除",
+                  "ja_JP": "職務を削除"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-position",
+                    "actions": [
+                      "query",
+                      "delete"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "personnelSave",
+                "name": "保存人员",
+                "i18nMessages": {
+                  "zh_CN": "保存人员",
+                  "en_US": "Save personnel",
+                  "en": "Save personnel",
+                  "ja": "担当者を保存",
+                  "ja_JP": "担当者を保存"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-personnel",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "personnelResetPassword",
+                "name": "重置绑定用户密码",
+                "i18nMessages": {
+                  "zh_CN": "重置绑定用户密码",
+                  "en": "Reset linked user password",
+                  "en_US": "Reset linked user password",
+                  "ja": "紐付けユーザーのパスワードをリセット",
+                  "ja_JP": "紐付けユーザーのパスワードをリセット"
+                },
+                "permissions": [
+                  {
+                    "permission": "inspection-personnel",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "user",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "accessSupport": {
+              "text": "支持",
+              "value": "support"
+            },
+            "assetTypes": [
+              "inspectionPosition",
+              "inspectionPersonnel",
+              "user"
+            ],
+            "supportDataAccess": true
           }
         ]
       }
