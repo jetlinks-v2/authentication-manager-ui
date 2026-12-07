@@ -943,13 +943,17 @@ Owning module: `ui/modules/authentication-manager-ui`. The application menu Scop
 
 ### 运行时应用角色：应用详情与系统权限页
 
-**应用详情 → 应用角色**只配置菜单和按钮，加载、切换角色、保存和刷新不调用 `/menu/asset-accesses/grantable`。`useApplicationRoleManagement.ts` 显式选择 `menus-only`；应用有效菜单内，模板和当前用户的菜单、按钮分别取交集。角色已有绑定仅影响勾选，不会因为资产范围为空而隐藏菜单。
+**应用详情 → 应用角色**只配置菜单和按钮。可选项取当前应用、模板和赋权人菜单的交集。打开角色时优先分页读取实际绑定，读取失败时使用应用内授权详情回显。此入口不请求资产授权目录。
 
-**保存边界。** `views/application-center/ProjectApplication/menuOnlyRoleGrant.ts` 分页核对实际绑定（`roles/{roleId}/menus/_query`），不从角色详情推断旧菜单的数据范围。无改动不写。首次授权、确认全部旧绑定均被明确取消的撤销或替换，沿用原 PUT，仅提交菜单和按钮；不传独立或菜单级资产策略。接口按 owner 重建绑定且会清理历史空 owner，关系查询又不返回原始 owner 和数据策略，因此保留旧绑定、读到隐藏绑定、授权变化或核对失败时，均保留草稿、提示原因、不发 PUT。写后核对实际菜单和按钮，确认后才提示成功。
+点击保存后，`components/ApplicationRolePermissions/useApplicationRolePermissions.ts` 直接调用 `PUT /business-application/{id}/roles/{roleId}/menus/_grant`。可以保留原菜单并追加菜单、单独改按钮，或一次清空勾选。`views/application-center/ProjectApplication/menuOnlyRoleGrant.ts` 提交当前勾选的菜单和按钮，为已取消的菜单附上原页面记录的归属。接口返回成功后刷新回显，保存失败保留勾选供重试。
 
-**其它入口不变。** 系统角色权限页（含在此编辑应用角色）继续按模板和赋权人的资产上限筛选和保存；应用模板页保留原 `/grantable` 调用。第三方应用、运营端、后端和数据库均未改。
+请求省略顶层 `assetAccesses`，角色独立配置的资产策略会保留。后端按请求涉及的 `owner` 重建菜单绑定，并清理历史空 `owner` 绑定。本页未显示的同归属旧菜单可能被移除，重建的菜单绑定上单独配置的数据范围可能丢失。系统角色权限页仍在保存前核验模板和赋权人的资产上限。
 
-**验证。** 模块内 `node --test tests/{applicationRolePermissionScope,applicationTemplateMenuConfig,systemRoleApplications,globalRolePermissions,roleAssetPermissions,menuAssetTypes,applicationDetailTabs,applicationTemplateMenuPreview}.test.mjs`，110 项通过，含真实前端入口、共享编辑器和模拟 HTTP。覆盖菜单交集、零 `/grantable` 请求、分页异常、旧权限保护、拒绝及回读不一致时保留草稿。`runtime-ui` 下 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；`pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 与基线同为 538 条既有诊断，输出一致；模块没有独立 lint 脚本。未操作线上角色。现有接口没有版本条件写入，前端复核不能保证事务级并发保护，应避免多人同时修改同一个角色。
+**验证结果**
+
+- 模块内执行 `node --test tests/{applicationRolePermissionScope,applicationTemplateMenuConfig,systemRoleApplications,globalRolePermissions,roleAssetPermissions,menuAssetTypes,applicationDetailTabs,applicationTemplateMenuPreview}.test.mjs`，120 项通过。覆盖首个保存请求为授权 PUT、关系查询失败后仍可保存、清空最后一项、失败重试、切换角色和系统权限页回归。
+- 使用 Chromium 挂载实际应用角色页和权限编辑器，通过模拟 HTTP 验证追加菜单、修改按钮、失败后的勾选和重试、刷新回显及清空。真实后端的落库和权限生效仍需用测试角色联调。
+- `runtime-ui` 模块生产构建通过。类型检查 `pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 修改前后均报 538 条既有诊断，输出完全相同。模块没有独立 lint 脚本。三种语言的 JSON 解析及 `git diff --check` 通过。
 
 ### 项目应用角色菜单与资产权限（ui）
 
