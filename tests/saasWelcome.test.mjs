@@ -14,7 +14,7 @@ const { build } = require('esbuild')
 const root = fileURLToPath(new URL('../', import.meta.url))
 const zh = JSON.parse(readFileSync(path.join(root, 'locales/lang/zh.json'), 'utf8'))
 const en = JSON.parse(readFileSync(path.join(root, 'locales/lang/en.json'), 'utf8'))
-const keys = ['saasWelcomeTimed', 'saasGreetingEarlyMorning', 'saasGreetingMorning', 'saasGreetingNoon', 'saasGreetingAfternoon', 'saasGreetingEvening']
+const keys = ['saasWelcomeTimed', 'saasRecentLogin', 'saasRoleCount', 'saasGreetingEarlyMorning', 'saasGreetingMorning', 'saasGreetingNoon', 'saasGreetingAfternoon', 'saasGreetingEvening']
 const i18n = createI18n({ legacy: false, locale: 'zh', messages: structuredClone({ zh, en }), flatJson: true })
 const context = { now: vue.ref(new Date(2026, 0, 1, 5)), composer: i18n.global, intervals: [] }
 const bundle = await build({
@@ -55,6 +55,7 @@ test('local-hour boundaries update the greeting and locale changes recompute it'
   const chinese = welcome.value
   i18n.global.locale.value = 'en'
   assert.equal(welcome.value, expected('Afternoon'))
+  assert.match(welcome.value, /Alice/)
   assert.notEqual(welcome.value, chinese)
 })
 
@@ -67,5 +68,6 @@ test('ProjectSummary renders translated greeting and welcome in both locales', a
     app.component('a-button', { render() { return vue.h('button', this.$slots.default?.()) } })
     const html = await renderToString(app)
     assert.ok(html.includes(`<h1>${expected('Noon')}</h1>`), html)
+    assert.match(html, /Alice/)
   }
 })
