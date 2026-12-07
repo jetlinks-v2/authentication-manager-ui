@@ -9,10 +9,10 @@
 <script setup lang="ts">
 import HomeWidget from '../shared/HomeWidget.vue'
 import QuotaOverview from './components/QuotaOverview.vue'
-import { useProjectExpansionNavigation } from '@jetlinks-web-core/hooks/useProjectExpansionNavigation'
+import { useProjectExpansionContact } from '@jetlinks-web-core/hooks/useProjectExpansionContact'
 import type { HomeInfo } from '../shared/types'
 withDefaults(defineProps<{ info?: HomeInfo; isEdit?: boolean }>(), { isEdit: false })
-const { canExpand, expand } = useProjectExpansionNavigation()
+const { canExpand, expand } = useProjectExpansionContact()
 </script>
 
 <style scoped>

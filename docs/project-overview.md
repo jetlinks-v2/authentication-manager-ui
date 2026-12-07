@@ -4,7 +4,7 @@
 
 ## 当前入口与组件边界
 
-「用量与配额」复用项目资源用量的扩容跳转。项目管理员和所有者可进入控制台的当前项目服务订阅页，普通成员只查看指标。概览编辑态隐藏扩容操作。
+「用量与配额」复用运行端核心的 `useProjectExpansionContact`。项目管理员和所有者点击「扩容」后，在当前页面查看联系管理员弹窗、二维码和官方联系方式。普通成员只查看指标，概览编辑态隐藏扩容操作。
 
 真实路由入口为 `views/project/Overview/index.vue`。SaaS 使用 `useSaasOverviewDashboard.ts` 的显式组件目录，私有化使用 `private/usePrivateOverviewDashboard.ts` 与 `PrivateOverviewWidget.vue`；页面不再发现 `visDashboard/Base` 的旧分组目录。旧 `useOverviewDashboard.ts`、`overviewDashboardLayout.ts`、分组清单、三导出元数据和未被新页面复用的旧卡片已移除。
 

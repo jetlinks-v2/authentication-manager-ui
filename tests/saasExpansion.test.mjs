@@ -16,9 +16,10 @@ const { outputFiles } = await build({
 const module = { exports: {} }
 Function('module', 'exports', 'require', outputFiles[0].text)(module, module.exports, require)
 
-test('overview expansion reuses the project administrator navigation outside edit mode', () => {
+test('overview expansion reuses the administrator contact dialog outside edit mode', () => {
   const source = readFileSync(path.join(base, 'SaasQuotas.vue'), 'utf8')
-  assert.match(source, /const \{ canExpand, expand \} = useProjectExpansionNavigation\(\)/)
+  assert.match(source, /from '@jetlinks-web-core\/hooks\/useProjectExpansionContact'/)
+  assert.match(source, /const \{ canExpand, expand \} = useProjectExpansionContact\(\)/)
   assert.match(source, /<template v-if="canExpand && !isEdit" #extra>/)
   assert.match(source, /@click="expand\(\)"/)
 })
