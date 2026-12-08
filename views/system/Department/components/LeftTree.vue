@@ -321,7 +321,8 @@ const onSelect = (val: string[]) => {
 watch(
   () => selectedKeys.value,
   (n) => {
-    emits('change', n?.[0])
+    const id = n?.[0]
+    emits('change', id, treeMap.get(id)?.name)
   },
   {
     immediate: true,
