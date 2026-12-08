@@ -74,7 +74,9 @@
 import FullCalendar from '@fullcalendar/vue3';
 import interactionPlugin from '@fullcalendar/interaction';
 import dayGridPlugin from '@fullcalendar/daygrid';
-import locale from '@fullcalendar/core/locales/zh-cn';
+import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
+import enGbLocale from '@fullcalendar/core/locales/en-gb';
+import jaLocale from '@fullcalendar/core/locales/ja';
 import { onlyMessage } from '@jetlinks-web/utils';
 import dayjs from 'dayjs';
 import { queryEvents, saveEvents } from '@authentication-manager-ui/api/system/calendar';
@@ -87,7 +89,14 @@ import { useI18n } from 'vue-i18n';
 
 defineOptions({ name: 'FullCalendar' })
 
-const { t: $t } = useI18n();
+const { t: $t, locale: i18nLocale } = useI18n();
+const resolveFullCalendarLocale = (lang) => {
+    const code = String(lang || 'zh').split(/[-_]/)[0];
+    if (code === 'ja') return { fc: jaLocale, intl: 'ja-JP', weekday: 'narrow' };
+    if (code === 'en') return { fc: enGbLocale, intl: 'en-US', weekday: 'short' };
+    return { fc: zhCnLocale, intl: 'zh-CN', weekday: 'narrow' };
+};
+const activeCalendarLocale = computed(() => resolveFullCalendarLocale(i18nLocale.value));
 const props = defineProps({
     selectable: {
         type: String,
@@ -378,7 +387,7 @@ const calendarOptions = {
     events: initialEventData.value,
     // selectable: props.selectable,
     unselectAuto: false,
-    locale: locale,
+    locale: activeCalendarLocale.value.fc,
     droppable: true,
     height: props.preview ? '37.5rem' : '38.75rem',
     // select: handleSelect, //原生拖拽多选日期逻辑
@@ -386,9 +395,10 @@ const calendarOptions = {
     datesSet: handleViewDidMount,
     dateClick: handleDateClick,
     dayCellDidMount: handleCellDidMount,
-    //星期只显示数字
+    // 星期表头随当前应用语种切换，避免受系统默认 locale 影响。
     dayHeaderContent: function (arg) {
-        return arg.date.toLocaleDateString('default', { weekday: 'narrow' });
+        const cfg = activeCalendarLocale.value;
+        return arg.date.toLocaleDateString(cfg.intl, { weekday: cfg.weekday });
     },
     dayCellContent: function (e) {
         return {

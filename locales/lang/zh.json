@@ -382,7 +382,7 @@
   "Right.index.572408-7": "删除",
   "Right.index.572408-8": "确认删除?",
   "Right.index.572408-9": "操作成功!",
-  "Right.index.572408-10": "操作失败!",
+  "Right.index.572408-10": "名称",
   "Save.index.134000-0": "新增",
   "Save.index.134000-1": "编辑",
   "Save.index.134000-2": "请输入name",
@@ -1579,6 +1579,7 @@
   "ProjectApplication.user.required": "请填写用户名和登录账号",
   "ProjectApplication.user.rolePlaceholder": "请选择应用角色",
   "ProjectApplication.user.roleRequired": "请选择应用角色",
+  "ProjectApplication.user.selfRoleDisabled": "不允许修改自己的角色",
   "ProjectApplication.user.addSuccess": "已绑定用户“{name}”",
   "ProjectApplication.user.bindSuccess": "已绑定 {count} 名用户",
   "ProjectApplication.user.selectRequired": "请至少选择一位用户",
@@ -3536,5 +3537,13 @@
   "Role.globalPermissions.baseMenus": "基础菜单",
   "Role.globalPermissions.loadFailed": "菜单权限加载失败，请重试",
   "Role.globalPermissions.scopeChanged": "当前用户可编辑的菜单权限已变化，草稿已保留，请重新加载后配置",
-  "Role.globalPermissions.verifyFailed": "权限范围校验失败，草稿已保留，请重试保存"
+  "Role.globalPermissions.verifyFailed": "权限范围校验失败，草稿已保留，请重试保存",
+  "Right.index.572408-11": "值",
+  "Right.index.572408-12": "文本",
+  "Department.org.name": "名称",
+  "Department.org.sortIndex": "排序",
+  "Department.org.assetSummary": "包含{count}个{asset}",
+  "Department.org.clearSelection": "取消选择",
+  "Department.org.product": "产品",
+  "Department.org.device": "设备"
 }

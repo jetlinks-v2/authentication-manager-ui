@@ -64,6 +64,19 @@ export const filterTree = (treeNode: TreeType[]) => {
     })
 }
 
+const assetPermissionLabels: Record<string, { zh: string; en: string; ja: string }> = {
+    read: { zh: '查看', en: 'View', ja: '閲覧' },
+    save: { zh: '编辑', en: 'Edit', ja: '編集' },
+    delete: { zh: '删除', en: 'Delete', ja: '削除' },
+    share: { zh: '共享', en: 'Share', ja: '共有' },
+}
+
+export const localizeAssetPermission = (id?: string, fallback?: string): string => {
+    const lang = String(i18n.global.locale.value || 'zh').split(/[-_]/)[0] as 'zh' | 'en' | 'ja'
+    const entry = id ? assetPermissionLabels[id] : undefined
+    return entry?.[lang] || fallback || id || ''
+}
+
 // 用户
 export const useColumns = (departmentId: string) => {
     const arr = [
@@ -71,6 +84,7 @@ export const useColumns = (departmentId: string) => {
         title: i18n.global.t('Department.util.780026-0'),
         dataIndex: 'name',
         key: 'name',
+        width: 140,
         ellipsis: true,
         fixed: 'left',
         search: {
@@ -84,6 +98,7 @@ export const useColumns = (departmentId: string) => {
           title: i18n.global.t('Department.util.780026-2'),
           dataIndex: 'username',
           key: 'username',
+          width: 140,
           ellipsis: true,
           search: {
               type: 'string',
@@ -96,6 +111,7 @@ export const useColumns = (departmentId: string) => {
           title: i18n.global.t('User.index.673867-13'),
           dataIndex: 'roleList',
           key: 'roleList',
+          width: 160,
           ellipsis: true,
           scopedSlots: true,
           search: {

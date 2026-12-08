@@ -19,6 +19,7 @@
           ref="tableRef"
           class="pro-table__no-padding"
           :columns="columns"
+          :scroll="{ x: 'max-content' }"
           :request="handleSearch"
           :params="queryParams"
           :rowSelection="{
@@ -35,7 +36,7 @@
           </CloudEmpty>
         </template>
         <template #headerLeftRender>
-            <a-flex gap="small">
+            <a-flex gap="small" wrap="wrap" style="width: 100%; min-width: 0">
 
                 <ConditionFilter
                     v-if="show"
@@ -46,7 +47,7 @@
                     @change="handleParams"
                     ref="searchRef"
                 />
-              <a-space>
+              <a-space wrap>
                   <EmptyCreateButton />
                 <j-permission-button
                     :hasPermission="`${permission}:bind-user`"

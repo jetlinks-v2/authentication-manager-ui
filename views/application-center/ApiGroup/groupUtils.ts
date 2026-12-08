@@ -1,8 +1,15 @@
 import { cloneDeep, isEqual } from 'lodash-es'
 import type { ApiGroupWrite, GroupEnum, ManagedApiGroup, ManagedApiOperation, RawOpenApiSpec } from '@authentication-manager-ui/api/application-center/apiGroupManagement'
 export const groupValue = <T extends string>(value?: GroupEnum<T> | null): T | undefined => typeof value === 'object' ? value?.value : value
-export const groupText = <T extends string>(value: GroupEnum<T> | null | undefined, t: (key: string) => string, prefix: string) =>
-  typeof value === 'object' && value?.text ? value.text : value ? t(prefix + groupValue(value)) : '-'
+export const groupText = <T extends string>(value: GroupEnum<T> | null | undefined, t: (key: string) => string, prefix: string) => {
+  const code = groupValue(value)
+  if (code) {
+    const key = prefix + code
+    const translated = t(key)
+    if (translated && translated !== key) return translated
+  }
+  return (typeof value === 'object' && value?.text) || (code ?? '-')
+}
 export const groupError = (cause: unknown, t: (key: string) => string) => {
   const error = cause as { response?: { data?: { message?: string } }; message?: string }
   const message = error?.response?.data?.message || error?.message || ''

@@ -30,7 +30,7 @@ export const useApiGroupList = () => {
     { title: t('ApiGroupManagement.groupId'), dataIndex: 'id', key: 'id', scopedSlots: true, width: 230 },
     { title: t('ApiGroupManagement.status'), dataIndex: 'status', key: 'status', scopedSlots: true, width: 100,
       search: { type: 'select', options: [{ label: t('ApiGroupManagement.state.enabled'), value: 'enabled' }, { label: t('ApiGroupManagement.state.disabled'), value: 'disabled' }] } },
-    { title: t('ApiGroupManagement.description'), dataIndex: 'description', key: 'description', ellipsis: true },
+    { title: t('ApiGroupManagement.description'), dataIndex: 'description', key: 'description', ellipsis: true, width: 180 },
     { title: t('ApiGroupManagement.actions'), key: 'action', dataIndex: 'action', scopedSlots: true, fixed: 'right' as const, width: 100 },
   ])
   const requestPage = async (query: QueryPayload) => {

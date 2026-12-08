@@ -4,7 +4,7 @@
       
 	      <EqualHeightColumns
 		      class="department-container"
-		      left-width="18.75rem"
+		      left-width="15rem"
 		      right-width="1fr"
 	      >
 		      <template #left>
