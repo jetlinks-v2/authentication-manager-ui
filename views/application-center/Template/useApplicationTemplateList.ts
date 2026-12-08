@@ -73,7 +73,7 @@ export const useApplicationTemplateList = () => {
     },
     {
       title: $t('ApplicationTemplate.field.state'),
-      dataIndex: 'state', key: 'state', width: 100, scopedSlots: true,
+      dataIndex: 'state', key: 'state', width: 130, scopedSlots: true,
       search: {
         type: 'select',
         options: stateOptions.value,

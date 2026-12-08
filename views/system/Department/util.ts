@@ -147,7 +147,7 @@ export const useColumns = (departmentId: string) => {
               ],
           },
           scopedSlots: true,
-          width: 100
+          width: 130
       },
       {
           title: i18n.global.t('Department.util.780026-8'),

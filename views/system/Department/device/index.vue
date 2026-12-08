@@ -376,7 +376,7 @@ const columns = [
       ],
     },
     scopedSlots: true,
-    width: 90
+    width: 130
   },
   {
     title: $t('product.index.083446-7'),
