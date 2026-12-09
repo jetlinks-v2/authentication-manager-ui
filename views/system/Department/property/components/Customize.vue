@@ -97,7 +97,7 @@ import {
   bindDeviceOrProductList_api,
   getBindingsPermission,
 } from '@authentication-manager-ui/api/system/department';
-import { dictType } from '../typings';
+import type { dictType } from '../../typings';
 import { useI18n } from 'vue-i18n';
 import type { ConditionFilterExpose } from '@jetlinks-web-core/components/ConditionFilter';
 import CheckboxGroup from '@jetlinks-web-core/components/CheckboxGroup/index.vue'
