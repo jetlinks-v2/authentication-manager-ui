@@ -14,6 +14,8 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'menu-constants',
     setup(plugin) {
+      plugin.onResolve({ filter: /Announcement\/managementContext$/ }, () => ({ path: 'announcement-context', namespace: 'menu-test' }))
+      plugin.onLoad({ filter: /.*/, namespace: 'menu-test' }, () => ({ contents: 'export const isSaasAnnouncementManagement = () => false' }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/consts$/ }, () => ({
         path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/consts.ts', import.meta.url)),
       }))
