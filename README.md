@@ -1,5 +1,11 @@
 # Authentication Manager UI
 
+## 应用列表卡片英文文案精简与状态防换行
+
+运行时 `runtime-ui/modules/authentication-manager-ui` 应用列表卡片精简冗余 `application` 英文文案并防止底部状态折行：`locales/lang/en.json` 将 `ProjectApplication.list.open` 调整为 `Open`、`ProjectApplication.create.businessApplication` 调整为 `Business`、`ProjectApplication.create.thirdPartyApplication` 调整为 `Third-party`（中文与日文保持不变）；`views/application-center/ProjectApplication/components/ApplicationCard.vue` 为 `.application-card__footer` 内 `j-badge-status` 补充单行不换行与省略样式，避免状态圆点与文字断行。不修改运营端 `ui/`、后端接口及权限逻辑。
+
+验证：`node --test tests/applicationTypeFilter.test.mjs tests/applicationListCreatePermission.test.mjs tests/applicationDetailTabs.test.mjs tests/projectApplicationCredentialSync.test.mjs tests/projectApplicationExternalAccess.test.mjs` 49/49 通过（覆盖英文新文案与单行状态样式断言）；`en.json` 解析与 `git diff --check` 通过；`vue-tsc` 对 `ApplicationCard.vue` 无诊断；`vite build --outDir /tmp/jetlinks-app-card-copy-build -- --module-name authentication-manager-ui` 生产构建通过（43.35s）。真实浏览器页面效果待刷新验收（commit / PR: pending）。
+
 ## 新增用户的用户名限制
 
 `/system/ou/user` 的新增弹窗在 `views/system/User/components/EditUserDialog.vue` 本地校验用户名：输入或粘贴半角 `@` 时保留原文并提示，修正前不请求用户名校验接口，也不提交新增。此规则不限制全角 `＠`，不影响编辑历史账号。

@@ -230,3 +230,16 @@ test('card renders only granted menu actions and keeps open available independen
     assert.ok(html.includes(i18n.global.t('ProjectApplication.list.open')))
   }
 })
+
+test('English card copy stays concise and keeps footer status on a single line', async () => {
+  i18n.global.locale.value = 'en'
+  assert.equal(i18n.global.t('ProjectApplication.list.open'), 'Open')
+  assert.equal(i18n.global.t('ProjectApplication.create.businessApplication'), 'Business')
+  assert.equal(i18n.global.t('ProjectApplication.create.thirdPartyApplication'), 'Third-party')
+
+  const cardSource = await readFile(
+    `${moduleRoot}/views/application-center/ProjectApplication/components/ApplicationCard.vue`,
+    'utf8',
+  )
+  assert.match(cardSource, /\.application-card__footer :deep\(\.j-badge-status\)\s*\{[^}]*display:\s*inline-flex;[^}]*white-space:\s*nowrap;/s)
+})
