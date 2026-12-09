@@ -6,6 +6,28 @@
 
 验证：`node --test tests/applicationTypeFilter.test.mjs tests/applicationListCreatePermission.test.mjs tests/applicationDetailTabs.test.mjs tests/projectApplicationCredentialSync.test.mjs tests/projectApplicationExternalAccess.test.mjs` 49/49 通过（覆盖英文新文案与单行状态样式断言）；`en.json` 解析与 `git diff --check` 通过；`vue-tsc` 对 `ApplicationCard.vue` 无诊断；`vite build --outDir /tmp/jetlinks-app-card-copy-build -- --module-name authentication-manager-ui` 生产构建通过（43.35s）。真实浏览器页面效果待刷新验收（commit / PR: pending）。
 
+## 应用详情用户管理增量单应用角色绑定
+
+状态：已按方案 A 实施并完成自动化测试与模块构建验证；真实登录环境联调待验收（commit / PR: pending）。
+
+- **目标与范围**：优化运行时 `runtime-ui/modules/authentication-manager-ui`「应用管理 → 应用详情 → 用户管理」的角色分配，改用角色维度增量接口并保证成员在当前应用下仅保留唯一应用角色，不覆盖用户原有的项目/平台角色、其他应用角色、组织、岗位及资料。不修改运营端 `ui/`、后端 Java 代码、「绑定用户」弹窗、成员「解绑」接口及系统「用户管理 / 角色管理」页。
+- **关键实现落点**：
+  - `api/application-center/businessApplication.ts`：新增 `bindBusinessApplicationRoleUsers`（`POST /role/{roleId}/users/_bind`）、`unbindBusinessApplicationRoleUsers`（`POST /role/{roleId}/users/_unbind`）与 `queryBusinessApplicationUserRoles`（`POST /business-application/{id}/user-roles/_query`）。
+  - `views/application-center/ProjectApplication/applicationUserService.ts`：移除对全量更新接口 `PUT /user/detail/{userId}/_update` 的依赖；新增分页 `loadBusinessApplicationUserRoles`，`loadBusinessApplicationUsers` 合并数据库直查结果覆盖当前应用角色子集以消除认证缓存滞后（保留 `currentUser` 资产范围外兜底及非当前应用角色）；`updateBoundBusinessApplicationUser` 保留 `admin` 与本人拦截并校验目标角色归属当前应用，先增量绑定新角色再逐一增量解绑当前应用旧角色（清空时仅解绑），同步收敛历史多应用角色。
+  - `views/application-center/ProjectApplication/useProjectApplication.ts`、`Detail/index.vue`、`Detail/components/UserManagement.vue`：增加按 `(applicationId, userId)` 维度的保存中状态 `updatingUserIds` 与防重入保护；失败不弹成功提示，部分写入失败后回刷服务端真实状态；历史多应用角色成员重选当前展示角色也可收敛为唯一角色。
+  - `baseMenu.json`：`application-center/ProjectApplication` 的 `manage-user` 按钮在 `role` 权限下补充 `save` 动作。
+- **验证结果**：
+  - 定向回归 `node --test tests/projectApplicationIncrementalUserRole.test.mjs tests/projectApplicationUserRoleGuard.test.mjs tests/applicationTypeFilter.test.mjs tests/applicationDetailTabs.test.mjs tests/menuSettingOwners.test.mjs` 38/38 通过，相邻回归 `node --test tests/applicationRolePermissionScope.test.mjs tests/projectApplicationCredentialSync.test.mjs tests/projectApplicationExternalAccess.test.mjs tests/systemRoleApplications.test.mjs tests/userRoleSelection.test.mjs` 111/111 通过（共 149/149 通过），覆盖首次增量绑定、切换角色、清空角色、保留平台/项目及其他应用角色、历史多应用角色收敛、绑定失败保护、解绑部分失败回刷、非本应用角色拦截、行级防并发、`admin`/本人拦截与菜单 `role:save` 声明。
+  - `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 仍有既有工作区基线诊断（885 行），本次改动的所有文件无类型诊断；工作区无独立 lint 脚本。
+  - `runtime-ui/jetlinks-web-core` 执行 `node --max-old-space-size=8192 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-app-user-role-build -- --module-name authentication-manager-ui` 生产构建通过（33.78s，保留既有分块体积警告）；`baseMenu.json` 与三语 JSON 解析、`git diff --check` 通过；改动 SFC 行数均未超 300 行（`Detail/index.vue` 294 行、`UserManagement.vue` 176 行）。
+- **待验收与风险**：已部署环境若账号仅授予 `manage-user` 而未授予 `manage-role`，需同步初始化菜单或补授 `role:save`；角色切换为先绑后解两步请求（非单事务），真实登录环境对带平台/项目角色的成员执行绑定、切换与清空后需复核原有角色完整保留。
+
+## 应用成员禁止修改本人角色
+
+运行时「应用管理 → 应用详情 → 应用成员」禁止当前登录用户修改自己的应用角色：`views/application-center/ProjectApplication/Detail/components/UserManagement.vue` 通过 `useUserStore().userInfo?.id` 识别本人，将本人角色下拉框设为禁用并通过 Tooltip 提示原因（三语键 `ProjectApplication.user.selfRoleDisabled`），`updateRole` 同步拦截；`useProjectApplication.ts` 与 `applicationUserService.ts#updateBoundBusinessApplicationUser` 在请求边界二次拦截本人及 `admin` 的角色变更。不修改接口、菜单权限、后端与运营端 `ui/`。
+
+验证：`node --test tests/projectApplicationUserRoleGuard.test.mjs tests/applicationTypeFilter.test.mjs tests/projectApplicationExternalAccess.test.mjs tests/projectApplicationCredentialSync.test.mjs tests/applicationDetailTabs.test.mjs` 43 项全部通过；`vue-tsc` 对改动三文件无诊断；`pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build --outDir /tmp/jetlinks-self-role-guard-build -- --module-name authentication-manager-ui` 生产构建通过（26.30s）；`git diff --check` 通过。真实登录环境联调待验收（commit / PR: pending）。
+
 ## 新增用户的用户名限制
 
 `/system/ou/user` 的新增弹窗在 `views/system/User/components/EditUserDialog.vue` 本地校验用户名：输入或粘贴半角 `@` 时保留原文并提示，修正前不请求用户名校验接口，也不提交新增。此规则不限制全角 `＠`，不影响编辑历史账号。

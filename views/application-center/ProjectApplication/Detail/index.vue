@@ -56,6 +56,7 @@
           <a-tab-pane key="users" :tab="$t('ProjectApplication.detail.tab.users')">
             <UserManagement
               :data="{ users: detail.users, roles: detail.roles }"
+              :updating-user-ids="updatingUserIds"
               @add="addUsers"
               @unbind="unbindUser"
               @update="updateUser"
@@ -138,6 +139,7 @@ const applicationId = computed(() => actions.value.edit && route.name === `${app
 const deleting = computed(() => deletingApplicationIds.has(applicationId.value))
 const application = computed(() => store.applications.find((item) => item.id === applicationId.value))
 const detail = computed(() => store.details[applicationId.value])
+const updatingUserIds = computed(() => store.getUpdatingUserIds(applicationId.value))
 const template = computed(() => store.templates.find((item) => item.id === application.value?.templateId))
 const { data: deviceBindingData, bindDevices, unbindDevice } = useApplicationDeviceBinding(
   applicationId,
@@ -242,8 +244,15 @@ const unbindUser = async (user: ApplicationUser) => {
 }
 
 const updateUser = async (user: ApplicationUser, patch: Partial<ApplicationUser>) => {
-  await store.updateUser(applicationId.value, user.id, patch)
-  onlyMessage($t('ProjectApplication.user.updateSuccess', { name: user.name }))
+  const targetApplicationId = applicationId.value
+  try {
+    const updated = await store.updateUser(targetApplicationId, user.id, patch)
+    if (updated && applicationId.value === targetApplicationId) {
+      onlyMessage($t('ProjectApplication.user.updateSuccess', { name: user.name }))
+    }
+  } catch {
+    // The shared request layer reports the backend error.
+  }
 }
 
 const saveRole = async (draft: ApplicationRoleDraft, roleId?: string) => {
