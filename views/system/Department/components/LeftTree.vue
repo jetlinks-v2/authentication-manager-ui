@@ -137,6 +137,7 @@ import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { usePermission } from '@jetlinks-web/hooks'
 
 defineOptions({ name: 'LeftTree' })
+const props = defineProps<{ beforeSelect?: (id: string) => boolean | Promise<boolean> }>()
 
 const { t: $t } = useI18n();
 const permission = 'system/Department'
@@ -313,8 +314,12 @@ const openDialog = (row: any = {}) => {
   visible.value = true
 }
 
-const onSelect = (val: (string | number)[]) => {
-  if(val.length){
+let selecting = false
+const onSelect = async (val: (string | number)[]) => {
+  if (!val.length || selecting || val[0] === selectedKeys.value[0]) return
+  selecting = true
+  try {
+    if (props.beforeSelect && !(await props.beforeSelect(String(val[0])))) return
     selectedKeys.value = val
   }
 }

@@ -1,5 +1,13 @@
 # Authentication Manager UI
 
+## 组织资料扩展
+
+contracts/organization.ts 公开语义点位 entity:org:information。业务模块按 core 的 entityFormExtensions/fieldRenderers 契约贡献字段组，无需修改组织页面；后端授权元数据决定可读字段与可写能力。接入方式见 [实体表单扩展](../../jetlinks-web-core/src/entity-form/README.md)。
+
+views/system/Department/information/ 统一展示基础资料、声明式依附表和动态 schema。身份模型 entityEdit 是唯一资料保存委托，逐字段 edit 必须与它匹配且指向可用动作；其他委托字段仅展示，不推导第二个保存入口。对象类型为 org，资产权限类型为 organization，菜单为 system/Department。parentId/sortIndex 仍在原组织弹窗维护；创建与结构修改沿原组织 API，一次合并已授权创建值或扩展补丁。已有组织未修改扩展草稿时，扩展元数据加载或失败可省略扩展内容，继续原结构修改；创建与待提交扩展草稿仍需有效元数据。实例 sourceOperations 决定依附组的 create/update 阶段，空字段不表示不存在。
+
+组织选择、页签和路由离开保护未保存草稿。菜单 view/add/update 增加 relation 传输权限，部署时应同步菜单权限定义；原组织 owner 和 schema 授权仍独立校验，不自动授予真实用户数据权限。
+
 ## 新增用户的用户名限制
 
 `/system/ou/user` 的新增弹窗在 `views/system/User/components/EditUserDialog.vue` 本地校验用户名：输入或粘贴半角 `@` 时保留原文并提示，修正前不请求用户名校验接口，也不提交新增。此规则不限制全角 `＠`，不影响编辑历史账号。

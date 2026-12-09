@@ -632,6 +632,10 @@
                 },
                 "permissions": [
                   {
+                    "permission": "relation",
+                    "actions": ["query"]
+                  },
+                  {
                     "permission": "organization",
                     "actions": [
                       "query"
@@ -877,6 +881,10 @@
                 },
                 "permissions": [
                   {
+                    "permission": "relation",
+                    "actions": ["query", "save"]
+                  },
+                  {
                     "permission": "organization",
                     "actions": [
                       "query",
@@ -920,6 +928,10 @@
                   "ja_JP": "追加"
                 },
                 "permissions": [
+                  {
+                    "permission": "relation",
+                    "actions": ["query"]
+                  },
                   {
                     "permission": "organization",
                     "actions": [
