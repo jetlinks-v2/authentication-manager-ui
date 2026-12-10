@@ -88,7 +88,7 @@ export function useGatewayStatus(info: Ref<ResourceInfo | undefined>, isEdit: Re
       })),
     })))
   const tableColumns = computed<GatewayTableColumn[]>(() => [
-    { title: t('resourceDashboard.gatewayStatus.state'), key: 'state', width: 64 },
+    { title: t('resourceDashboard.gatewayStatus.state'), key: 'state', width: 110 },
     { title: t('resourceDashboard.gatewayStatus.nameModel'), key: 'name' },
     ...tableMetrics.value.map((key, index) => ({ title: t(`resourceDashboard.gatewayStatus.${key}`), key, width: key === 'queue' ? 82 : 72,
       customCell: (row: GatewayTableRow) => row.online ? {} : { colSpan: index === 0 ? tableMetrics.value.length : 0 } })),

@@ -1,6 +1,6 @@
 <template>
   <a-table class="gateway-node-table" size="small" row-key="id" table-layout="fixed" :data-source="rows" :columns="columns"
-    :pagination="false" :scroll="{ x: 560 }">
+    :pagination="false" :scroll="{ x: 600 }">
     <template #bodyCell="{ column, record }">
       <template v-if="column.key === 'state'">
         <a-badge :status="record.stateBadge" :text="record.stateText" />

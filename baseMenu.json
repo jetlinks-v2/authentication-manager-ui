@@ -1639,8 +1639,8 @@
             "i18nMessages": {
               "name": {
                 "zh_CN": "数据字典",
-                "en_US": "Data Dict.",
-                "en": "Data Dict.",
+                "en_US": "Data Dictionary",
+                "en": "Data Dictionary",
                 "ja": "データ辞書",
                 "ja_JP": "データ辞書"
               }
@@ -2347,7 +2347,7 @@
               },
               {
                 "permission": "role",
-                "actions": ["query"]
+                "actions": ["query", "save"]
               }
             ]
           },

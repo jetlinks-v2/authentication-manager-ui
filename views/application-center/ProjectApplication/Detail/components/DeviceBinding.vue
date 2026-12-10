@@ -107,7 +107,7 @@ const columns = computed(() => [
   { title: $t('ProjectApplication.device.name'), dataIndex: 'name', key: 'name' },
   { title: $t('ProjectApplication.device.serial'), dataIndex: 'serial', key: 'serial' },
   { title: $t('ProjectApplication.device.category'), dataIndex: 'category', key: 'category' },
-  { title: $t('ProjectApplication.device.status'), dataIndex: 'status', key: 'status', width: '7rem' },
+  { title: $t('ProjectApplication.device.status'), dataIndex: 'status', key: 'status', width: '8.125rem' },
   { title: $t('ProjectApplication.common.actions'), key: 'actions', width: '6rem' },
 ])
 

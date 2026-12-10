@@ -382,7 +382,7 @@
   "Right.index.572408-7": "删除",
   "Right.index.572408-8": "确认删除?",
   "Right.index.572408-9": "操作成功!",
-  "Right.index.572408-10": "操作失败!",
+  "Right.index.572408-10": "名称",
   "Save.index.134000-0": "新增",
   "Save.index.134000-1": "编辑",
   "Save.index.134000-2": "请输入name",
@@ -3514,5 +3514,14 @@
   "packages.ProjectHome.saasBillingUnlimited": "不限",
   "AssetOwnership.organization": "组织",
   "AssetOwnership.tenant": "租户",
-  "AssetOwnership.application": "应用"
+  "AssetOwnership.application": "应用",
+  "ProjectApplication.user.selfRoleDisabled": "不允许修改自己的角色",
+  "Right.index.572408-11": "值",
+  "Right.index.572408-12": "文本",
+  "Department.org.name": "名称",
+  "Department.org.sortIndex": "排序",
+  "Department.org.assetSummary": "包含{count}个{asset}",
+  "Department.org.clearSelection": "取消选择",
+  "Department.org.product": "产品",
+  "Department.org.device": "设备"
 }

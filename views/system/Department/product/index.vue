@@ -19,7 +19,7 @@
           class="pro-table__no-padding"
           :request="table.requestFun"
           :gridColumn="2"
-          :gridColumns="[2]"
+          :gridColumns="[1, 2, 2]"
           modeValue="CARD"
           :params="queryParams"
           :rowSelection="{
@@ -36,7 +36,7 @@
           </CloudEmpty>
         </template>
         <template #headerLeftRender>
-            <a-flex gap="small">
+            <a-flex gap="small" wrap="wrap" style="flex-wrap: wrap; width: 100%; min-width: 0; max-width: 100%">
 
                 <ConditionFilter
                     class="authentication-system-list-page__filter"
@@ -309,6 +309,7 @@ import {useI18n} from 'vue-i18n';
 import {downloadFileByUrl} from '@jetlinks-web/utils';
 import {useMenuStore} from "@jetlinks-web-core/store";
 import PageHeader from '@jetlinks-web-core/components/PageHeader';
+import { localizeAssetPermission } from '../util';
 
 defineOptions({ name: 'product' })
 
@@ -366,7 +367,7 @@ const columns = [
     dataIndex: 'state',
     key: 'state',
     ellipsis: true,
-    width: 90,
+    width: 130,
     search: {
       type: 'select',
       options: [
@@ -452,10 +453,11 @@ const table = {
   getPermissLabel: (values: string[]) => {
     const permissionList = tableData.permissionList;
     if (permissionList.length < 1 || values.length < 1) return '';
-    const result = values.map(
-        (key) => permissionList.find((item: any) => item.id === key)?.name,
-    );
-    return result.join(',');
+    const result = values.map((key) => {
+      const found = permissionList.find((item: any) => item.id === key);
+      return localizeAssetPermission(key, found?.name);
+    });
+    return result.filter(Boolean).join(', ');
   },
   // 选中
   onSelectChange: (row: any) => {
@@ -738,6 +740,12 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 
 <style lang="less" scoped>
 .product-container {
+  :deep(.authentication-system-list-page__filter) {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   :deep(.ant-table td) {
     white-space: nowrap;
   }
