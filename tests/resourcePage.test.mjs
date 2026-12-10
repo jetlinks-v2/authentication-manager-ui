@@ -6,6 +6,7 @@ import test from 'node:test'
 
 const require = createRequire(import.meta.url)
 const { build } = require('esbuild')
+const { createI18n } = require('vue-i18n')
 const dayjs = require('dayjs')
 const root = fileURLToPath(new URL('../', import.meta.url))
 const page = path.join(root, 'views/resources/Dashboard')
@@ -105,4 +106,24 @@ test('few node default height adapts without changing canvas width mode', () => 
   assert.deepEqual([height(1),height(2),height(3),height(4)],[12,13,16,20])
   assert.equal(module.exports.resourcePageCanvasMode(1400),module.exports.resourcePageCanvasMode(1500))
   assert.notEqual(module.exports.resourcePageCanvasMode(1400),module.exports.resourcePageCanvasMode(600))
+})
+
+test('dashboard heading and resource cards are translated in every built-in language without fallback', () => {
+  const time = '2026-01-19 09:30'
+  const headings = {
+    zh: ['仪表盘', `资源统计更新于 ${time}`],
+    en: ['Dashboard', `Resource counts updated at ${time}`],
+    ja: ['ダッシュボード', `リソース統計の更新日時：${time}`],
+  }
+  const cardLabels = ['offlineDevices', 'empty.offlineDevices', 'videoLink', 'cardLink', 'monthByOperator',
+    'unknownOperator', 'pointLink', 'channelLink', 'itemCount', 'poolTotal']
+    .map(key => `resourceDashboard.supplemental.${key}`)
+  cardLabels.push('resourcePage.summary.stopped', 'resourcePage.summary.abnormal')
+  for (const [locale, [title, updatedAt]] of Object.entries(headings)) {
+    const messages = require(`../locales/lang/${locale}.json`)
+    const { t, te } = createI18n({ legacy: false, locale, fallbackLocale: false, messages: { [locale]: messages } }).global
+    assert.equal(t('resourcePage.title'), title, locale)
+    assert.equal(t('resourcePage.updatedAt', { time }), updatedAt, locale)
+    for (const key of cardLabels) assert.ok(te(key), `${locale}: ${key}`)
+  }
 })
