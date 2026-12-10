@@ -36,6 +36,13 @@
 						      v-else-if="tab.key === 'property'"
 						      :department-id="departmentId"
 					      />
+					      <component
+						      :is="tab.component"
+						      v-else-if="tab.component"
+						      :organization-id="departmentId || ''"
+						      :organization-name="departmentName"
+						      v-bind="tab.props"
+					      />
 				      </a-tab-pane>
 			      </a-tabs>
 			      <User v-else :parentId="departmentId" />
@@ -48,16 +55,17 @@
 
 <script setup lang="ts">
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
+import type { Component } from 'vue'
 import { isNoCommunity } from '@jetlinks-web-core/utils'
 import LeftTree from './components/LeftTree.vue'
 
 defineOptions({ name: 'Department' })
 
-type DepartmentTabKey = 'position' | 'user' | 'property'
-
 interface DepartmentTabOption {
-  key: DepartmentTabKey
+  key: string
   label: string
+  component?: Component
+  props?: Record<string, unknown>
 }
 
 const Position = defineAsyncComponent(() => import('./positions/index.vue'))
@@ -83,12 +91,14 @@ const { mergedOptions } = useRegistryOptions<DepartmentTabOption>({
 })
 const departmentTabs = computed(() => mergedOptions.value.filter(tab => tab.key !== 'position'))
 
-const activeKey = ref<DepartmentTabKey | undefined>('user')
+const activeKey = ref<string | undefined>('user')
 const departmentId = ref('')
+const departmentName = ref('')
 const positionId = ref<string>()
 
-const onChange = (id: string) => {
+const onChange = (id: string, name = '') => {
   departmentId.value = id
+  departmentName.value = name
 }
 
 const onChangeTabs = (id: string) => {
