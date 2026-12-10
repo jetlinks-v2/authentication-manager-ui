@@ -3264,6 +3264,9 @@
   "privateOverview.7d": "直近 7 日間",
   "privateOverview.items": "件",
   "privateOverview.until": "{time}まで",
+  "privateOverview.trendAsOf": "（{time} 時点）",
+  "privateOverview.trendTotal": "{range} 合計 {count} 件",
+  "privateOverview.todayAsOf": "本日 {time} 時点",
   "privateOverview.messageEmpty": "まだメッセージが報告されていませんが、デバイスが接続されるとここに表示されます。",
   "privateOverview.aiEmpty": "まだAI認識イベントはありません。AIタスクを作成すると、ここに表示されます。",
   "privateOverview.action.devices": "デバイスを追加",
@@ -3345,10 +3348,19 @@
   },
   "saasRecent": {
     "title": "最近の訪問",
+    "navigation": {
+      "resourceUnavailable": "{resource}は存在しないか、アクセス権限がありません",
+      "entryUnavailable": "アクセス入口が無効になっているか権限が変更されました。メニューから再度開いてください",
+      "openFailed": "ページを一時的に開けません。しばらくしてから再試行してください"
+    },
     "todayTime": "今日 {time}",
     "yesterdayTime": "昨日 {time}",
     "startHint": "まだアクセス記録がありませんので、これらのページから開始できます。",
     "empty": "まだアクセス記録がありません。開いたページはここに表示されます。",
+    "resource": {
+      "device": "デバイス",
+      "gateway": "エッジゲートウェイ"
+    },
     "start": {
       "dashboard": "リソースダッシュボード",
       "devices": "デバイス一覧",
