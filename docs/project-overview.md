@@ -4,6 +4,8 @@
 
 ## 当前入口与组件边界
 
+「用量与配额」复用运行端核心的 `useProjectExpansionContact`。项目管理员和所有者点击「申请扩容」后，在按钮旁的气泡中查看二维码和官方联系方式。普通成员只查看指标，概览编辑态隐藏扩容操作。
+
 真实路由入口为 `views/project/Overview/index.vue`。SaaS 使用 `useSaasOverviewDashboard.ts` 的显式组件目录，私有化使用 `private/usePrivateOverviewDashboard.ts` 与 `PrivateOverviewWidget.vue`；页面不再发现 `visDashboard/Base` 的旧分组目录。旧 `useOverviewDashboard.ts`、`overviewDashboardLayout.ts`、分组清单、三导出元数据和未被新页面复用的旧卡片已移除。
 
 保留当前 SaaS、私有化组件、共享请求/导航，以及通过模块 `register.ts` 公开的 `QuickAlarmEntry` 告警处理入口。旧快捷操作 fallback 已撤掉，帮助组件仅承载帮助文档与当前应用/账号卡。下文历史章节中的旧路径和当时验证记录仅用于追溯，不作为当前页面装配或验收依据。
