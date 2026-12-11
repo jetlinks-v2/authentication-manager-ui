@@ -21,24 +21,18 @@
 					      :key="tab.key"
 					      :tab="$t(tab.label)"
 				      >
-					      <!-- 职位页签已屏蔽，保留原组件与交互。 -->
 					      <Position
-						      v-if="false && tab.key === 'position'"
+						      v-if="tab.key === 'position'"
 						      :parentId="departmentId"
-						      @changeTabs="onChangeTabs"
 					      />
-					      <User
-						      v-else-if="tab.key === 'user'"
-						      :parentId="departmentId"
-						      :positionId="positionId"
-					      />
+					      <Person v-else-if="tab.key === 'person'" :key="departmentId" :org-id="departmentId" />
 					      <Property
 						      v-else-if="tab.key === 'property'"
 						      :department-id="departmentId"
 					      />
 				      </a-tab-pane>
 			      </a-tabs>
-			      <User v-else :parentId="departmentId" />
+			      <Person v-else :key="departmentId" :org-id="departmentId" />
 		      </template>
 	      </EqualHeightColumns>
       
@@ -53,7 +47,7 @@ import LeftTree from './components/LeftTree.vue'
 
 defineOptions({ name: 'Department' })
 
-type DepartmentTabKey = 'position' | 'user' | 'property'
+type DepartmentTabKey = 'position' | 'person' | 'property'
 
 interface DepartmentTabOption {
   key: DepartmentTabKey
@@ -61,42 +55,32 @@ interface DepartmentTabOption {
 }
 
 const Position = defineAsyncComponent(() => import('./positions/index.vue'))
-const User = defineAsyncComponent(() => import('./user/index.vue'))
+const Person = defineAsyncComponent(() => import('./person/index.vue'))
 const Property = defineAsyncComponent(() => import('./property/index.vue'))
 const baseTabs = shallowRef<DepartmentTabOption[]>([
-  // {
-  //   key: 'position',
-  //   label: 'Department.index.945805-3',
-  // },
   {
-    key: 'user',
-    label: 'Department.index.945805-2',
+    key: 'position',
+    label: 'Department.index.945805-3',
+  },
+  {
+    key: 'person',
+    label: 'Department.person.tab',
   },
   {
     key: 'property',
     label: 'Department.index.945805-4',
   },
 ])
-const { mergedOptions } = useRegistryOptions<DepartmentTabOption>({
+const { mergedOptions: departmentTabs } = useRegistryOptions<DepartmentTabOption>({
   baseOptions: baseTabs,
   code: 'department-tabs',
 })
-const departmentTabs = computed(() => mergedOptions.value.filter(tab => tab.key !== 'position'))
 
-const activeKey = ref<DepartmentTabKey | undefined>('user')
+const activeKey = ref<DepartmentTabKey | undefined>('person')
 const departmentId = ref('')
-const positionId = ref<string>()
 
 const onChange = (id: string) => {
   departmentId.value = id
-}
-
-const onChangeTabs = (id: string) => {
-  positionId.value = id
-  activeKey.value = 'user'
-  setTimeout(() => {
-    positionId.value = undefined
-  }, 100)
 }
 
 watch(departmentTabs, (tabs) => {

@@ -1,0 +1,133 @@
+<template>
+  <JlDrawerShell open :title="text('title', { name: person.name })" :width="680"
+    :mask-closable="!writing" :keyboard="!writing" @update:open="!$event && !writing && emit('close')">
+    <a-flex vertical gap="middle">
+      <a-alert v-if="writeError" type="error" show-icon :message="text(writeError)" />
+      <PersonQualificationForm v-if="editor && canSave" :record="editor.record" :saving="writing"
+        @cancel="closeEditor" @save="save" />
+      <template v-else>
+        <a-flex justify="space-between" align="center" gap="small" wrap="wrap">
+          <a-typography-text strong>{{ text('records') }}</a-typography-text>
+          <j-permission-button v-if="canSave" type="primary" :has-permission="personPermissions.save"
+            :disabled="writing || loading || Boolean(loadError)" @click="openEditor()">
+            <AIcon type="PlusOutlined" />
+            {{ text('add') }}
+          </j-permission-button>
+        </a-flex>
+        <a-alert v-if="loadError" type="error" show-icon :message="text(loadError)">
+          <template #action>
+            <a-button size="small" @click="retry">{{ text('retry') }}</a-button>
+          </template>
+        </a-alert>
+        <a-list v-else-if="records.length || loading" :data-source="records" :loading="loading" row-key="id">
+          <template #renderItem="{ item: record }">
+            <a-list-item>
+              <a-flex vertical gap="small" class="qualification-record">
+                <a-flex justify="space-between" align="start" gap="small" wrap="wrap">
+                  <a-flex vertical gap="small">
+                    <a-flex align="center" gap="small" wrap="wrap">
+                      <a-tag :color="status(record).color">{{ status(record).label }}</a-tag>
+                      <a-typography-text strong>{{ record.name }}</a-typography-text>
+                    </a-flex>
+                    <a-typography-text type="secondary">{{ validity(record) }}</a-typography-text>
+                    <a-button type="link" size="small" class="qualification-details-button"
+                      :aria-expanded="openedRecordId === record.id" @click="toggleDetails(record.id)">
+                      {{ text('details', { count: record.attachments?.length ?? 0 }) }}
+                    </a-button>
+                  </a-flex>
+                  <TableActions v-if="canSave || canDelete">
+                    <TableActionsItem v-if="canSave" common>
+                      <j-permission-button type="link" size="small" :has-permission="personPermissions.save"
+                        :disabled="writing || loading" @click="openEditor(record)">
+                        {{ text('edit') }}
+                      </j-permission-button>
+                    </TableActionsItem>
+                    <TableActionsItem v-if="canSave && record.state !== 'void'" :close-on-click="false">
+                      <j-permission-button type="link" size="small" :has-permission="personPermissions.save"
+                        :disabled="writing || loading" :pop-confirm="{
+                          title: text('voidConfirm', { name: record.name }),
+                          onConfirm: () => changeRecord(record, 'void'),
+                        }">
+                        {{ text('voidAction') }}
+                      </j-permission-button>
+                    </TableActionsItem>
+                    <TableActionsItem v-if="canDelete" :close-on-click="false">
+                      <j-permission-button type="link" size="small" danger :has-permission="personPermissions.delete"
+                        :disabled="writing || loading" :pop-confirm="{
+                          title: text('deleteConfirm', { name: record.name }),
+                          onConfirm: () => changeRecord(record, 'delete'),
+                        }">
+                        {{ text('delete') }}
+                      </j-permission-button>
+                    </TableActionsItem>
+                  </TableActions>
+                </a-flex>
+                <a-flex v-if="openedRecordId === record.id" vertical gap="small">
+                  <a-descriptions v-if="record.type || record.certificateNo || record.issuerName || record.description"
+                    size="small" :column="1">
+                    <a-descriptions-item v-if="record.type" :label="text('type')">
+                      {{ record.type }}
+                    </a-descriptions-item>
+                    <a-descriptions-item v-if="record.certificateNo" :label="text('certificateNo')">
+                      {{ record.certificateNo }}
+                    </a-descriptions-item>
+                    <a-descriptions-item v-if="record.issuerName" :label="text('issuerName')">
+                      {{ record.issuerName }}
+                    </a-descriptions-item>
+                    <a-descriptions-item v-if="record.description" :label="text('description')">
+                      {{ record.description }}
+                    </a-descriptions-item>
+                  </a-descriptions>
+                  <a-typography-text v-if="!record.attachments?.length" type="secondary">
+                    {{ text('noAttachments') }}
+                  </a-typography-text>
+                  <a-button v-for="file in record.attachments" :key="file.id" type="link" size="small"
+                    class="qualification-details-button" :loading="downloadingId === file.id"
+                    :disabled="Boolean(downloadingId)" :title="text('download', { name: file.name })"
+                    @click="download(file)">
+                    <AIcon type="DownloadOutlined" />
+                    {{ file.name }}
+                  </a-button>
+                </a-flex>
+              </a-flex>
+            </a-list-item>
+          </template>
+        </a-list>
+        <CloudEmpty v-else :description="text('empty')" />
+        <a-pagination v-if="!loadError && total > pageSize" size="small" :current="page" :page-size="pageSize"
+          :total="total" :show-size-changer="false" :disabled="writing || loading" @change="changePage" />
+      </template>
+    </a-flex>
+  </JlDrawerShell>
+</template>
+
+<script setup lang="ts">
+import type { PersonRecord } from '@authentication-manager-ui/api/system/person'
+import PersonQualificationForm from './PersonQualificationForm.vue'
+import { personPermissions } from './permissions'
+import { usePersonQualifications } from './usePersonQualifications'
+
+const props = defineProps<{ person: PersonRecord }>()
+const emit = defineEmits<{ close: [] }>()
+const {
+  text, canSave, canDelete, records, page, pageSize, total, loading, loadError, writeError,
+  editor, openedRecordId, writing, downloadingId, retry, changePage, toggleDetails, openEditor, closeEditor,
+  save, changeRecord, status, validity, download,
+} = usePersonQualifications(props.person.id)
+</script>
+
+<style scoped>
+.qualification-record {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.qualification-details-button {
+  align-self: flex-start;
+  max-width: 100%;
+  padding-inline: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>

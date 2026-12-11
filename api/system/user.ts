@@ -38,6 +38,7 @@ export const getDepartmentList_api = (data:any) => request.post(`/organization/_
 
 // 获取用户信息
 export const getUser_api = (id: string) => request.get(`/user/detail/${id}`);
+export const getEditableUser_api = (id: string) => request.get(`/user/detail/${encodeURIComponent(id)}/_edit`);
 // 添加用户
 export const addUser_api = (data: any) => request.post(`/user/detail/_create`, data);
 // 更新用户
