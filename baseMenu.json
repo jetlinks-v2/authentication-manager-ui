@@ -1909,7 +1909,10 @@
           }
         ]
       }
-    ]
+    ],
+    "options": {
+      "app": { "code":"system" }
+    }
   },
     {
         "code": "link",
@@ -1929,6 +1932,9 @@
         "icon": "icon-yunweizhongxin",
         "permissions": [],
         "sortIndex": 6,
+      "options": {
+        "app": { "code":"ops" }
+      },
         "children": [
           {
             "code": "system/Log",
