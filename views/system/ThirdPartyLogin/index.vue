@@ -2,7 +2,22 @@
   <j-page-container>
     <FullPage transparentBackground>
       <div class="third-party-login-page">
-        <EqualHeightColumns class="config-layout" left-width="15rem" right-width="1fr">
+        <a-radio-group v-if="showTenantSettings" v-model:value="activeView" class="config-view" button-style="solid">
+          <a-radio-button value="applications">{{ $t('ThirdPartyLogin.applicationSettings') }}</a-radio-button>
+          <a-radio-button value="channels">{{ $t('ThirdPartyLogin.tenantSettings') }}</a-radio-button>
+        </a-radio-group>
+        <div v-if="showTenantSettings" v-show="activeView === 'channels'" class="tenant-policy-panel">
+          <TenantLoginSettings
+            :settings="tenantSettings"
+            :applications="records"
+            :loading="tenantLoading"
+            :saving="tenantSaving"
+            :failed="tenantFailed"
+            @reload="loadTenantSettings"
+            @save="saveTenantPolicy"
+          />
+        </div>
+        <EqualHeightColumns v-show="!showTenantSettings || activeView === 'applications'" class="config-layout" left-width="15rem" right-width="1fr">
           <template #left>
             <QuickFilterSidebar
               class="method-sidebar"
@@ -132,14 +147,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { isApplicationRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import ConditionFilter, { type ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
+import type { TenantLoginPolicy } from '@authentication-manager-ui/api/system/tenantLogin'
 import ConfigDrawer from './components/ConfigDrawer.vue'
+import TenantLoginSettings from './components/TenantLoginSettings.vue'
 import { methodIcons } from './methodIcons'
 import { identifierOf, loginMethods, type LoginConfig, type LoginConfigDraft, type LoginMethod, type MethodFilter } from './model'
 import { useThirdPartyLogin } from './useThirdPartyLogin'
+import { useTenantLoginSettings } from './useTenantLoginSettings'
+import { useProjectContext } from '../../application-center/ThirdPartyApplication/useProjectContext'
 
 defineOptions({ name: 'ThirdPartyLogin' })
 
@@ -149,6 +170,24 @@ const {
   loading, saving, error, callbackBasePath,
   countFor, loadRecords, openCreate, openEdit, save, remove, updateEnabled,
 } = useThirdPartyLogin()
+
+const route = useRoute()
+const { context, contextKey } = useProjectContext()
+const controlProjectId = computed(() => context.value.hasControlToken ? context.value.projectId || undefined : undefined)
+const activeView = ref<'applications' | 'channels'>('applications')
+const {
+  settings: tenantSettings, loading: tenantLoading, saving: tenantSaving, failed: tenantFailed,
+  load: loadTenantSettings, save: saveTenantSettings,
+} = useTenantLoginSettings(
+  () => `${contextKey.value}\n${route.fullPath}`,
+  () => controlProjectId.value,
+  () => !context.value.isApplication && !isApplicationRuntime(),
+)
+const showTenantSettings = computed(() => tenantSettings.value.length > 0
+  || (!!controlProjectId.value && (tenantFailed.value || (tenantLoading.value && activeView.value === 'channels'))))
+watch(showTenantSettings, show => {
+  if (!show) activeView.value = 'applications'
+})
 
 const methodSections = computed(() => [{
   key: 'methods',
@@ -185,6 +224,17 @@ function onSelectMethod(_section: string, item: { value?: string | number | bool
 async function onSave(draft: LoginConfigDraft) {
   try {
     if (await save(draft)) message.success(t('ThirdPartyLogin.saved'))
+  } catch {
+    message.error(t('ThirdPartyLogin.saveFailed'))
+  }
+}
+
+async function saveTenantPolicy(policy: TenantLoginPolicy, close: () => void) {
+  try {
+    if (await saveTenantSettings(policy)) {
+      close()
+      message.success(t('ThirdPartyLogin.channelSaved', { channel: t(`ThirdPartyLogin.${policy.channel}`) }))
+    }
   } catch {
     message.error(t('ThirdPartyLogin.saveFailed'))
   }
