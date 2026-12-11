@@ -1,5 +1,15 @@
 # Authentication Manager UI
 
+## 组织人员与职位
+
+「系统设置 → 组织与用户 → 组织管理」提供人员和职位入口。组织内可维护人员档案、关联账号和资质。职位详情复用人员列表，可为当前职位新建人员，或通过姓名和已关联账号查找已有档案并增加任职。新增人员可从有权查看的组织和职位中多选。编辑时仅调整当前组织的任职，保留其他组织的职位。
+
+`views/system/Department/person/` 通过 `api/system/person.ts` 对接 `POST /person/_query/detail`、人员写入及资质接口。账号候选使用 `POST /user/detail/_query` 返回的 `linked` 标明关联状态，建档可选多个未关联账号。人员解绑和删除后刷新当前列表。职位列表使用 `POST /position/_counts` 批量查询人员数量。账号编辑使用 `GET /user/detail/{userId}/_edit` 回填直接绑定的组织、角色和职位，用户列表展示有效角色。
+
+发布时同步 [认证后端 PR #424](https://github.com/jetlinks-v2/authentication-manager/pull/424) 及网关的人员、资质和关系查询路由。在已有环境同步组织管理菜单权限，为角色配置人员查询、维护、删除及账号关联操作，并授予相应资产范围。若 SaaS 宿主注册了 `hide-department-position`，需随宿主发布移除该注册项才能显示职位页签。
+
+可在模块目录执行 `node --experimental-webstorage --localstorage-file=<临时文件> --test tests/departmentUserPermissions.test.mjs tests/departmentPositionCondition.test.mjs tests/personQualificationForm.test.mjs tests/userRoleSelection.test.mjs tests/menuSettingOwners.test.mjs`。在目标环境使用受限账号复核跨组织任职、账号关联及资质文件。
+
 ## 新增用户的用户名限制
 
 `/system/ou/user` 的新增弹窗在 `views/system/User/components/EditUserDialog.vue` 本地校验用户名：输入或粘贴半角 `@` 时保留原文并提示，修正前不请求用户名校验接口，也不提交新增。此规则不限制全角 `＠`，不影响编辑历史账号。

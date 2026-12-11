@@ -670,6 +670,81 @@
                 ]
               },
               {
+                "id": "view-person",
+                "name": "查看人员",
+                "i18nMessages": {
+                  "zh_CN": "查看人员",
+                  "en_US": "View People",
+                  "en": "View People",
+                  "ja": "人員を表示",
+                  "ja_JP": "人員を表示"
+                },
+                "permissions": [
+                  { "permission": "person", "actions": ["query"] },
+                  { "permission": "organization", "actions": ["query"] },
+                  { "permission": "position", "actions": ["query"] }
+                ]
+              },
+              {
+                "id": "save-person",
+                "name": "维护人员",
+                "i18nMessages": {
+                  "zh_CN": "维护人员",
+                  "en_US": "Manage People",
+                  "en": "Manage People",
+                  "ja": "人員を管理",
+                  "ja_JP": "人員を管理"
+                },
+                "permissions": [
+                  { "permission": "person", "actions": ["save"] }
+                ]
+              },
+              {
+                "id": "delete-person",
+                "name": "删除人员",
+                "i18nMessages": {
+                  "zh_CN": "删除人员",
+                  "en_US": "Delete People",
+                  "en": "Delete People",
+                  "ja": "人員を削除",
+                  "ja_JP": "人員を削除"
+                },
+                "permissions": [
+                  { "permission": "person", "actions": ["delete"] }
+                ]
+              },
+              {
+                "id": "view-person-users",
+                "name": "查看人员关联用户",
+                "i18nMessages": {
+                  "zh_CN": "查看人员关联用户",
+                  "en_US": "View Linked Users",
+                  "en": "View Linked Users",
+                  "ja": "関連ユーザーを表示",
+                  "ja_JP": "関連ユーザーを表示"
+                },
+                "permissions": [
+                  { "permission": "user", "actions": ["query"] },
+                  { "permission": "relation", "actions": ["query"] }
+                ]
+              },
+              {
+                "id": "bind-person-user",
+                "name": "维护人员关联用户",
+                "i18nMessages": {
+                  "zh_CN": "维护人员关联用户",
+                  "en_US": "Manage Linked Users",
+                  "en": "Manage Linked Users",
+                  "ja": "関連ユーザーを管理",
+                  "ja_JP": "関連ユーザーを管理"
+                },
+                "permissions": [
+                  { "permission": "person", "actions": ["save"] },
+                  { "permission": "user", "actions": ["query", "save"] },
+                  { "permission": "relation", "actions": ["query"] }
+                ]
+              },
+              {
                 "id": "bind",
                 "name": "资产解绑",
                 "i18nMessages": {
@@ -1023,7 +1098,8 @@
               "organization",
               "user",
               "role",
-              "roleGroup"
+              "roleGroup",
+              "person"
             ]
           },
           {

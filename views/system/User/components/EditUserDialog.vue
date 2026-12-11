@@ -7,12 +7,15 @@
         @ok="confirm"
         @cancel="emits('update:visible', false)"
         class="edit-dialog-container"
-        :confirmLoading="loading"
+        :confirmLoading="loading || detailState === 'loading'"
+        :ok-button-props="{ disabled: detailState !== 'ready' }"
         destroy-on-close
         :cancelText="$t('components.EditUserDialog.939453-0')"
         :okText="$t('components.EditUserDialog.939453-1')"
     >
-        <a-form ref="formRef" :model="form.data" layout="vertical">
+        <a-alert v-if="detailState === 'failed'" type="error" show-icon
+            :message="$t('components.EditUserDialog.detailLoadFailed')" />
+        <a-form ref="formRef" :model="form.data" :disabled="detailState !== 'ready'" layout="vertical">
             <div class="formName" v-if="form.IsShow('add', 'edit')">{{ $t('components.EditUserDialog.939453-2') }}</div>
             <a-row :gutter="24" v-if="form.IsShow('add', 'edit')">
                 <a-col :span="24">
@@ -199,15 +202,12 @@ import {
     validateField_api,
     addUser_api,
     updateUser_api,
-    getUser_api,
+    getEditableUser_api,
 } from '@authentication-manager-ui/api/system/user';
 import { Rule } from 'ant-design-vue/es/form';
-import { DefaultOptionType } from 'ant-design-vue/es/vc-tree-select/TreeSelect';
 import { AxiosResponse } from 'axios';
 import { passwordRegEx } from '@jetlinks-web-core/utils/validate';
 import { onlyMessage } from '@jetlinks-web-core/utils/comm';
-// import {cloneDeep, flatten, map} from 'lodash-es';
-import {cloneDeep} from 'lodash-es';
 import { useI18n } from 'vue-i18n';
 // import {queryPositionDetailNoPage} from "@authentication-manager-ui/api/system/positions";
 // import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
@@ -228,6 +228,7 @@ const props = defineProps<{
 }>();
 // 弹窗相关
 const loading = ref(false);
+const detailState = ref<'loading' | 'ready' | 'failed'>(props.type === 'edit' ? 'loading' : 'ready');
 const { resetPassword } = useUserPasswordReset();
 // const positionsMap = new Map()
 const menuStore = useMenuStore();
@@ -263,7 +264,7 @@ const dialogTitle = computed(() => {
     else return '';
 });
 const confirm = async () => {
-    if (loading.value || !formRef.value) return;
+    if (loading.value || detailState.value !== 'ready' || !formRef.value) return;
     loading.value = true;
     try {
         await formRef.value.validate();
@@ -309,7 +310,6 @@ const onChange = (value: string[]) => {
 */
 
 const formRef = ref<FormInstance>();
-const _roleDetail = ref([] as any[]);
 const PROJECT_OWNER_USER_TYPE = 'projectOwner';
 
 const resolveUserTypeId = (value: unknown): string => {
@@ -357,41 +357,38 @@ const form = reactive({
         },
     },
 
-    roleOptions: [],
-    _departmentOptions: [] as DefaultOptionType[],
-
     init: () => {
         form.getUserInfo();
     },
-    getUserInfo: () => {
+    getUserInfo: async () => {
         const id = props.data.id || '';
         if (props.type === 'add') form.data = {} as formType;
         else if (props.type === 'reset') form.data = { id } as formType;
         else if (props.type === 'edit') {
-            getUser_api(id).then((resp: any) => {
-                detail.value = resp.result;
-                _roleDetail.value = resp.result.roleList;
+            detailState.value = 'loading';
+            try {
+                const response = await getEditableUser_api(id);
+                const user: EditableUserDetail | undefined = response?.result;
+                if (!response?.success || !user || user.id !== id
+                    || !Array.isArray(user.orgList) || !Array.isArray(user.roleList) || !Array.isArray(user.positions)) {
+                    detailState.value = 'failed';
+                    return;
+                }
+                // The edit endpoint supplies direct assignments for the full replacement on save.
+                detail.value = user;
                 form.data = {
-                    ...(resp.result as formType),
-                    orgIdList: resp.result.orgList.map(
-                        (item: dictType) => item.id,
-                    ),
-                    roleIdList: resp.result.roleList.map(
-                        (item: dictType) => item.id,
-                    ),
-                    // 职位字段不展示，但编辑提交必须保留现有绑定。
-                    positions: resp.result.positions?.map(item => item.id) ?? []
+                    ...user,
+                    orgIdList: user.orgList.map(item => item.id),
+                    roleIdList: user.roleList.map(item => item.id),
+                    positions: user.positions.map(item => item.id),
                 };
-                // onChange(form.data.positions)
-
-                form.data.roleIdList = resp.result?.roleList?.map((i: any) => {
-                    return i.id
-                });
-                form._departmentOptions = resp.result?.orgList
+                detailState.value = 'ready';
                 nextTick(() => {
                     formRef.value?.clearValidate();
                 });
-            });
+            } catch {
+                detailState.value = 'failed';
+            }
         }
     },
     submit: (): Promise<any> => {
@@ -439,23 +436,6 @@ const validateUsernameCharacters = async (_rule: Rule, value: string) => {
     }
 };
 
-// 组织已删除在仍显示在列表中
-// const _departmentOptions = computed(() => {
-//     return uniqBy([...form.departmentOptions, ...form._departmentOptions], 'id')
-// })
-
-const hasNodeWithId = (arr: any, id: any)=>{
-    for (let item of arr) {
-        if (item.id === id) {
-            return true;
-        }
-        if (item.children && hasNodeWithId(item.children, id)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 onMounted(async () => {
   /* 职位查询已屏蔽，保留原加载逻辑。
   if(isNoCommunity) {
@@ -481,21 +461,6 @@ onMounted(async () => {
   }
 })
 
-watch(
-    () => _roleDetail.value,
-    (val) => {
-        if (val && form.roleOptions.length) {
-            const tree = cloneDeep(form.roleOptions);
-            val.forEach((item: any) => {
-                if (!hasNodeWithId(tree, item.id)) {
-                    form.roleOptions.push(item);
-                }
-            });
-        }
-    },
-    { immediate: true },
-);
-
 interface AxiosResponseRewrite<T = any[]> extends AxiosResponse<T, any> {
     result: T;
     success: boolean;
@@ -515,6 +480,11 @@ type formType = {
     orgIdList: string[];
     telephone: string;
     email: string;
+};
+type EditableUserDetail = Omit<formType, 'orgIdList' | 'roleIdList' | 'positions'> & {
+    orgList: dictType[];
+    roleList: ApplicationRoleItem[];
+    positions: { id: string }[];
 };
 type dictType = {
     id: string;
