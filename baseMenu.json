@@ -1948,7 +1948,7 @@
             "url": "/infrastructure/logs",
             "icon": "icon-rizhiguanli",
             "showPage": [
-              "system-logger",
+              "system-logger-history",
               "access-logger"
             ],
             "permissions": [],
@@ -2008,7 +2008,7 @@
                   }
                 },
                 "showPage": [
-                  "system-logger"
+                  "system-logger-history"
                 ],
                 "code": "system/Log/System",
                 "icon": "icon-yuandian",
@@ -2021,7 +2021,7 @@
                 "assetAccesses": [],
                 "permissions": [
                   {
-                    "permission": "system-logger",
+                    "permission": "system-logger-history",
                     "actions": [
                       "query"
                     ]
