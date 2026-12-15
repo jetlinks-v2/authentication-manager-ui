@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import * as vue from 'vue'
-import { loadLogModule } from './logTestLoader.mjs'
 import { createDashboardLoader } from '../../../jetlinks-web-core/tests/helpers/dashboardRuntime.mjs'
 
 const require = createRequire(import.meta.url)
@@ -35,14 +34,14 @@ async function host(overrides = {}, initialMode = 'update') {
     properties: async (_, providerId, ids) => ids.map(property => ({ property, value: providerId + '/' + property })),
     command: async (...args) => { calls.push(['command', ...args]) }, ...overrides,
   }
-  const { useOrganizationInformation } = loadLogModule('views/system/Department/information/useOrganizationInformation.ts', {
+  const { useOrganizationInformation } = createDashboardLoader({
     vue: { ...vue, onBeforeUnmount: vue.onScopeDispose },
-    '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => api },
-    '@jetlinks-web-core/data-capability/request': { useDataCapabilityRequest: () => ({}) },
-    '@jetlinks-web-core/object-capability/metadata': members,
-    '@jetlinks-web-core/object-capability/editing': editing,
-    '@jetlinks-web-core/entity-form': forms,
-  })
+    '../object-capability/api': { objectCapabilitiesApi: () => api },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+    '../object-capability/metadata': members,
+    '../object-capability/editing': editing,
+    './model': forms,
+  })(fileURLToPath(new URL('../views/system/Department/information/useOrganizationInformation.ts', import.meta.url)))
   const scope = vue.effectScope(), id = vue.ref('one'), mode = vue.ref(initialMode), writable = vue.ref(true)
   const state = scope.run(() => useOrganizationInformation(id, mode, writable, vue.ref(true)))
   await settle()
@@ -57,6 +56,9 @@ test('organization information keeps hierarchy out and delegates one sparse patc
     assert.deepEqual(h.bindings.value.slice(1).map(binding => binding.operation), ['create', 'update'])
     assert.equal(h.values.value.customFields.maintenance.note, 'entity-extension/customFields.maintenance.note')
     const patch = { customFields: { maintenance: { note: null } } }
+    await assert.rejects(h.save({ customFields: { maintenance: { secret: 'blocked' } } }), /not writable/)
+    await assert.rejects(h.save({ customFields: { maintenance: null } }), /not writable/)
+    assert.equal(h.calls.some(call => call[0] === 'command'), false)
     await h.save(patch)
     assert.deepEqual(h.calls.find(call => call[0] === 'command'), ['command', { type: 'org', id: 'one' }, 'details', 'update', { data: patch }, false])
     h.writable.value = false
