@@ -119,6 +119,7 @@
   "Department.person.qualification.saved": "已保存资质「{name}」",
   "Department.person.qualification.voided": "已作废资质「{name}」",
   "Department.person.qualification.deleted": "已删除资质「{name}」",
+  "Department.information": "资料",
   "AuthDocumentHelp": {
     "roles": "角色管理",
     "users": "用户管理",

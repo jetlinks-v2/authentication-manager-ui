@@ -119,6 +119,7 @@
   "Department.person.qualification.saved": "資格「{name}」を保存しました",
   "Department.person.qualification.voided": "資格「{name}」を無効にしました",
   "Department.person.qualification.deleted": "資格「{name}」を削除しました",
+  "Department.information": "基本情報",
   "AuthDocumentHelp": {
     "roles": "ロール管理",
     "users": "ユーザー管理",

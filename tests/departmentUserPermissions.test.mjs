@@ -15,6 +15,8 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'menu-constants',
     setup(plugin) {
+      plugin.onResolve({ filter: /Announcement\/managementContext$/ }, () => ({ path: 'announcement-context', namespace: 'menu-test' }))
+      plugin.onLoad({ filter: /.*/, namespace: 'menu-test' }, () => ({ contents: 'export const isSaasAnnouncementManagement = () => false' }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/consts$/ }, () => ({
         path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/consts.ts', import.meta.url)),
       }))
@@ -52,7 +54,8 @@ test('the default people tab and assets follow the selected organization', () =>
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
   assert.match(descriptor.scriptSetup.content, /activeKey = ref<[^>]+>\('person'\)/)
   assert.match(descriptor.template.content, /<Person v-else-if="tab.key === 'person'" :key="departmentId" :org-id="departmentId"\s*\/>/)
-  assert.match(descriptor.template.content, /<Person v-else :key="departmentId" :org-id="departmentId"\s*\/>/)
+  assert.match(descriptor.template.content, /<Information v-else-if="tab.key === 'information'" ref="information" :id="departmentId"/)
+  assert.match(descriptor.scriptSetup.content, /tab.key === 'information' \|\| tab.key === 'person'/)
   assert.match(descriptor.template.content, /<Position\s+v-if="tab.key === 'position'"\s+:parentId="departmentId"/)
   assert.match(descriptor.template.content, /:department-id="departmentId"/)
   assert.doesNotMatch(descriptor.template.content, /<User\b/)

@@ -119,6 +119,7 @@
   "Department.person.qualification.saved": "Saved the qualification “{name}”",
   "Department.person.qualification.voided": "Voided the qualification “{name}”",
   "Department.person.qualification.deleted": "Deleted the qualification “{name}”",
+  "Department.information": "Information",
   "AuthDocumentHelp": {
     "roles": "Roles",
     "users": "Users",
