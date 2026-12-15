@@ -952,7 +952,7 @@ Owning module: `ui/modules/authentication-manager-ui`. The application menu Scop
 - External application opening verification: the focused Node suite passes all 11 cases, including configuration echo, the missing-link short circuit, configured external URL flow, role selection, failed URL loading, and unchanged Runtime access; the `authentication-manager-ui` production build passes with 10,906 transformed modules.
 - Users: bound users are queried through `/user/detail/business_application/{applicationId}/_query` and batch-hydrated through `/user/detail/_query`. Entering a ProjectApplication detail page ensures the current signed-in user is bound to that business application; opening an application also requires the user to hold one of the application's roles, auto-binding the single available role or asking the user to choose when multiple roles exist. `绑定用户` queries current project users through `/user/detail/_query`, filters already-bound IDs with `id nin`, and binds selected IDs through `/business-application/{applicationId}/users/_bind`; row-level `解绑` posts the selected user ID to `/business-application/{applicationId}/users/_unbind`; existing-user role updates omit `businessApplicationIdList`, so they preserve all memberships.
 - Roles: application roles now use the same system role APIs as `views/system/Role`: `POST /role/_query/` with an `applicationId` exact term, `POST /role` with `applicationId` on creation, `PATCH /role` on update, and `DELETE /role/{id}` on deletion. Updates do not resend `applicationId` because it is create-only.
-- Application role permissions: menu and button candidates intersect `POST /menu/user-own/tree` (`owner=app`) with the linked template. The runtime application-detail tab only edits menus and buttons and never requests `/menu/asset-accesses/grantable`. The system role permission screen still checks asset scopes. Third-party applications keep their role-only display without this menu editor.
+- Application role permissions: menu and button candidates intersect `POST /menu/user-own/tree` (`owner=app`) with the linked template and current application. Both runtime role entries save the selected menus with the intersection of the operator's grantable asset scopes and the application template's policies. Saving replaces the role's previous scopes. The application-detail tab keeps its existing menu layout. Third-party applications keep their role-only display without this menu editor.
 - 设备绑定：绑定列表使用目标类型为 `business_application` 的 `dim-assets` 条件；选择器通过 `/device/instance/detail/_query` 分页查询所有接入方式的设备，不再排除网关、视频等设备，不添加分类侧栏，保留名称/ID 条件、已绑定 ID 排除、创建时间倒序及既有详情上下文。打开选择器不查询 `/assets/bindings/device`；确认时通过 `/assets/bind/device` 提交所选 `assetIdList` 和 `read`、`save`、`delete`、`share` 权限，解绑沿用 `/assets/unbind/device`。
 - Video: opening the camera drawer queries gateways through `/media/device/_query` only. Checkboxes in the left list select multiple gateway `deviceId` values for binding, while the most recently clicked or checked gateway independently drives the right-side preview. No channel query is issued until a preview gateway is active; the right-side table then pages `/media/device/{gatewayId}/channel/_query` without row checkboxes. Bound-camera lookup filters `/media/channel/_query/no-paging` by `dim-assets` on `deviceId`; already-bound gateway IDs are excluded from the left list. Confirm submits all checked gateway IDs through `/assets/bind/device`, and unbind submits the containing gateway `deviceId` through `/assets/unbind/device`.
 - Membership mutation boundary: application member addition uses the incremental `/business-application/{applicationId}/users/_bind` endpoint, and row-level member removal uses `/business-application/{applicationId}/users/_unbind`. Role deletion still uses the global generic role endpoint and remains explicitly confirmed.
@@ -963,17 +963,23 @@ Owning module: `ui/modules/authentication-manager-ui`. The application menu Scop
 
 ### 运行时应用角色：应用详情与系统权限页
 
-**应用详情 → 应用角色**只配置菜单和按钮。可选项取当前应用、模板和赋权人菜单的交集。打开角色时优先分页读取实际绑定，读取失败时使用应用内授权详情回显。此入口不请求资产授权目录。
+应用详情和系统角色页通过 `components/ApplicationRolePermissions/useApplicationRolePermissions.ts` 保存应用角色。菜单和按钮受当前应用、模板和赋权人的菜单范围约束。应用详情保留菜单勾选布局，系统角色页只读展示共同的数据权限范围。全局角色、第三方应用及运营端沿用各自的流程。
 
-点击保存后，`components/ApplicationRolePermissions/useApplicationRolePermissions.ts` 直接调用 `PUT /business-application/{id}/roles/{roleId}/menus/_grant`。可以保留原菜单并追加菜单、单独改按钮，或一次清空勾选。`views/application-center/ProjectApplication/menuOnlyRoleGrant.ts` 提交当前勾选的菜单和按钮，为已取消的菜单附上原页面记录的归属。接口返回成功后刷新回显，保存失败保留勾选供重试。
+**资产授权规则**
 
-请求省略顶层 `assetAccesses`，角色独立配置的资产策略会保留。后端按请求涉及的 `owner` 重建菜单绑定，并清理历史空 `owner` 绑定。本页未显示的同归属旧菜单可能被移除，重建的菜单绑定上单独配置的数据范围可能丢失。系统角色权限页仍在保存前核验模板和赋权人的资产上限。
+- 加载和保存前均重新读取当前赋权人可下授的范围（`POST /menu/asset-accesses/grantable`）和应用关联模板的资产策略（`GET /business-application/{id}/menus` 的 `assetAccesses`）。`views/application-center/ProjectApplication/applicationRolePermissionScope.ts` 按资产类型计算两者的交集。模板范围可下授时保留其配置，赋权人范围较窄时按服务端提供的范围优先级收窄。无法确认包含关系时不扩大授权。
+- 旧角色的普通资产策略、历史菜单范围和编辑器默认值不限制本次交集。双方均允许 `aiAgent` 的 `tenant` 范围时，即使旧角色仅有 `creator`，重新保存后也会更新为 `tenant`。仅打开页面不会写入。任一方缺少普通资产所需范围时，页面提示并排除关联菜单。
+- 消息渠道 `notifyConfig` 和消息模板 `notifyTemplate` 按双方交集计算，具体资产策略优先于通配策略。`applicationRolePermissionScope.ts` 的 `selectNotificationAccess` 只在交集内采用公共编辑器的部署首选值。没有匹配首选值时，回显和保存使用双方允许的模板范围，必要时按赋权人上限收窄。例如前端为 SaaS、双方仅允许 `ignore` 时保存 `ignore`，私有化前端遇到仅允许 `tenant` 的模板时保存 `tenant`。不根据管理员身份补造任何权限。
+- 视觉告警和物联告警均关联 `notifyConfig`。应用角色先按已选菜单生成提交内容，再由 `findMissingNotificationScope` 检查所需通知策略。模板没有提供策略、可下授目录缺项或范围无法匹配时分别提示相关菜单和资产，保留勾选并停止写入。取消关联菜单后仍能撤销授权。全局角色及模板编辑器的固定范围校验保持不变。
+- `GET /business-application/{id}/roles/{roleId}/menus/_grant/detail` 提供原菜单归属、勾选状态和固定通知历史。应用详情通过 `views/application-center/ProjectApplication/roleMenuBindings.ts` 分页读取实际绑定用于回显，分页查询失败时使用授权详情。授权详情或可下授范围读取失败时停止提交。
+- `PUT /business-application/{id}/roles/{roleId}/menus/_grant` 同时提交勾选的菜单、按钮和完整的顶层 `assetAccesses`，菜单级权限与顶层策略一致。仅提交最终勾选菜单涉及的资产类型，撤销时保留菜单的 `owner`，取消最后一个关联菜单时移除相应策略。全量清空时提交 `assetAccesses: []`。
 
-**验证结果**
+**验证与上线**
 
-- 模块内执行 `node --test tests/{applicationRolePermissionScope,applicationTemplateMenuConfig,systemRoleApplications,globalRolePermissions,roleAssetPermissions,menuAssetTypes,applicationDetailTabs,applicationTemplateMenuPreview}.test.mjs`，120 项通过。覆盖首个保存请求为授权 PUT、关系查询失败后仍可保存、清空最后一项、失败重试、切换角色和系统权限页回归。
-- 使用 Chromium 挂载实际应用角色页和权限编辑器，通过模拟 HTTP 验证追加菜单、修改按钮、失败后的勾选和重试、刷新回显及清空。真实后端的落库和权限生效仍需用测试角色联调。
-- `runtime-ui` 模块生产构建通过。类型检查 `pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 修改前后均报 538 条既有诊断，输出完全相同。模块没有独立 lint 脚本。三种语言的 JSON 解析及 `git diff --check` 通过。
+- 在本模块执行 `node --test tests/{applicationRolePermissionScope,applicationTemplateMenuConfig,systemRoleApplications,globalRolePermissions,roleAssetPermissions,menuAssetTypes,applicationDetailTabs,applicationTemplateMenuPreview}.test.mjs`，136 项通过。在 `runtime-ui/jetlinks-web-core` 执行 `node --test tests/fixedNotificationScope.test.mjs`，11 项通过。两组均无失败或跳过，覆盖双方分别较窄、旧角色重新授权、缺少 `aiAgent`、通知范围收窄、禁用和缺失范围、私有化部署、撤销及重试。中、英、日三份文案的 JSON 解析及占位符核对通过。
+- 使用实际授权 hook、API 封装与权限编辑器模拟 HTTP 响应，覆盖 AI 工作台、空间管理、客流分析、告警中心共 11 个菜单和 18 个按钮。验证两处告警菜单共用一条顶层 `notifyConfig` 策略。开发服务上使用浏览器加载实际模块并传入测试数据，确认双方仅允许 `ignore`、模板为 `org` 或 `tenant` 时，菜单级范围与顶层一致。实际部署方式由前端构建配置决定，页面标题不能单独用来判断。
+- 在 `runtime-ui` 执行 `pnpm -F jetlinks-web-core build --outDir <临时目录> -- --module-name authentication-manager-ui`，构建通过，仍有 CSS、打包配置、循环依赖及分块体积告警。模块没有独立 lint 脚本，`git diff --check` 通过。`pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 未通过，修改前后均为 536 条诊断，输出完全一致，改动文件无诊断。
+- 本次仅修改运行时前端，未更改后端、应用模板或线上角色。发布后需在具备相应可下授权限的账号下重新保存目标角色，刷新子账号认证并核验 `GET /ai/agent/deploy/pagePoint/projectAiSearchHub` 能否返回可用的 `agentId`。若应用模板缺少 `aiAgent`，应先配置允许的范围。真实落库、部署查询和对话尚未联调。
 
 ### 项目应用角色菜单与资产权限（ui）
 
