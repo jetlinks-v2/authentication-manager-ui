@@ -1,10 +1,13 @@
 <script setup>
 import { createReusableTemplate } from '@vueuse/core'
+import { isAxiosError } from 'axios'
 
 import {useI18n} from 'vue-i18n';
 import {queryPage, del, queryPositionDetailNoPage} from '@authentication-manager-ui/api/system/positions';
-import BindModal from './Bind.vue'
 import {useMenuStore} from '@jetlinks-web-core/store';
+import { useAuthStore } from '@jetlinks-web-core/store/auth'
+import { queryPositionPersonCounts } from '@authentication-manager-ui/api/system/person'
+import { personPermissions } from '../person/permissions'
 import {onlyMessage} from '@jetlinks-web/utils';
 import {queryRole_api} from "@authentication-manager-ui/api/system/user";
 import {clearPositionTreeCache, getPositionTree, getSelectedPositionOptions} from "./data";
@@ -16,6 +19,8 @@ defineOptions({ name: 'Positions' })
 const {t: $t} = useI18n();
 const menuStore = useMenuStore();
 const permission = 'system/Department'
+const auth = useAuthStore()
+const canReadPeople = computed(() => auth.hasPermission(personPermissions.view))
 
 const props = defineProps({
   parentId: {
@@ -108,9 +113,9 @@ const columns = [
     },
   },
   {
-    title: $t('position.index.252066-1'),
-    dataIndex: 'memberCount',
-    key: 'memberCount',
+    title: $t('Department.person.count'),
+    dataIndex: 'personCount',
+    key: 'personCount',
     scopedSlots: true,
   },
   {
@@ -134,23 +139,17 @@ const columns = [
 
 // 搜索参数
 const queryParams = ref({})
-const dialogVisible = ref(false)
 // 表格
 const tableRef = ref() // 表格实例
 // const _selectedRowKeys = ref([])
 const searchRef = ref()
 
-const positionId = ref()
 
 // 刷新列表
 const refresh = () => {
   tableRef.value?.reload()
 }
 
-const onSave = () => {
-  dialogVisible.value = false
-  refresh()
-}
 //取消选择
 // const cancelSelect = () => {
 //   _selectedRowKeys.value = []
@@ -184,7 +183,8 @@ const onSave = () => {
 //   _selectedRowKeys.value = [...rowSet.values()]
 // }
 
-const handleQuery = (params) => {
+const handleQuery = async (params) => {
+  const orgId = props.parentId
   const roleEmptyTermTypes = []
   const serverTerms = filterConditionTerms(params.terms, (term) => {
     if (term.column === 'roles' && ['isnull', 'notnull'].includes(term.termType)) {
@@ -219,13 +219,13 @@ const handleQuery = (params) => {
       {
         column: 'orgId',
         termType: 'eq',
-        value: props.parentId,
+        value: orgId,
       }
     ]
   }
 
   if (!roleEmptyTermTypes.length) {
-    return queryPage(_params)
+    return withPersonCounts(await queryPage(_params), orgId)
   }
 
   // 现有职位接口不支持角色关联的空值谓词，前端在当前组织的完整职位详情中完成筛选并恢复分页结果。
@@ -242,7 +242,7 @@ const handleQuery = (params) => {
     const pageSize = Number(params.pageSize) || 12
     const offset = pageIndex * pageSize
 
-    return {
+    return withPersonCounts({
       ...resp,
       result: {
         data: data.slice(offset, offset + pageSize),
@@ -250,8 +250,24 @@ const handleQuery = (params) => {
         pageSize,
         total: data.length,
       },
-    }
+    }, orgId)
   })
+}
+
+async function withPersonCounts(response, orgId) {
+  const rows = response.result?.data
+  if (!response.success || !canReadPeople.value || !rows?.length) return response
+  try {
+    const counts = await queryPositionPersonCounts(rows.map(row => row.id))
+    if (counts.success) {
+      return { ...response, result: { ...response.result,
+        data: rows.map(row => ({ ...row, personCount: counts.result[row.id] ?? 0 })),
+      } }
+    }
+  } catch {
+    // Keep the position page usable when personnel counts cannot be read.
+  }
+  return response
 }
 
 // 搜索
@@ -266,7 +282,7 @@ const onJumpPage = (record) => {
     },
     query: {
       departmentId: props.parentId,
-      tab: 'user'
+      tab: 'person'
     }
   })
 }
@@ -283,19 +299,22 @@ const toPositionDetail = (data) => {
   })
 }
 
-//删除职位
 const deletePosition = async (id) => {
-  const res = await del(id)
-  if (res.success) {
+  // The shared request alert uses a generic message for HTTP 409.
+  const res = await del(id, { hiddenError: true }).catch((error) => ({
+    status: isAxiosError(error) ? error.response?.status : undefined,
+  }))
+  if (res?.success) {
     clearPositionTreeCache()
     onlyMessage($t('Tags.index.675027-4'))
-    tableRef.value?.reload();
+    tableRef.value?.reload()
+    return
   }
-}
-
-const showBindUser = (record) => {
-  positionId.value = record.id
-  dialogVisible.value = true
+  const status = Number(res?.status)
+  const message = status === 409 ? 'Department.position.deleteHasPersonnel'
+    : status === 422 ? 'Department.position.deleteUsedByInspection'
+    : status === 403 ? 'Department.position.deleteForbidden' : 'Department.position.deleteFailed'
+  onlyMessage($t(message), 'error')
 }
 
 //新增组织
@@ -372,18 +391,11 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
       <template #parentId="slotProps">
         {{ slotProps.parentName || $t('comm.table.empty') }}
       </template>
-      <template #memberCount="slotProps">
-        <a @click="onJumpPage(slotProps)">{{ slotProps.memberCount }}</a>
+      <template #personCount="slotProps">
+        <a v-if="canReadPeople" @click="onJumpPage(slotProps)">{{ slotProps.personCount ?? '—' }}</a>
+        <span v-else>—</span>
       </template>
       <template #action="slotProps">
-        <!-- <j-permission-button
-          type="link"
-          :hasPermission="`${permission}:bind-user`"
-          :tooltip="{ title: $t('user.index.252066-0') }"
-          @click="showBindUser(slotProps)"
-        >
-          <AIcon type="UserAddOutlined" />
-        </j-permission-button> -->
         <j-permission-button
           type="link"
           :hasPermission="`${permission}:update-position`"
@@ -399,9 +411,7 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
           :tooltip="{ title: $t('Tags.index.675027-2') }"
           :popConfirm="{
               title: $t('Tags.index.675027-3'),
-              onConfirm: () => {
-                deletePosition(slotProps.id)
-              }
+              onConfirm: () => deletePosition(slotProps.id)
             }"
         >
           <AIcon type="DeleteOutlined"/>
@@ -409,8 +419,6 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
       </template>
     </j-pro-table>
   </div>
-  <BindModal v-if="dialogVisible" :orgId="parentId" :positionId="positionId" @save="onSave"
-             @close="dialogVisible = false"/>
 </template>
 
 <style scoped lang="less">

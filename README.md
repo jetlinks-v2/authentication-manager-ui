@@ -1,5 +1,15 @@
 # Authentication Manager UI
 
+## 组织人员与职位
+
+「系统设置 → 组织与用户 → 组织管理」提供人员和职位入口。组织内可维护人员档案、关联账号和资质。职位详情复用人员列表，可为当前职位新建人员，或通过姓名和已关联账号查找已有档案并增加任职。新增人员可从有权查看的组织和职位中多选。编辑时仅调整当前组织的任职，保留其他组织的职位。
+
+`views/system/Department/person/` 通过 `api/system/person.ts` 对接 `POST /person/_query/detail`、人员写入及资质接口。账号候选使用 `POST /user/detail/_query` 返回的 `linked` 标明关联状态，建档可选多个未关联账号。人员解绑和删除后刷新当前列表。职位列表使用 `POST /position/_counts` 批量查询人员数量。账号编辑使用 `GET /user/detail/{userId}/_edit` 回填直接绑定的组织、角色和职位，用户列表展示有效角色。
+
+发布时同步 [认证后端 PR #424](https://github.com/jetlinks-v2/authentication-manager/pull/424) 及网关的人员、资质和关系查询路由。在已有环境同步组织管理菜单权限，为角色配置人员查询、维护、删除及账号关联操作，并授予相应资产范围。若 SaaS 宿主注册了 `hide-department-position`，需随宿主发布移除该注册项才能显示职位页签。
+
+可在模块目录执行 `node --experimental-webstorage --localstorage-file=<临时文件> --test tests/departmentUserPermissions.test.mjs tests/departmentPositionCondition.test.mjs tests/personQualificationForm.test.mjs tests/userRoleSelection.test.mjs tests/menuSettingOwners.test.mjs`。在目标环境使用受限账号复核跨组织任职、账号关联及资质文件。
+
 ## 新增用户的用户名限制
 
 `/system/ou/user` 的新增弹窗在 `views/system/User/components/EditUserDialog.vue` 本地校验用户名：输入或粘贴半角 `@` 时保留原文并提示，修正前不请求用户名校验接口，也不提交新增。此规则不限制全角 `＠`，不影响编辑历史账号。
@@ -629,6 +639,10 @@ Verification:
 实现入口：页面 `index.vue` 负责 Tab、菜单树及反馈，`useMenuSetting.ts` 维护两个 Tab 的独立草稿与交互生命周期，`menuSettingService.ts` 编排查询与按 owner 保存，`utils.ts`、`menuTree.ts` 负责纯数据转换。查询通过 `api/system/menu.ts#getMenuDefinitions` 调用现有 `/menu/_query/no-paging`，同时读取 `iot`、`app` 和空 owner，避免树查询在缺少跨 owner 祖先时丢节点；本地模块定义直接按 ID 合并，避免同 code、不同 ID 的候选串选或丢失。
 
 保存与同步统一展开节点后按 owner 分别调用 `/menu/{owner}/_all`，每份载荷只含对应 owner 的平铺节点并保留 `parentId`，防止接口递归覆盖不同 owner 的子菜单。本地定义的 owner 不随勾选、拖拽或提交改变；空 owner 兼容为 `iot`。已有菜单保留勾选和排序，新候选默认未选中；个人中心、消息订阅及其子菜单等未展示的系统定义随对应 owner 保留提交。权限同步按菜单和按钮 ID 补充权限动作，并保留当前草稿的选择、层级和排序。
+
+模块可在菜单定义的 `removeOnSync` 声明该节点已退役的功能权限及资产类型。菜单配置按节点 ID 应用声明，提交时剥离同步元数据。巡检计划和排班在两种 owner 下通过此机制移除旧巡检岗位声明。
+
+用 `node --test tests/menuSettingOwners.test.mjs` 验证两种归属的旧巡检岗位权限清理及其他授权保留。发布后在已有环境执行「同步系统菜单权限」，重新读取计划和排班菜单确认旧项已移除。
 
 失败与兼容：所有 owner 请求成功后才提示成功并刷新，部分失败保留草稿并提示失败 owner；接口之间没有整体事务，不执行自动回滚。本次不迁移历史 `cloud` 数据，遗留前端 `cloud` 定义由配置维护者改为 `iot`。
 

@@ -77,6 +77,7 @@ const group = { groupId: 'default_group', groupName: '默认', roles: roles.slic
 const applications = [{ id: 'a', name: '应用A' }, { id: 'b', name: '应用B' }]
 const user = { id: 'user-1', name: '测试用户', username: 'tester', orgList: [{ id: 'org', name: '组织' }],
   positions: [{ id: 'position' }], roleList: [{ id: 'a-role', name: '管理员' }, { id: 'hidden', name: '保留角色' }] }
+const editUserPath = '/user/detail/user-1/_edit'
 function fixture({ catalog = roles, groups = [group], apps = applications } = {}) {
   sessionFixture.userInfo = {}
   sessionFixture.steps = []
@@ -85,7 +86,7 @@ function fixture({ catalog = roles, groups = [group], apps = applications } = {}
     if (url === '/role/_query/no-paging') return success(structuredClone(catalog))
     if (url === '/role/group/detail/_query/tree') return success(structuredClone(groups))
     if (url.startsWith('/business-application/_query')) return success(structuredClone(apps))
-    if (url === '/user/detail/user-1') return success(structuredClone(user))
+    if (url === editUserPath) return success(structuredClone(user))
     if (url === '/user/detail/types') return success([])
     if (method === 'put' || url === '/user/detail/_create') return success('user-1')
     throw new Error(`Unexpected request: ${method} ${url}`)
@@ -120,7 +121,7 @@ function mount(t, component, props = {}, validate = async () => {}) {
   const rootNode = { children: [] }
   const app = renderer.createApp(component, props)
   const passthrough = tag => defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => h(tag, attrs, slots.default?.()) })
-  for (const name of ['a-modal', 'a-row', 'a-col', 'a-form-item', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex',
+  for (const name of ['a-modal', 'a-row', 'a-col', 'a-form-item', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex', 'a-alert',
     'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
     'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'j-badge-status', 'TableActions', 'TableActionsItem',
     'CloudEmpty', 'BatchImport']) app.component(name, passthrough(name))
@@ -329,7 +330,7 @@ test('adding a username keeps typed or pasted @ visible and blocks remote valida
 test('editing a legacy username containing @ still saves the unchanged username', async t => {
   fixture()
   const handler = http.handler
-  http.handler = async (method, url) => url === '/user/detail/user-1' ? success({ ...user, username: 'old@example.org' }) : handler(method, url)
+  http.handler = async (method, url) => url === editUserPath ? success({ ...user, username: 'old@example.org' }) : handler(method, url)
   const { input, submit } = mountUsernameDialog(t, 'edit')
   await flush()
   assert.equal(input().disabled, true)
@@ -355,6 +356,38 @@ test('editing sends changed role IDs while preserving hidden roles, organization
   assert.equal(JSON.stringify(saved.data).includes('应用B-管理员'), false)
 })
 
+test('saving only the user name submits direct assignments from the edit endpoint', async t => {
+  fixture()
+  const ui = mount(t, EditDialog, { type: 'edit', data: {
+    id: user.id, roleList: [{ id: 'derived-role' }], orgList: [{ id: 'derived-org' }], positions: [{ id: 'derived-position' }],
+  }, visible: true })
+  await flush()
+  const nameInput = descendants(ui.find('a-form-item', node => node.props.name === 'name'))
+    .find(node => node.tag === 'a-input')
+  nameInput.props['onUpdate:value']('Renamed')
+  await nextTick()
+  await ui.find('a-modal').props.onOk()
+  const saved = http.calls.find(call => call.url === '/user/detail/user-1/_update').data
+  assert.equal(saved.user.name, 'Renamed')
+  assert.deepEqual(saved.roleIdList, ['a-role', 'hidden'])
+  assert.deepEqual(saved.orgIdList, ['org'])
+  assert.deepEqual(saved.positions, ['position'])
+  assert.ok(http.calls.some(call => call.url === editUserPath))
+  assert.ok(!http.calls.some(call => call.url === '/user/detail/user-1'))
+})
+
+test('a failed edit detail request cannot submit empty assignments', async t => {
+  fixture()
+  const handler = http.handler
+  http.handler = async (method, url) => url === editUserPath ? { success: false } : handler(method, url)
+  const ui = mount(t, EditDialog, { type: 'edit', data: { id: user.id }, visible: true })
+  await flush()
+  assert.equal(ui.find('a-alert').props.message, 'components.EditUserDialog.detailLoadFailed')
+  assert.equal(ui.find('a-modal').props['ok-button-props'].disabled, true)
+  await ui.find('a-modal').props.onOk()
+  assert.ok(!http.calls.some(call => call.method === 'put'))
+})
+
 test('new users can receive roles from multiple applications through the existing create request', async t => {
   fixture()
   const ui = mount(t, EditDialog, { type: 'add', data: {}, visible: true })
@@ -372,7 +405,7 @@ test('admin and project owners remain read-only including the custom selected-ta
   for (const identity of [{ username: 'admin' }, { typeId: 'projectOwner' }, { type: { value: 'projectOwner' } }]) {
     fixture()
     const handler = http.handler
-    http.handler = (method, url) => url === '/user/detail/user-1' ? Promise.resolve(success({ ...user, ...identity })) : handler(method, url)
+    http.handler = (method, url) => url === editUserPath ? Promise.resolve(success({ ...user, ...identity })) : handler(method, url)
     const ui = mount(t, EditDialog, { type: 'edit', data: { id: 'user-1' }, visible: true })
     await flush()
     assert.equal(ui.find('role-select').props.disabled, true)
@@ -432,7 +465,7 @@ test('edge contact visibility applies to table, filter and dialogs while edits p
 
   const contact = { telephone: '13800000000', email: 'user@example.test' }
   const handler = http.handler
-  http.handler = (method, url) => url === '/user/detail/user-1'
+  http.handler = (method, url) => url === editUserPath
     ? Promise.resolve(success({ ...user, ...contact })) : handler(method, url)
   const editing = mount(t, EditDialog, { type: 'edit', data: { id: user.id }, visible: true, hideContactFields: true })
   await flush()

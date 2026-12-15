@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import User from './User.vue'
+import Person from '../../person/index.vue'
 import PageChrome from '@jetlinks-web-core/components/PageChrome/index.vue'
 import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import type { SlantedTabKey, SlantedTabOption } from '@jetlinks-web-core/components/SlantedTabs'
@@ -119,10 +119,18 @@ const _treeData = computed(() => {
 })
 
 
-const formModel = reactive({
+const formModel = reactive<{
+  id?: string
+  code?: string
+  name?: string
+  orgId?: string
+  roles?: string[]
+  parentId?: string
+  description?: string
+}>({
   code: undefined,
   name: undefined,
-  orgId: route.query.departmentId,
+  orgId: typeof route.query.departmentId === 'string' ? route.query.departmentId : undefined,
   roles: undefined,
   parentId: undefined,
   description: undefined,
@@ -139,7 +147,7 @@ const onTabClick = (v: SlantedTabKey) => {
 // 页签文案由调用方国际化；数量能力当前未接入，省略 count。
 const tabs = computed<SlantedTabOption[]>(() => [
   { key: 'basic', label: $t('Detail.index.765389-0') },
-  { key: 'user', label: $t('Detail.index.386725-1') },
+  { key: 'person', label: $t('Department.person.management') },
 ])
 
 const onSave = async () => {
@@ -147,7 +155,7 @@ const onSave = async () => {
   if (result) {
     const obj = {
       ...formModel,
-      roles: formModel.roles?.map(item => ({ id: item })),
+      roles: (formModel.roles ?? []).map(item => ({ id: item })),
     }
 
     if (formModel.id) {
@@ -163,14 +171,15 @@ const getDetail = (id) => {
     if (resp.success && resp.result.length) {
       const record = resp.result[0]
       oldData.value = cloneDeep(record)
-      Object.keys(formModel).forEach(key => {
-        if (key === 'roles') {
-          formModel[key] = record.roles?.map(item => item.id)
-        } else {
-          formModel[key] = record[key]
-        }
+      Object.assign(formModel, {
+        id: record.id,
+        code: record.code,
+        name: record.name,
+        orgId: record.orgId,
+        roles: record.roles?.map((item: { id: string }) => item.id),
+        parentId: record.parentId,
+        description: record.description,
       })
-      formModel.id = record.id
     }
   })
 }
@@ -182,8 +191,8 @@ watch(() => route.params.id, (v) => {
 }, { immediate: true })
 
 watch(() => route.query.tab, (v) => {
-  if(v && v === 'user') {
-    activeKey.value = 'user'
+  if (route.params.id !== ':id' && (v === 'person' || v === 'user')) {
+    activeKey.value = 'person'
   }
 }, {immediate: true})
 </script>
@@ -241,7 +250,6 @@ watch(() => route.query.tab, (v) => {
                 <a-form-item
                   name="roles"
                   :label="$t('components.EditUserDialog.939453-12')"
-                  :rules="[{ required: true, message: $t('components.EditUserDialog.939453-13') }]"
                 >
                   <form-item-role v-model:value="formModel.roles" :extraProps="{multiple: true}" />
                 </a-form-item>
@@ -275,7 +283,8 @@ watch(() => route.query.tab, (v) => {
             {{ $t('Setting.index.113436-2')}}
           </j-permission-button>
         </template>
-        <User v-else :orgId="formModel.orgId" :roleIds="formModel.roles"/>
+        <Person v-else-if="formModel.id && typeof formModel.orgId === 'string'"
+          :key="formModel.id" :org-id="formModel.orgId" :position-id="formModel.id" />
       </div>
     </div>
 </template>

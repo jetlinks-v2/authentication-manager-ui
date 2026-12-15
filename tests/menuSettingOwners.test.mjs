@@ -158,6 +158,38 @@ test('sync adds button and permission actions without changing draft visibility,
   assert.deepEqual(byId(drafts, 'app').permissions[0].actions, ['query'])
 })
 
+test('sync replaces old position permissions on inspection menus and preserves other grants', () => {
+  const current = ['iot', 'app'].flatMap(owner => ['patrol/plans', 'patrol/rosters'].map(code =>
+    menu(`${owner}:${code}`, owner, {
+      code,
+      permissions: [{ permission: 'organization', actions: ['query'] }],
+      assetTypes: ['organization'],
+      removeOnSync: { permissions: ['inspection-position'], assetTypes: ['inspectionPosition'] },
+    })))
+  const oldPermission = { permission: 'inspection-position', actions: ['query'] }
+  const customPermission = { permission: 'custom', actions: ['query'] }
+  const oldMenu = { assetTypes: ['inspectionPosition', 'custom'], permissions: [oldPermission, customPermission],
+    buttons: [{ id: 'custom-query', permissions: [customPermission] }] }
+  const saved = current.map(row => menu(row.id, row.owner, { ...oldMenu, code: row.code, assetType: 'inspectionPosition' }))
+  const workOrder = menu('work-order', 'app', oldMenu)
+  const { drafts } = createMenuDrafts(current, [...saved, workOrder])
+  const payloads = buildMenuPayloads(synchronizeMenuDefinitions(drafts, current), [])
+  for (const { id, owner } of current) {
+    const synced = payloads[owner].find(row => row.id === id)
+    assert.equal(synced.assetType, null)
+    assert.equal(synced.removeOnSync, undefined)
+    assert.ok(synced.assetTypes.includes('organization'))
+    assert.ok(synced.assetTypes.includes('custom'))
+    assert.ok(!synced.assetTypes.includes('inspectionPosition'))
+    assert.ok(synced.permissions.some(row => row.permission === 'organization' && row.actions.includes('query')))
+    assert.ok(!synced.permissions.some(row => row.permission === 'inspection-position'))
+    assert.deepEqual(synced.buttons.find(row => row.id === 'custom-query').permissions, [customPermission])
+  }
+  const retained = payloads.app.find(row => row.id === workOrder.id)
+  assert.deepEqual(retained.assetTypes, oldMenu.assetTypes)
+  assert.deepEqual(retained.permissions, oldMenu.permissions)
+})
+
 test('load queries both owners as flat definitions and preserves permission filtering and system entries', async () => {
   fixture([menu('project', 'iot', { showPage: ['query'] }), menu('application', 'app', { showPage: ['query'] }),
     menu('not-allowed', 'app', { showPage: ['query', 'missing'] })], [menu('application', 'app', { parentId: 'outside-query' })])
