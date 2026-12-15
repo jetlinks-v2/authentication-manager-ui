@@ -76,7 +76,7 @@ const columns = [
   { title: $t('ApiApplication.logs.method'), dataIndex: 'httpMethod', key: 'httpMethod', width: 90 },
   { title: $t('ApiApplication.logs.url'), dataIndex: 'url', key: 'url', ellipsis: true, width: 300 },
   { title: 'IP', dataIndex: 'ip', key: 'ip', width: 130 },
-  { title: $t('ApiApplication.logs.status'), dataIndex: 'responseStatus', key: 'responseStatus', scopedSlots: true, width: 90 },
+  { title: $t('ApiApplication.logs.status'), dataIndex: 'responseStatus', key: 'responseStatus', scopedSlots: true, width: 170 },
   { title: $t('ApiApplication.logs.duration'), key: 'duration', scopedSlots: true, width: 100 },
   { title: $t('ApiApplication.logs.action'), key: 'action', scopedSlots: true, fixed: 'right', width: 90 },
 ]

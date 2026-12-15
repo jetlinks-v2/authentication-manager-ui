@@ -1,12 +1,22 @@
 # Authentication Manager UI
 
+## 组织人员与职位
+
+「系统设置 → 组织与用户 → 组织管理」提供人员和职位入口。组织内可维护人员档案、关联账号和资质。职位详情复用人员列表，可为当前职位新建人员，或通过姓名和已关联账号查找已有档案并增加任职。新增人员可从有权查看的组织和职位中多选。编辑时仅调整当前组织的任职，保留其他组织的职位。
+
+`views/system/Department/person/` 通过 `api/system/person.ts` 对接 `POST /person/_query/detail`、人员写入及资质接口。账号候选使用 `POST /user/detail/_query` 返回的 `linked` 标明关联状态，建档可选多个未关联账号。人员解绑和删除后刷新当前列表。职位列表使用 `POST /position/_counts` 批量查询人员数量。账号编辑使用 `GET /user/detail/{userId}/_edit` 回填直接绑定的组织、角色和职位，用户列表展示有效角色。
+
+发布时同步 [认证后端 PR #424](https://github.com/jetlinks-v2/authentication-manager/pull/424) 及网关的人员、资质和关系查询路由。在已有环境同步组织管理菜单权限，为角色配置人员查询、维护、删除及账号关联操作，并授予相应资产范围。若 SaaS 宿主注册了 `hide-department-position`，需随宿主发布移除该注册项才能显示职位页签。
+
+可在模块目录执行 `node --experimental-webstorage --localstorage-file=<临时文件> --test tests/departmentUserPermissions.test.mjs tests/departmentPositionCondition.test.mjs tests/personQualificationForm.test.mjs tests/userRoleSelection.test.mjs tests/menuSettingOwners.test.mjs`。在目标环境使用受限账号复核跨组织任职、账号关联及资质文件。
+
 ## 组织资料扩展
 
 contracts/organization.ts 公开语义点位 entity:org:information。业务模块按 core 的 entityFormExtensions/fieldRenderers 契约贡献字段组，无需修改组织页面；后端授权元数据决定可读字段与可写能力。接入方式见 [实体表单扩展](../../jetlinks-web-core/src/entity-form/README.md)。
 
 views/system/Department/information/ 统一展示基础资料、声明式依附表和动态 schema。身份模型 entityEdit 是唯一资料保存委托，逐字段 edit 必须与它匹配且指向可用动作；其他委托字段仅展示，不推导第二个保存入口。对象类型为 org，资产权限类型为 organization，菜单为 system/Department。parentId/sortIndex 仍在原组织弹窗维护；创建与结构修改沿原组织 API，一次合并已授权创建值或扩展补丁。已有组织未修改扩展草稿时，扩展元数据加载或失败可省略扩展内容，继续原结构修改；创建与待提交扩展草稿仍需有效元数据。实例 sourceOperations 决定依附组的 create/update 阶段，空字段不表示不存在。
 
-组织选择、页签和路由离开保护未保存草稿。菜单 view/add/update 增加 relation 传输权限，部署时应同步菜单权限定义；原组织 owner 和 schema 授权仍独立校验，不自动授予真实用户数据权限。
+人员为默认页签，社区版提供人员和资料，其他版本按注册结果展示职位与属性。切换组织、页签或离开路由时检查未保存的资料。菜单 view/add/update 增加 relation 传输权限，部署时应同步菜单权限定义；原组织 owner 和 schema 授权仍独立校验，不自动授予真实用户数据权限。
 
 ## 新增用户的用户名限制
 
@@ -638,6 +648,10 @@ Verification:
 
 保存与同步统一展开节点后按 owner 分别调用 `/menu/{owner}/_all`，每份载荷只含对应 owner 的平铺节点并保留 `parentId`，防止接口递归覆盖不同 owner 的子菜单。本地定义的 owner 不随勾选、拖拽或提交改变；空 owner 兼容为 `iot`。已有菜单保留勾选和排序，新候选默认未选中；个人中心、消息订阅及其子菜单等未展示的系统定义随对应 owner 保留提交。权限同步按菜单和按钮 ID 补充权限动作，并保留当前草稿的选择、层级和排序。
 
+模块可在菜单定义的 `removeOnSync` 声明该节点已退役的功能权限及资产类型。菜单配置按节点 ID 应用声明，提交时剥离同步元数据。巡检计划和排班在两种 owner 下通过此机制移除旧巡检岗位声明。
+
+用 `node --test tests/menuSettingOwners.test.mjs` 验证两种归属的旧巡检岗位权限清理及其他授权保留。发布后在已有环境执行「同步系统菜单权限」，重新读取计划和排班菜单确认旧项已移除。
+
 失败与兼容：所有 owner 请求成功后才提示成功并刷新，部分失败保留草稿并提示失败 owner；接口之间没有整体事务，不执行自动回滚。本次不迁移历史 `cloud` 数据，遗留前端 `cloud` 定义由配置维护者改为 `iot`。
 
 验证：模块内执行 `node --test tests/menuSettingOwners.test.mjs tests/thirdPartyLoginMenu.test.mjs tests/applicationTemplateMenuPreview.test.mjs`，22 项全部通过，其中 15 项 owner 配置回归覆盖分栏、ID 隔离、新菜单选中/取消选中的保存回显、跨 owner 父子引用、隐藏系统菜单保留与个人中心去重、拖拽层级/环、权限同步及部分失败重试。隔离浏览器使用真实页面、Vue 和 Ant Design Vue，替换请求为测试数据，验证默认项目 Tab、应用 Tab、新页面默认未选中、选中后跨 Tab 保留草稿，以及部分保存失败时保留草稿和确认框、显示失败 owner；未写入真实后端。
@@ -951,13 +965,17 @@ Owning module: `ui/modules/authentication-manager-ui`. The application menu Scop
 
 ### 运行时应用角色：应用详情与系统权限页
 
-**应用详情 → 应用角色**只配置菜单和按钮，加载、切换角色、保存和刷新不调用 `/menu/asset-accesses/grantable`。`useApplicationRoleManagement.ts` 显式选择 `menus-only`；应用有效菜单内，模板和当前用户的菜单、按钮分别取交集。角色已有绑定仅影响勾选，不会因为资产范围为空而隐藏菜单。
+**应用详情 → 应用角色**只配置菜单和按钮。可选项取当前应用、模板和赋权人菜单的交集。打开角色时优先分页读取实际绑定，读取失败时使用应用内授权详情回显。此入口不请求资产授权目录。
 
-**保存边界。** `views/application-center/ProjectApplication/menuOnlyRoleGrant.ts` 分页核对实际绑定（`roles/{roleId}/menus/_query`），不从角色详情推断旧菜单的数据范围。无改动不写。首次授权、确认全部旧绑定均被明确取消的撤销或替换，沿用原 PUT，仅提交菜单和按钮；不传独立或菜单级资产策略。接口按 owner 重建绑定且会清理历史空 owner，关系查询又不返回原始 owner 和数据策略，因此保留旧绑定、读到隐藏绑定、授权变化或核对失败时，均保留草稿、提示原因、不发 PUT。写后核对实际菜单和按钮，确认后才提示成功。
+点击保存后，`components/ApplicationRolePermissions/useApplicationRolePermissions.ts` 直接调用 `PUT /business-application/{id}/roles/{roleId}/menus/_grant`。可以保留原菜单并追加菜单、单独改按钮，或一次清空勾选。`views/application-center/ProjectApplication/menuOnlyRoleGrant.ts` 提交当前勾选的菜单和按钮，为已取消的菜单附上原页面记录的归属。接口返回成功后刷新回显，保存失败保留勾选供重试。
 
-**其它入口不变。** 系统角色权限页（含在此编辑应用角色）继续按模板和赋权人的资产上限筛选和保存；应用模板页保留原 `/grantable` 调用。第三方应用、运营端、后端和数据库均未改。
+请求省略顶层 `assetAccesses`，角色独立配置的资产策略会保留。后端按请求涉及的 `owner` 重建菜单绑定，并清理历史空 `owner` 绑定。本页未显示的同归属旧菜单可能被移除，重建的菜单绑定上单独配置的数据范围可能丢失。系统角色权限页仍在保存前核验模板和赋权人的资产上限。
 
-**验证。** 模块内 `node --test tests/{applicationRolePermissionScope,applicationTemplateMenuConfig,systemRoleApplications,globalRolePermissions,roleAssetPermissions,menuAssetTypes,applicationDetailTabs,applicationTemplateMenuPreview}.test.mjs`，110 项通过，含真实前端入口、共享编辑器和模拟 HTTP。覆盖菜单交集、零 `/grantable` 请求、分页异常、旧权限保护、拒绝及回读不一致时保留草稿。`runtime-ui` 下 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；`pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 与基线同为 538 条既有诊断，输出一致；模块没有独立 lint 脚本。未操作线上角色。现有接口没有版本条件写入，前端复核不能保证事务级并发保护，应避免多人同时修改同一个角色。
+**验证结果**
+
+- 模块内执行 `node --test tests/{applicationRolePermissionScope,applicationTemplateMenuConfig,systemRoleApplications,globalRolePermissions,roleAssetPermissions,menuAssetTypes,applicationDetailTabs,applicationTemplateMenuPreview}.test.mjs`，120 项通过。覆盖首个保存请求为授权 PUT、关系查询失败后仍可保存、清空最后一项、失败重试、切换角色和系统权限页回归。
+- 使用 Chromium 挂载实际应用角色页和权限编辑器，通过模拟 HTTP 验证追加菜单、修改按钮、失败后的勾选和重试、刷新回显及清空。真实后端的落库和权限生效仍需用测试角色联调。
+- `runtime-ui` 模块生产构建通过。类型检查 `pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 修改前后均报 538 条既有诊断，输出完全相同。模块没有独立 lint 脚本。三种语言的 JSON 解析及 `git diff --check` 通过。
 
 ### 项目应用角色菜单与资产权限（ui）
 

@@ -21,9 +21,9 @@
     style="padding: 1rem 0 0"
   >
     <template #alertRender>
-      <a-alert :message="`包含${productCount}个${assetsName}`">
+      <a-alert :message="$t('Department.org.assetSummary', { count: productCount, asset: assetsName })">
         <template #closeText>
-          <a-button type="link" @click="onSelectNone">取消选择</a-button>
+          <a-button type="link" @click="onSelectNone">{{ $t('Department.org.clearSelection') }}</a-button>
         </template>
       </a-alert>
     </template>
@@ -32,6 +32,10 @@
 
 <script setup lang="ts">
 import { getTreeData_api, getBindingsPermission } from '@authentication-manager-ui/api/system/department'
+import { useI18n } from 'vue-i18n'
+import { localizeAssetPermission } from '../../util'
+
+const { t: $t } = useI18n()
 
 const props = defineProps({
   assetType: {
@@ -47,9 +51,9 @@ const props = defineProps({
     default: () => {}
   }
 })
-const columns = [
+const columns = computed(() => [
   {
-    title: '名称',
+    title: $t('Department.org.name'),
     key: 'name',
     dataIndex: 'name',
     search: {
@@ -57,18 +61,18 @@ const columns = [
     }
   },
   {
-    title: '排序',
+    title: $t('Department.org.sortIndex'),
     key: 'sortIndex',
     dataIndex: 'sortIndex',
     width: 300
   }
-]
+])
 
 const selectedRowKeys = ref<string[]>([])
 const productCount = ref<number>(0)
 
 const assetsName = computed(() => {
-  return props.assetType === 'product' ? '产品' : '设备'
+  return props.assetType === 'product' ? $t('Department.org.product') : $t('Department.org.device')
 })
 
 const onSelect = (record: Record<string, any>) => {
@@ -105,7 +109,7 @@ const getOrgAssets = async () => {
     item.permissionList = perRes.result
       .find((f: any) => f?.assetId === item.id)
       ?.permissionInfoList?.map((m: any) => ({
-        label: m.name,
+        label: localizeAssetPermission(m.id, m.name),
         value: m.id,
         disabled: true,
       })) || [];

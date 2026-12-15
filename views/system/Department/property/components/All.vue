@@ -85,6 +85,7 @@ import {
   getBindingsPermission,
 } from '@authentication-manager-ui/api/system/department';
 import { dictType } from '../../typings';
+import { localizeAssetPermission } from '../../util';
 import { useI18n } from 'vue-i18n';
 import CheckboxGroup from '@jetlinks-web-core/components/CheckboxGroup/index.vue'
 import { systemImg } from '@authentication-manager-ui/assets/index'
@@ -143,7 +144,7 @@ const getData = (params: object, parentId: string) =>
             item.permissionList = perResp.result
               .find((f: any) => f?.assetId === item.id)
               ?.permissionInfoList?.map((m: any) => ({
-                label: m.name,
+                label: localizeAssetPermission(m.id, m.name),
                 value: m.id,
                 disabled: true,
               })) || [];
@@ -281,7 +282,7 @@ const getAllAssets = async () => {
     item.permissionList = perRes.result
       .find((f: any) => f?.assetId === item.id)
       ?.permissionInfoList?.map((m: any) => ({
-        label: m.name,
+        label: localizeAssetPermission(m.id, m.name),
         value: m.id,
         disabled: true,
       })) || [];

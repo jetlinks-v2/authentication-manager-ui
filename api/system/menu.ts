@@ -36,6 +36,8 @@ export interface MenuDefinition extends MenuDataAccess {
   showPage?: string[]
   permissions?: MenuPermission[]
   buttons?: MenuButton[]
+  /** Module-declared legacy entries to remove from this menu during synchronization. */
+  removeOnSync?: { permissions?: string[]; assetTypes?: string[] }
   children?: MenuDefinition[] | null
 }
 

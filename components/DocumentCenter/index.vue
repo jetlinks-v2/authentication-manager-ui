@@ -2,6 +2,7 @@
   <a-button
     type="text" class="document-center-entry"
     :aria-expanded="open" aria-haspopup="dialog"
+    :title="t('DocumentCenter.entry')"
     :aria-label="t('DocumentCenter.entry')"
     @click="setOpen(!open)"
   >

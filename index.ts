@@ -18,7 +18,7 @@ const getRegisterComponents = (): RegistryAction[] => [
   {
     targetPage: 'layout',
     targetModule: 'headerRight',
-    target: 'Language',
+    target: 'notice',
     mode: 'after',
     code: 'document-center',
     component: defineAsyncComponent(() => import('./components/DocumentCenter/index.vue')),

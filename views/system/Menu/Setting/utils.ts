@@ -81,7 +81,7 @@ export const createMenuDrafts = (base: MenuDefinition[], saved: MenuDefinition[]
 export const buildMenuPayloads = (drafts: MenuDrafts, preserved: MenuRecord[]): MenuPayloads => {
   const payloads: MenuPayloads = { iot: [], app: [] }
   const records = [...flattenMenus(drafts.iot), ...flattenMenus(drafts.app), ...cloneDeep(preserved)]
-  for (const menu of records) {
+  for (const { removeOnSync: _removeOnSync, ...menu } of records) {
     const owner = normalizeOwner(menu.owner)
     if (isMenuOwner(owner)) payloads[owner].push({ ...menu, owner })
   }
@@ -98,11 +98,13 @@ const mergePermissions = (current: MenuPermission[] = [], configured: MenuPermis
   return [...merged.values()]
 }
 
-/** 按按钮 ID、权限标识与资产类型补充定义，保留草稿的显示状态、顺序、层级和 owner。 */
+/** 补充模块定义并移除该节点显式声明的旧项，保留已有的显示、排序和层级设置。 */
 export const synchronizeMenuDefinitions = (drafts: MenuDrafts, base: MenuDefinition[]): MenuDrafts => {
   const definitions = new Map(flattenMenus(base).map(menu => [menu.id, menu]))
   const sync = (tree: MenuNode[]): MenuNode[] => tree.map(menu => {
     const local = definitions.get(menu.id)
+    const removedPermissions = new Set(local?.removeOnSync?.permissions)
+    const removedAssets = new Set(local?.removeOnSync?.assetTypes)
     const buttons = new Map<string, MenuButton>((menu.buttons || []).map(button => [button.id, cloneDeep(button)]))
     for (const button of local?.buttons || []) {
       const existing = buttons.get(button.id)
@@ -110,8 +112,9 @@ export const synchronizeMenuDefinitions = (drafts: MenuDrafts, base: MenuDefinit
         permissions: mergePermissions(existing?.permissions, button.permissions) })
     }
     return { ...cloneDeep(menu), buttons: [...buttons.values()],
-      permissions: mergePermissions(menu.permissions, local?.permissions),
-      assetTypes: [...new Set([...(menu.assetTypes || []), ...(local?.assetTypes || [])])],
+      permissions: mergePermissions(menu.permissions, local?.permissions).filter(({ permission }) => !removedPermissions.has(permission)),
+      assetTypes: [...new Set([...(menu.assetTypes || []), ...(local?.assetTypes || [])])].filter(type => !removedAssets.has(type)),
+      ...(menu.assetType && removedAssets.has(menu.assetType) && { assetType: null }),
       children: sync(menu.children || []) }
   })
   return { iot: sync(drafts.iot), app: sync(drafts.app) }

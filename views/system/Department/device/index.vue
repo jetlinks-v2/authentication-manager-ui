@@ -20,7 +20,7 @@
         :request="table.requestFun"
         modeValue="CARD"
         :gridColumn="2"
-        :gridColumns="[2]"
+        :gridColumns="[1, 2, 2]"
         :params="queryParams"
         :rowSelection="{
             selectedRowKeys: table._selectedRowKeys.value,
@@ -36,7 +36,7 @@
           </CloudEmpty>
         </template>
         <template #headerLeftRender>
-            <a-flex gap="small">
+            <a-flex gap="small" wrap="wrap" style="flex-wrap: wrap; width: 100%; min-width: 0; max-width: 100%">
                 <ConditionFilter
                     class="authentication-system-list-page__filter"
                     :columns="columns"
@@ -283,6 +283,7 @@ import { useI18n } from 'vue-i18n';
 import { downloadFileByUrl } from '@jetlinks-web/utils';
 import { watch } from 'vue'
 import PageHeader from '@jetlinks-web-core/components/PageHeader';
+import { localizeAssetPermission } from '../util';
 
 defineOptions({ name: 'device' })
 
@@ -375,7 +376,7 @@ const columns = [
       ],
     },
     scopedSlots: true,
-    width: 90
+    width: 130
   },
   {
     title: $t('product.index.083446-7'),
@@ -455,10 +456,11 @@ const table = {
   getPermissLabel: (values: string[]) => {
     const permissionList = table.permissionList.value;
     if (permissionList.length < 1 || values.length < 1) return '';
-    const result = values.map(
-      (key) => permissionList.find((item) => item.id === key)?.name,
-    );
-    return result.join(',');
+    const result = values.map((key) => {
+      const found = permissionList.find((item) => item.id === key);
+      return localizeAssetPermission(key, found?.name);
+    });
+    return result.filter(Boolean).join(', ');
   },
   // 选中
   onSelectChange: (row: any) => {
@@ -717,6 +719,12 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 
 <style lang="less" scoped>
 .product-container {
+  :deep(.authentication-system-list-page__filter) {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .card {
     .card-warp {
       &.active {

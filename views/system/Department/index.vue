@@ -4,7 +4,7 @@
       
 	      <EqualHeightColumns
 		      class="department-container"
-		      left-width="18.75rem"
+		      left-width="15rem"
 		      right-width="1fr"
 	      >
 		      <template #left>
@@ -21,18 +21,12 @@
 					      :key="tab.key"
 					      :tab="$t(tab.label)"
 				      >
-				      <Information v-if="tab.key === 'information'" ref="information" :id="departmentId" :writable="canUpdate" />
-				      <!-- 职位页签已屏蔽，保留原组件与交互。 -->
 					      <Position
-					      v-else-if="false && tab.key === 'position'"
+						      v-if="tab.key === 'position'"
 						      :parentId="departmentId"
-						      @changeTabs="onChangeTabs"
 					      />
-					      <User
-						      v-else-if="tab.key === 'user'"
-						      :parentId="departmentId"
-						      :positionId="positionId"
-					      />
+					      <Information v-else-if="tab.key === 'information'" ref="information" :id="departmentId" :writable="canUpdate" />
+					      <Person v-else-if="tab.key === 'person'" :key="departmentId" :org-id="departmentId" />
 					      <Property
 						      v-else-if="tab.key === 'property'"
 						      :department-id="departmentId"
@@ -55,7 +49,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 
 defineOptions({ name: 'Department' })
 
-type DepartmentTabKey = 'information' | 'position' | 'user' | 'property'
+type DepartmentTabKey = 'information' | 'position' | 'person' | 'property'
 
 interface DepartmentTabOption {
   key: DepartmentTabKey
@@ -63,20 +57,20 @@ interface DepartmentTabOption {
 }
 
 const Position = defineAsyncComponent(() => import('./positions/index.vue'))
-const User = defineAsyncComponent(() => import('./user/index.vue'))
+const Person = defineAsyncComponent(() => import('./person/index.vue'))
 const Property = defineAsyncComponent(() => import('./property/index.vue'))
 const Information = defineAsyncComponent(() => import('./information/index.vue'))
 const information = ref<Array<{ beforeLeave(): Promise<boolean> }>>()
 const { hasPerm: canUpdate } = usePermission('system/Department:update')
 const baseTabs = shallowRef<DepartmentTabOption[]>([
   { key: 'information', label: 'Department.information' },
-  // {
-  //   key: 'position',
-  //   label: 'Department.index.945805-3',
-  // },
   {
-    key: 'user',
-    label: 'Department.index.945805-2',
+    key: 'position',
+    label: 'Department.index.945805-3',
+  },
+  {
+    key: 'person',
+    label: 'Department.person.tab',
   },
   {
     key: 'property',
@@ -87,11 +81,12 @@ const { mergedOptions } = useRegistryOptions<DepartmentTabOption>({
   baseOptions: baseTabs,
   code: 'department-tabs',
 })
-const departmentTabs = computed(() => mergedOptions.value.filter(tab => tab.key !== 'position' && (isNoCommunity || tab.key === 'information' || tab.key === 'user')))
+const departmentTabs = computed(() => isNoCommunity
+  ? mergedOptions.value
+  : mergedOptions.value.filter(tab => tab.key === 'information' || tab.key === 'person'))
 
-const activeKey = ref<DepartmentTabKey | undefined>('user')
+const activeKey = ref<DepartmentTabKey | undefined>('person')
 const departmentId = ref('')
-const positionId = ref<string>()
 const beforeSelection = () => information.value?.[0]?.beforeLeave() ?? Promise.resolve(true)
 onBeforeRouteLeave(() => beforeSelection())
 async function changeTab(key: string | number) {
@@ -101,14 +96,6 @@ async function changeTab(key: string | number) {
 
 const onChange = (id: string) => {
   departmentId.value = id
-}
-
-const onChangeTabs = (id: string) => {
-  positionId.value = id
-  activeKey.value = 'user'
-  setTimeout(() => {
-    positionId.value = undefined
-  }, 100)
 }
 
 watch(departmentTabs, (tabs) => {
