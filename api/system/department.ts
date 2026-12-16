@@ -1,5 +1,6 @@
-import { request } from '@jetlinks-web/core'
+import { ndJson as sharedNdJson, request } from '@jetlinks-web/core'
 import { ndJson } from '@jetlinks-web/core/src/fetch';
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 
 // 获取部门数据
 export const getTreeData_api = (data: object, options?: { hiddenError?: boolean; signal?: AbortSignal }) => request.post(`/organization/_all/tree`, data, options);
@@ -41,6 +42,22 @@ export const getBindUserList_api = (data: object) => request.post(`/user/_query`
 export const bindUser_api = (parentId:string,data: object) => request.post(`/organization/${parentId}/users/_bind`, data);
 // 解绑用户
 export const unBindUser_api = (parentId:string,data: object) => request.post(`/organization/${parentId}/users/_unbind`, data);
+
+export interface OrganizationSsoSource {
+  id: string
+  name?: string
+  protocol?: string
+  enabled?: boolean
+}
+
+export const queryOrganizationSsoConfig_api = (organizationId: string): Promise<AxiosResponseRewrite<OrganizationSsoSource[]>> =>
+  request.get(`/organization/sso/by-id/${encodeURIComponent(organizationId)}/bindings/sources`, {}, { hiddenError: true });
+
+export const downloadOrgSsoPreBindTemplate_api = (organizationId: string, format: 'xlsx' | 'csv') =>
+  request.get(`/organization/sso/by-id/${encodeURIComponent(organizationId)}/bindings/template.${format}`, {}, { responseType: 'blob' });
+
+export const importOrgSsoPreBindings_api = (organizationId: string, sourceId: string, fileUrl: string) =>
+  sharedNdJson.get(`/organization/sso/by-id/${encodeURIComponent(organizationId)}/sources/${encodeURIComponent(sourceId)}/bindings/_import?fileUrl=${encodeURIComponent(fileUrl)}`);
 
 /**
  * 下载组织导入模板

@@ -28,17 +28,17 @@
 </template>
 
 <script setup lang="ts">
-import type { BasisSectionKey } from '../types'
+import type { BasisActionSectionKey } from '../types'
 
 defineProps<{
-  section: BasisSectionKey
-  activeSection?: BasisSectionKey
+  section: BasisActionSectionKey
+  activeSection?: BasisActionSectionKey
   canEdit: boolean
   saving: boolean
 }>()
 
 const emit = defineEmits<{
-  (event: 'edit', section: BasisSectionKey): void
+  (event: 'edit', section: BasisActionSectionKey): void
   (event: 'cancel'): void
   (event: 'save'): void
 }>()

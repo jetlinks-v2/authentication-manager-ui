@@ -5,6 +5,7 @@
         <RegistryComponent page-code="system/basis" code="basic">
           <BasicForm key="basic" />
         </RegistryComponent>
+        <RegisterDefaultRoleCard />
       </main>
     </FullPage>
   </j-page-container>
@@ -12,6 +13,7 @@
 
 <script setup lang="ts">
 import BasicForm from './Form.vue'
+import RegisterDefaultRoleCard from './RegisterDefaultRoleCard.vue'
 
 defineOptions({ name: 'Basis' })
 </script>
