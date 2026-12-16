@@ -1,10 +1,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
-import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectCodeFromLocation, getProjectIdFromLocation, isApplicationRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 
-/** 路径是项目 code；控制面 ID 只取既有项目入口写入的 id，不跨对象猜测 ID。 */
+/** 应用路径仅提供存储键，控制面 ID 只取既有项目入口写入的 id，不跨对象猜测 ID。 */
 export const useProjectContext = () => {
   const route = useRoute()
   const revision = ref(0)
@@ -15,7 +15,7 @@ export const useProjectContext = () => {
   const context = computed(() => {
     revision.value
     const projectCode = getProjectCodeFromLocation()
-    const storage = getProjectStorage(projectCode)
+    const storage = getProjectStorage(getProjectIdFromLocation())
     return {
       projectCode,
       projectId: storage?.id || '',
@@ -23,7 +23,7 @@ export const useProjectContext = () => {
       name: storage?.projectName || storage?.name || '',
       hasRuntimeToken: !!storage?.token,
       hasControlToken: !!localStorage.getItem(TOKEN_KEY),
-      isApplication: !!storage?.scope,
+      isApplication: isApplicationRuntime(),
     }
   })
   const contextError = computed(() => {

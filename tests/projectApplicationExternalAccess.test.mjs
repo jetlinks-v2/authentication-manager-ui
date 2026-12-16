@@ -4,7 +4,11 @@ import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { coreI18nPlugin } from '../../../jetlinks-web-core/tests/helpers/coreI18nPlugin.mjs'
 import { buildApplicationConfiguration, buildInitialApplicationConfiguration } from '../views/application-center/ProjectApplication/applicationConfiguration.ts'
-import { applyApplicationScopeHeaders } from '../../../jetlinks-web-core/src/utils/application-scope.ts'
+const scopeBuild = await build({
+  entryPoints: [new URL('../../../jetlinks-web-core/src/utils/application-scope.ts', import.meta.url).pathname],
+  bundle: true, write: false, format: 'esm',
+})
+const { applyApplicationScopeHeaders } = await import(`data:text/javascript;base64,${Buffer.from(scopeBuild.outputFiles[0].text).toString('base64')}`)
 
 const redirectApiBuild = await build({
   entryPoints: [new URL('../api/application-center/businessApplication.ts', import.meta.url).pathname],
