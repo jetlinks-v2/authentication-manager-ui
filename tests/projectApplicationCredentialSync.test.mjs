@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
@@ -10,7 +11,7 @@ const { descriptor } = parse(source)
 const { outputFiles } = await build({
   stdin: {
     contents: compileScript(descriptor, { id: 'project-application-detail' }).content + "\nexport { nextTick, ref } from 'vue'",
-    resolveDir: new URL('../views/application-center/ProjectApplication/Detail/', import.meta.url).pathname,
+    resolveDir: fileURLToPath(new URL('../views/application-center/ProjectApplication/Detail/', import.meta.url)),
     loader: 'ts',
   },
   bundle: true, write: false, format: 'esm',
@@ -20,7 +21,7 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /vue-router|vue-i18n|@jetlinks|@authentication|useApplicationDeviceBinding|useProjectApplication|useApplicationOpenGuard|\.vue$/ }, args => ({ path: args.path, namespace: 'fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
         export default {};
-        export const PageChrome = {}, SlantedTabs = {};
+        export const PageBack = {}, PageChrome = {}, SlantedTabs = {};
         export const useRoute = () => globalThis.syncFixture.route;
         export const useRouter = () => ({ replace: loc => globalThis.syncFixture.redirects.push(loc) });
         export const useAuthStore = () => ({ hasPermission: key => globalThis.syncFixture.grants.value.includes(key) });

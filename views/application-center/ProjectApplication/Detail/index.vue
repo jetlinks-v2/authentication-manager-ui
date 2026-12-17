@@ -1,9 +1,6 @@
 <template>
   <PageChrome v-if="actions.edit">
-    <a-button class="detail-page__back" type="text" @click="backToList">
-      <template #icon><AIcon type="LeftOutlined" /></template>
-      {{ $t('ProjectApplication.detail.back') }}
-    </a-button>
+    <PageBack :label="$t('ProjectApplication.detail.back')" @back="backToList" />
   </PageChrome>
 
   <main v-if="actions.edit" class="detail-page">
@@ -87,7 +84,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { PageChrome, SlantedTabs } from '@jetlinks-web-core/components'
+import { PageBack, PageChrome, SlantedTabs } from '@jetlinks-web-core/components'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { syncBusinessApplicationCredential } from '@authentication-manager-ui/api/application-center/businessApplication'
 import ApplicationSummary from './components/ApplicationSummary.vue'
@@ -261,18 +258,6 @@ const removeRole = async (role: { id: string; name: string }) => {
 .detail-page {
   min-width: 0;
   min-height: 0;
-}
-
-.detail-page__back.ant-btn {
-  height: auto;
-  padding: 0;
-  color: var(--jet-theme-text-secondary);
-}
-
-.detail-page__back.ant-btn:hover,
-.detail-page__back.ant-btn:focus {
-  color: var(--jet-theme-primary);
-  background: transparent;
 }
 
 .detail-page__summary { margin-block: var(--space-4); }
