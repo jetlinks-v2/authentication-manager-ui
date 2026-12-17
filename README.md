@@ -1,10 +1,9 @@
 # Authentication Manager UI
 
-## 基础配置 · 自助注册默认角色
+## 基础配置 · 自助注册默认角色移除（2026-12-17）
 
-- 在 `views/system/Basis/index.vue` 原注册插槽后挂载 `RegisterDefaultRoleCard.vue`，沿用基础配置卡片的就地编辑，`useRegisterDefaultRoles.ts` 管理加载、草稿和保存。只影响新自助注册及自动建号，不调整原基础表单、菜单、初始化流程或后端。
-- 契约：用 `getDetails_api(['user-register'])` 和 `getRoleListNoPaging_api()` 读取配置与可见角色。只允许新增启用的非组织、非应用角色；保留不可选的历史 ID。`system/Basis:update` 控制编辑及保存，`save_api` 按作用域写入，保留其他属性。未设置时沿用服务端默认值，显式保存 `[]` 关闭自动绑定。
-- 2026-12-16（`b6715c0` 工作区）：`node --test tests/registerDefaultRoles.test.mjs` 5/5 通过，覆盖真实 API 封装、权限、过滤、历史 ID、清空、异常重试及卡片交互。`node --test --test-concurrency=1 tests/*.test.mjs` 615/648 通过，33 个失败与同版本基线一致。样式检查 3 个文件通过，`vue-tsc -p modules/authentication-manager-ui/tsconfig.json --noEmit --incremental` 前后均 674 条诊断，无增量。模块未定义 `lint`。模块 `build` 过滤器 `jetlinks-ui-core` 未匹配项目；在隔离的运营端源码副本执行 `pnpm --config.verify-deps-before-run=false --filter jetlinks-web-core build -- -- --module-name authentication-manager-ui` 成功，产物清单含 `register.ts`、`views/system/Basis/index.vue`，页面分包含新卡片。真实环境需确认配置人员可读角色列表、可按权限保存并回读空数组；同一作用域多人同时编辑仍可能后写覆盖先写。
+- **实际落点**：已删除 `views/system/Basis/RegisterDefaultRoleCard.vue`、`useRegisterDefaultRoles.ts` 与 `tests/registerDefaultRoles.test.mjs`，恢复 `views/system/Basis/index.vue`、`BasisSectionActions.vue`、`types.ts`，并仅移除三语文件中 `Basis.RegisterRoles.*` 24 条键；完整保留 `Department/user`、预导入与 `ThirdPartyBinding*` 既有代码及 `runtime-ui/`。
+- **验证与状态**：在纯净隔离树下执行 `--localstorage-file` 下 `node --test tests/accountBinding.test.mjs tests/department*.test.mjs` 等定向测试 **22/22 通过**，`check:ui-style` 对 `Basis/index.vue` 与 `BasisSectionActions.vue` **2/2 通过**，根 `vue-tsc --noEmit -p tsconfig.json` 与 `--module-name authentication-manager-ui` 生产构建（26.17 秒）及 `git diff --check` 通过（模块级 `vue-tsc` 与全量测试历史基线失败未引入新增）；已直接合入 `2.21-prototype` 分支，未修改 `runtime-ui/`。
 
 对象目录的用户副标题由 `objectPresentations.ts` 经 `register.ts` 注册为已授权行中的 `username`；主行继续显示姓名。保留真实账号的完整用户名以区分同名账号，缺失时隐藏副标题，不新增查询或依赖本体模块。
 
