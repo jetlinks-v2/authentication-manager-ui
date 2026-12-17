@@ -31,6 +31,13 @@
 						      v-else-if="tab.key === 'property'"
 						      :department-id="departmentId"
 					      />
+					      <component
+						      :is="tab.component"
+						      v-else-if="tab.component"
+						      :organization-id="departmentId || ''"
+						      :organization-name="departmentName"
+						      v-bind="tab.props"
+					      />
 				      </a-tab-pane>
 			      </a-tabs>
 		      </template>
@@ -42,6 +49,7 @@
 
 <script setup lang="ts">
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
+import type { Component } from 'vue'
 import { isNoCommunity } from '@jetlinks-web-core/utils'
 import LeftTree from './components/LeftTree.vue'
 import { usePermission } from '@jetlinks-web/hooks'
@@ -49,11 +57,11 @@ import { onBeforeRouteLeave } from 'vue-router'
 
 defineOptions({ name: 'Department' })
 
-type DepartmentTabKey = 'information' | 'position' | 'person' | 'property'
-
 interface DepartmentTabOption {
-  key: DepartmentTabKey
+  key: string
   label: string
+  component?: Component
+  props?: Record<string, unknown>
 }
 
 const Position = defineAsyncComponent(() => import('./positions/index.vue'))
@@ -85,17 +93,19 @@ const departmentTabs = computed(() => isNoCommunity
   ? mergedOptions.value
   : mergedOptions.value.filter(tab => tab.key === 'information' || tab.key === 'person'))
 
-const activeKey = ref<DepartmentTabKey | undefined>('person')
+const activeKey = ref<string | undefined>('person')
 const departmentId = ref('')
+const departmentName = ref('')
 const beforeSelection = () => information.value?.[0]?.beforeLeave() ?? Promise.resolve(true)
 onBeforeRouteLeave(() => beforeSelection())
 async function changeTab(key: string | number) {
   if (activeKey.value === 'information' && !(await beforeSelection())) return
-  activeKey.value = key as DepartmentTabKey
+  activeKey.value = String(key)
 }
 
-const onChange = (id: string) => {
+const onChange = (id: string, name = '') => {
   departmentId.value = id
+  departmentName.value = name
 }
 
 watch(departmentTabs, (tabs) => {
