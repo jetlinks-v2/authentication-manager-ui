@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 // Keep the role hook, API wrappers and shared editor real; replace only HTTP, notifications and app context.
-const { outputFiles } = await build({
+const loadRoleModule = environment => build({
   stdin: {
     contents: `
       export * from './views/application-center/ProjectApplication/applicationRolePermissionScope';
       export { useApplicationRoleManagement } from './views/application-center/ProjectApplication/Detail/components/useApplicationRoleManagement';
-      export { readRoleMenuBindings } from './views/application-center/ProjectApplication/menuOnlyRoleGrant';
+      export { readRoleMenuBindings } from './views/application-center/ProjectApplication/roleMenuBindings';
       export { useRolePermission } from './views/system/Role/Detail/Permission/useRolePermission';
       export { useMenuAssetPermissionEditor } from '@jetlinks-web-core/hooks';
       export { reactive, ref, effectScope, nextTick } from 'vue';
@@ -21,7 +21,7 @@ const { outputFiles } = await build({
   bundle: true,
   write: false,
   format: 'esm',
-  define: { 'import.meta.env': JSON.stringify({ VITE_APP_ENVIRONMENT: 'saas' }) },
+  define: { 'import.meta.env': JSON.stringify({ VITE_APP_ENVIRONMENT: environment }) },
   plugins: [{
     name: 'application-role-boundaries',
     setup(plugin) {
@@ -44,17 +44,17 @@ const { outputFiles } = await build({
         `,
         '@jetlinks-web/utils': `export const notifications = []; export const onlyMessage = (...args) => notifications.push(args);`,
         'vue-router': `export const useRoute = () => ({ params: { id: 'a' } }); export const useRouter = () => ({});`,
-        'vue-i18n': `export const useI18n = () => ({ t: (key, params) => key + (params?.name || '') });`,
+        'vue-i18n': `export const useI18n = () => ({ t: (key, params) => params?.menu
+          ? [key, params.menu, params.asset].join('|') : key + (params?.name || '') });`,
         '@jetlinks-web-core/utils/utils': `export const isNoCommunity = true;`,
         '@authentication-manager-ui/api/system/menu': `export const getAssetsType = async () => ({ result: [{ id: 'device', name: '设备' }] });`,
       }[args.path] }))
     },
   }],
-})
+}).then(({ outputFiles }) => import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`))
+const saas = await loadRoleModule('saas')
 const { getApplicationRoleMenuCandidates, intersectRoleAssetPolicies, resolveApplicationRolePermissionScope, buildApplicationRolePermissionGrant, useMenuAssetPermissionEditor,
-  useApplicationRoleManagement, useRolePermission, readRoleMenuBindings, reactive, ref, effectScope, nextTick, http, notifications } = await import(
-  `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
-)
+  readRoleMenuBindings, reactive, ref, effectScope, nextTick, http, notifications } = saas
 
 const copy = value => structuredClone(value)
 const menu = (id, extra = {}) => ({ id, name: id, owner: 'app', granted: true, buttons: [], ...extra })
@@ -86,7 +86,8 @@ function editorFor(scope) {
   return editor
 }
 
-function fixture(t, { external = false, entry = 'system' } = {}) {
+function fixture(t, { external = false, entry = 'system', runtime = saas } = {}) {
+  const { http, notifications, useApplicationRoleManagement, useRolePermission } = runtime
   http.calls = []
   notifications.length = 0
   const api = {
@@ -412,6 +413,138 @@ test('revoking every menu or losing the entire intersection still removes prior 
 })
 
 
+const notificationPolicy = (assetType, ...ids) => ({ assetType, accesses: ids.map(supportId => ({ supportId })) })
+
+test('notification candidates respect explicit template limits, wildcard fallback and server priorities', () => {
+  const assetType = 'notifyConfig'
+  const channel = menu('alarm-center-visual', { assetTypes: [assetType], assetAccesses: [
+    { supportId: 'tenant', priority: 100 }, { supportId: 'peer', priority: 100 }, { supportId: 'wider', priority: 200 },
+  ] })
+  const tenant = notificationPolicy(assetType, 'tenant')
+  const wildcard = notificationPolicy('*', 'ignore')
+  const intersect = (...template) => intersectRoleAssetPolicies([channel], template, [tenant])
+  assert.deepEqual(intersect(wildcard), [tenant])
+  assert.deepEqual(intersect(wildcard, notificationPolicy(assetType)), [])
+  assert.deepEqual(intersect(wildcard, notificationPolicy(assetType, 'peer')), [])
+  assert.deepEqual(intersect(notificationPolicy(assetType, 'wider')), [tenant])
+  assert.deepEqual(intersect(notificationPolicy(assetType, 'unknown')), [])
+  assert.deepEqual(intersect({ assetType, accesses: [{ supportId: 'ignore', configuration: { id: 'a' } }] }), [])
+})
+
+for (const entry of ['detail', 'system']) {
+  test(`${entry} saves a common notifyConfig scope even when the front end prefers tenant`, async t => {
+    const { api, state } = fixture(t, { entry }); await flush()
+    const alarm = menu('alarm-center-visual', { assetTypes: ['aiTriggerTask', 'notifyConfig'] })
+    const ai = menu('ai-search-hub', { assetType: 'aiAgent' })
+    const task = { assetType: 'aiTriggerTask', accesses: [{ supportId: 'creator' }] }
+    const agent = { assetType: 'aiAgent', accesses: [{ supportId: 'org' }] }
+    const notify = { ...notificationPolicy('notifyConfig', 'ignore'), options: { scopeStrategy: 'SELECT' } }
+    api.template = { menus: [alarm, ai], assetAccesses: [task, agent, notify] }
+    api.userMenus = [alarm, ai]
+    api.catalog = [task, agent, notificationPolicy('notifyConfig', 'creator', 'org', 'ignore')]
+    api.roles.a = { menus: [alarm, ai], assetAccesses: [notificationPolicy('notifyConfig', 'creator')] }
+    await state.loadPermissions()
+    assert.deepEqual(state.inheritedAssetOptions.value.notifyConfig.map(item => item.value), ['ignore'])
+    await state.savePermissions()
+    assert.equal(api.writes.length, 1)
+    assert.deepEqual(api.writes[0].data.assetAccesses, [task, agent, notify])
+    assert.deepEqual(api.roles.a.menus.find(m => m.id === alarm.id).assetAccesses,
+      [{ assetType: 'aiTriggerTask', supportId: 'creator', granted: true },
+        { assetType: 'notifyConfig', supportId: 'ignore', granted: true }])
+    // The operator's grantable catalog narrows after loading. Never replay the saved ignore.
+    api.catalog = [task, agent, notificationPolicy('notifyConfig', 'creator', 'org')]
+    await state.savePermissions()
+    assert.equal(api.writes.length, 2)
+    assert.deepEqual(api.writes[1].data.assetAccesses, [task, agent,
+      { ...notificationPolicy('notifyConfig', 'org'), options: notify.options }])
+    const row = state.editor.visibleAssets.value.find(item => item.assetType === 'notifyConfig')
+    assert.equal(row.selectedSupportId, 'org')
+    assert.equal(row.fixedScope, undefined)
+    assert.deepEqual(state.inheritedAssetOptions.value.notifyConfig.map(item => item.value), ['org'])
+    assert.ok(notifications.every(([key]) => key.startsWith('ProjectApplication.role.permissionSuccess')))
+  })
+
+  test(`${entry} narrows unrestricted notification policies to tenant for alarms and message templates`, async t => {
+    const { api, state } = fixture(t, { entry }); await flush()
+    const alarms = [
+      menu('alarm-center-visual', { assetTypes: ['aiTriggerTask', 'notifyConfig'] }),
+      menu('alarm-center-device-alarm', { assetTypes: ['device', 'notifyConfig'] }),
+      menu('messages', { assetType: 'notifyTemplate' }),
+    ]
+    const device = policy('org')
+    const task = { assetType: 'aiTriggerTask', accesses: [{ supportId: 'creator' }] }
+    const config = { ...notificationPolicy('notifyConfig', 'ignore'), options: { scopeStrategy: 'SELECT' } }
+    api.template = { menus: alarms, assetAccesses: [device, task, config, notificationPolicy('notifyTemplate', 'ignore')] }
+    api.userMenus = copy(alarms)
+    api.catalog = [device, task, notificationPolicy('notifyConfig', 'creator', 'tenant', 'ignore'),
+      notificationPolicy('notifyTemplate', 'tenant')]
+    api.roles.a = { menus: alarms, assetAccesses: [notificationPolicy('notifyConfig', 'creator')] }
+    await state.loadPermissions()
+    assert.equal(state.editor.visibleAssets.value.find(row => row.assetType === 'notifyConfig').selectedSupportId, 'tenant')
+    await state.savePermissions()
+    assert.equal(api.writes.length, 1)
+    const { data } = api.writes[0]
+    assert.deepEqual(data.assetAccesses, [device, task,
+      { ...notificationPolicy('notifyConfig', 'tenant'), options: config.options }, notificationPolicy('notifyTemplate', 'tenant')])
+    assert.deepEqual(data.menus.map(row => row.assetAccesses.filter(access => access.assetType.startsWith('notify'))),
+      ['notifyConfig', 'notifyConfig', 'notifyTemplate'].map(assetType => [{ assetType, supportId: 'tenant', granted: true }]))
+    assert.deepEqual(state.inheritedAssetOptions.value.notifyConfig.map(item => item.value), ['tenant'])
+    assert.deepEqual(config.accesses, [{ supportId: 'ignore' }])
+  })
+}
+
+test('notification scope is rechecked before saving, and disabled scopes cannot be restored by role history', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  const channel = menu('alarm-center-visual', { assetType: 'notifyConfig' })
+  const tenant = notificationPolicy('notifyConfig', 'tenant')
+  const unrestricted = notificationPolicy('notifyConfig', 'ignore')
+  api.template = { menus: [channel], assetAccesses: [unrestricted] }
+  api.catalog = [tenant]
+  api.userMenus = [channel]
+  api.roles.a = { menus: [channel], assetAccesses: [tenant] }
+  await state.loadPermissions()
+  api.catalog = [{ assetType: 'notifyConfig', accesses: [{ supportId: 'tenant', disabled: true }] }]
+  await state.savePermissions()
+  assert.equal(api.writes.length, 0)
+  assert.deepEqual(notifications.at(-1), [
+    'ProjectApplication.role.missingGrantableScope|alarm-center-visual|ProjectApplication.role.notifyConfig', 'warning',
+  ])
+  api.catalog = [notificationPolicy('notifyConfig', 'tenant_member')]
+  await state.savePermissions()
+  assert.deepEqual(api.roles.a.assetAccesses, [notificationPolicy('notifyConfig', 'tenant_member')])
+  api.template.assetAccesses = []
+  await state.savePermissions()
+  assert.equal(api.writes.length, 1)
+  assert.deepEqual(notifications.at(-1), [
+    'ProjectApplication.role.missingTemplateScope|alarm-center-visual|ProjectApplication.role.notifyConfig', 'warning',
+  ])
+  assert.equal(state.editor.flatMenus.value[0].granted, true)
+  state.editor.setMenusChecked(state.editor.menuTree.value, false)
+  await state.savePermissions()
+  assert.deepEqual(api.roles.a, { menus: [], assetAccesses: [] })
+})
+
+test('private application roles accept tenant when the template narrows without elevating it to all data', async t => {
+  const runtime = await loadRoleModule('')
+  const { api, state } = fixture(t, { entry: 'detail', runtime }); await flush()
+  const channel = menu('channel', { assetType: 'notifyConfig' })
+  const unrestricted = notificationPolicy('notifyConfig', 'ignore')
+  api.template = { menus: [channel], assetAccesses: [unrestricted] }
+  api.catalog = [notificationPolicy('notifyConfig', 'tenant', 'ignore')]
+  api.userMenus = [channel]
+  api.roles.a = { menus: [channel], assetAccesses: [] }
+  await state.loadPermissions()
+  await state.savePermissions()
+  assert.deepEqual(api.roles.a.assetAccesses, [unrestricted])
+  api.template.assetAccesses = [notificationPolicy('notifyConfig', 'tenant')]
+  await state.savePermissions()
+  assert.equal(api.writes.length, 2)
+  assert.deepEqual(api.roles.a.assetAccesses, [notificationPolicy('notifyConfig', 'tenant')])
+  assert.deepEqual(api.roles.a.menus[0].assetAccesses, [{ assetType: 'notifyConfig', supportId: 'tenant', granted: true }])
+  assert.equal(state.editor.visibleAssets.value[0].selectedSupportId, 'tenant')
+  assert.deepEqual(state.inheritedAssetOptions.value.notifyConfig.map(item => item.value), ['tenant'])
+})
+
 test('notification application role never replays the rest of a legacy template policy', async t => {
   const { api, state } = fixture(t)
   const assetType = 'notifyTemplate'
@@ -430,13 +563,40 @@ test('notification application role never replays the rest of a legacy template 
   assert.deepEqual(api.writes[0].data.menus[0].assetAccesses, [{ assetType, supportId: 'tenant', granted: true }])
   api.template.assetAccesses[0].accesses = [all]
   await state.savePermissions()
-  assert.equal(api.writes.length, 1)
-  assert.deepEqual(notifications.at(-1), ['components.MenuAssetPermissionEditor.fixedScopeSaveBlocked', 'warning'])
+  assert.equal(api.writes.length, 2)
+  assert.deepEqual(api.roles.a.assetAccesses, [{ assetType, accesses: [all] }])
+  assert.deepEqual(api.roles.a.menus[0].assetAccesses, [{ assetType, supportId: 'all', granted: true }])
+  api.catalog = [notificationPolicy(assetType, 'org')]
+  await state.savePermissions()
+  assert.equal(api.writes.length, 2)
+  assert.deepEqual(notifications.at(-1), [
+    'ProjectApplication.role.unmatchedNotificationScope|notify|ProjectApplication.role.notifyTemplate', 'warning',
+  ])
+})
+
+test('detail keeps legacy notification scopes only as history and saves the permitted deployment scope', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  const assetType = 'notifyConfig'
+  const channel = menu('channel', { assetType })
+  const tenant = { assetType, accesses: [{ supportId: 'tenant' }] }
+  api.userMenus = [channel]
+  api.template = { menus: [channel], assetAccesses: [tenant] }
+  api.catalog = [tenant]
+  api.roles.a = { menus: [{ ...channel, assetAccesses: [
+    { supportId: 'all', granted: true }, { supportId: 'org', granted: false },
+  ] }], assetAccesses: [] }
+  await state.loadPermissions()
+  assert.deepEqual(state.editor.visibleAssets.value[0].previousScopeLabels, ['all'])
+  await state.savePermissions()
+  assert.deepEqual(api.roles.a.assetAccesses, [tenant])
+  assert.deepEqual(api.roles.a.menus[0].assetAccesses, [{ assetType, supportId: 'tenant', granted: true }])
 })
 
 // The real grantable catalog includes narrower choices; do not grant every returned option.
 test('role display and both policy fields use the organization cap and refresh it before save', async t => {
   const { api, state } = fixture(t)
+  api.template.menus[0].assetAccesses = ['creator', 'org', 'ignore'].map((supportId, priority) =>
+    ({ assetType: 'device', supportId, priority }))
   api.template.assetAccesses = [policy('ignore')]
   api.catalog = [{ assetType: 'device', accesses: [{ supportId: 'creator' }, { supportId: 'org' }] }]
   await state.loadPermissions()
@@ -494,12 +654,148 @@ test('narrow template with unrestricted operator retains only org; incomparable 
 
 const grantableCalls = () => http.calls.filter(call => call.url === '/menu/asset-accesses/grantable')
 
-test('application detail uses only the menu/button intersection on load, switch, save and reload', async t => {
+test('template policies keep their configuration, use explicit types before wildcards and require a grantable scope', () => {
+  const menus = [deviceMenu({ assetAccesses: ['creator', 'org', 'tenant'].map((supportId, priority) =>
+    ({ assetType: 'device', supportId, priority })) })]
+  const catalog = [{ assetType: 'device', accesses: [{ supportId: 'creator' }, { supportId: 'org' }] }]
+  const configured = policy('org', { accesses: [{ supportId: 'org', configuration: { ids: ['org-a'] } }],
+    options: { scopeStrategy: 'SELECT' } })
+  const wildcard = { assetType: '*', accesses: [{ supportId: 'ignore' }] }
+  const intersect = template => intersectRoleAssetPolicies(menus, template, catalog)
+  assert.deepEqual(intersect([wildcard]), [policy('org')])
+  assert.deepEqual(intersect([wildcard, configured]), [configured])
+  assert.deepEqual(intersect([policy('tenant')]), [policy('org')])
+  assert.deepEqual(intersect([policy('unknown')]), [])
+  assert.deepEqual(intersect([policy('tenant', { accesses: [{ supportId: 'tenant', configuration: { id: 'a' } }] })]), [])
+  assert.deepEqual(intersect([wildcard, policy('tenant', { accesses: [] })]), [])
+  assert.deepEqual(intersectRoleAssetPolicies(menus, [configured], []), [])
+})
+
+test('legacy menu access is not a third limit when the role has no independent policy', async t => {
+  const { api, state } = fixture(t, { entry: 'system' }); await flush()
+  api.roles.a = { menus: [deviceMenu({ assetAccesses: [
+    { assetType: 'device', supportId: 'creator', granted: true, name: '本人创建', priority: 0 },
+  ] })], assetAccesses: [] }
+  api.template.assetAccesses = [policy('tenant')]
+  await state.loadPermissions()
+  assert.equal(state.inheritedAssetOptions.value.device[0].value, 'tenant')
+  await state.savePermissions()
+  assertPolicy(api.writes[0].data, 'tenant')
+})
+
+test('detail adds aiAgent and recalculates other selected types using the narrower side for each', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  const choices = assetType => ['creator', 'org', 'tenant', 'ignore'].map((supportId, priority) =>
+    ({ assetType, supportId, priority }))
+  const device = deviceMenu({ assetAccesses: choices('device') })
+  const ai = menu('ai-search-hub', { assetType: 'aiAgent', assetAccesses: choices('aiAgent') })
+  api.template = { menus: [device, ai], assetAccesses: [policy('tenant'),
+    { assetType: 'aiAgent', accesses: [{ supportId: 'tenant' }], options: { scopeStrategy: 'SELECT' } }] }
+  api.userMenus = copy(api.template.menus)
+  api.catalog = [{ assetType: 'device', accesses: choices('device').slice(0, 2) },
+    { assetType: 'aiAgent', accesses: choices('aiAgent') }]
+  api.roles.a = { menus: [device], assetAccesses: [policy('creator')] }
+  await state.loadPermissions()
+  state.editor.toggleMenu(state.editor.flatMenus.value.find(row => row.id === 'ai-search-hub'), true)
+  await state.savePermissions()
+  assert.equal(api.writes.length, 1)
+  assert.deepEqual(api.writes[0].data.assetAccesses, [policy('org'), api.template.assetAccesses[1]])
+  assert.deepEqual(api.roles.a.menus.find(row => row.id === 'ai-search-hub').assetAccesses,
+    [{ assetType: 'aiAgent', supportId: 'tenant', granted: true }])
+  assert.deepEqual(state.inheritedAssetOptions.value.device.map(access => access.value), ['org'])
+  assert.deepEqual(state.inheritedAssetOptions.value.aiAgent.map(access => access.value), ['tenant'])
+})
+
+test('both role entries replace a stored aiAgent creator policy with the shared tenant scope on save', async t => {
+  for (const entry of ['detail', 'system']) {
+    const { api, state, stop } = fixture(t, { entry }); await flush()
+    const assetType = 'aiAgent'
+    const ai = menu('ai-search-hub', { assetType, assetAccesses: [
+      { assetType, supportId: 'creator', priority: 0 }, { assetType, supportId: 'tenant', priority: 100 },
+    ] })
+    const shared = { assetType, accesses: [{ supportId: 'tenant' }], options: { scopeStrategy: 'SELECT' } }
+    api.template = { menus: [ai], assetAccesses: [shared] }
+    api.userMenus = [ai]
+    api.catalog = [{ assetType, accesses: [{ supportId: 'creator' }, { supportId: 'tenant' }] }]
+    api.roles.a = { menus: [ai], assetAccesses: [{ assetType, accesses: [{ supportId: 'creator' }], options: { old: true } }] }
+    await state.loadPermissions()
+    assert.equal(state.inheritedAssetOptions.value.aiAgent[0].value, 'tenant', entry)
+    assert.equal(api.roles.a.assetAccesses[0].accesses[0].supportId, 'creator', entry)
+    await state.savePermissions()
+    assert.equal(api.writes.length, 1, entry)
+    assert.deepEqual(api.writes[0].data.assetAccesses, [shared], entry)
+    assert.deepEqual(api.writes[0].data.menus[0].assetAccesses, [{ assetType, supportId: 'tenant', granted: true }], entry)
+    assert.equal(state.inheritedAssetOptions.value.aiAgent[0].value, 'tenant', entry)
+    stop()
+  }
+})
+
+test('an old aiAgent grant cannot supply a missing template or operator scope', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  const ai = menu('ai-search-hub', { assetType: 'aiAgent' })
+  const agent = { assetType: 'aiAgent', accesses: [{ supportId: 'tenant' }] }
+  api.template.menus.push(ai)
+  api.userMenus.push(ai)
+  for (const missing of ['template', 'operator']) {
+    api.template.assetAccesses = missing === 'template' ? [policy('tenant')] : [policy('tenant'), agent]
+    api.catalog = missing === 'operator' ? [policy('tenant')] : [policy('tenant'), agent]
+    api.roles.a = { menus: [deviceMenu(), ai], assetAccesses: [policy('creator'), agent] }
+    await state.loadPermissions()
+    assert.deepEqual(state.blockedMenuNames.value, ['ai-search-hub'], missing)
+    await state.savePermissions()
+    assert.deepEqual(api.writes.at(-1).data.menus.find(row => row.id === ai.id),
+      { id: ai.id, owner: 'app', granted: false, buttons: [], assetAccesses: [] }, missing)
+    assert.deepEqual(api.roles.a.menus.map(row => row.id), ['device'], missing)
+    assert.deepEqual(api.roles.a.assetAccesses, [policy('tenant')], missing)
+  }
+})
+
+test('detail refreshes asset bounds before save and keeps the draft when the directory cannot be read', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  const draft = state.editor.getSnapshot()
+  api.catalog = null
+  await state.savePermissions()
+  assert.equal(api.writes.length, 0)
+  assert.equal(state.refreshError.value, true)
+  assert.deepEqual(state.editor.getSnapshot(), draft)
+  api.catalog = [policy('tenant')]
+  await state.savePermissions()
+  assertPolicy(api.writes[0].data, 'tenant')
+})
+
+test('saving uses the latest operator and template scopes even if the stored role was narrowed concurrently', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  api.roles.a.assetAccesses = [policy('creator')]
+  api.catalog = [policy('tenant')]
+  await state.savePermissions()
+  assertPolicy(api.writes[0].data, 'tenant')
+  const before = state.editor.getSnapshot()
+  delete api.roles.a.assetAccesses
+  await state.savePermissions()
+  assert.equal(api.writes.length, 1)
+  assert.equal(state.refreshError.value, true)
+  assert.deepEqual(state.editor.getSnapshot(), before)
+})
+
+test('switching roles while the asset refresh is pending never sends a stale write', async t => {
+  const { api, state } = fixture(t, { entry: 'detail' }); await flush()
+  const gate = deferred()
+  api.beforeTemplate = () => gate.promise
+  const saving = state.savePermissions()
+  state.activeRoleId.value = 'b'
+  gate.resolve()
+  await saving; await flush()
+  assert.deepEqual(api.writes, [])
+  assert.deepEqual(state.editor.getSnapshot().menus[0].buttons.map(button => button.id), ['save'])
+})
+
+test('application detail intersects menu/buttons and assets on load, switch, save and reload', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
   const wall = menu('wall', { name: '监控墙', assetTypes: ['device', 'space'],
     buttons: [button('view'), button('save'), button('delete', false)] })
-  api.catalog = []
-  api.template = { menus: [wall, menu('template-only'), menu('outside-app')], assetAccesses: [] }
+  api.catalog = ['device', 'space'].map(assetType => ({ assetType, accesses: [{ supportId: 'tenant' }] }))
+  api.template = { menus: [wall, menu('template-only'), menu('outside-app')],
+    assetAccesses: ['device', 'space'].map(assetType => ({ assetType, accesses: [{ supportId: 'tenant' }] })) }
   api.userMenus = [{ ...wall, buttons: [button('view'), button('delete')] }, menu('outside-app'), menu('user-only')]
   api.applicationMenus = [wall, menu('template-only'), menu('user-only')]
   api.roles.b = { menus: [], assetAccesses: [] }
@@ -513,27 +809,33 @@ test('application detail uses only the menu/button intersection on load, switch,
   await state.savePermissions()
   assert.equal(api.writes.length, 1)
   const [{ data, roleId }] = api.writes
-  assert.equal(roleId, 'b'); assert.equal(Object.hasOwn(data, 'assetAccesses'), false)
+  assert.equal(roleId, 'b'); assert.deepEqual(data.assetAccesses, api.template.assetAccesses)
   assert.deepEqual(data.menus.filter(m => m.granted).map(m => [m.id, m.buttons.map(b => b.id), m.assetAccesses]),
-    [['wall', ['view'], undefined]])
+    [['wall', ['view'], ['device', 'space'].map(assetType => ({ assetType, supportId: 'tenant', granted: true }))]])
   assert.equal(state.editor.flatMenus.value[0].granted, true)
-  assert.equal(grantableCalls().length, 0)
+  assert.equal(grantableCalls().length, 4)
 })
 
-// The grant PUT must be the first request after clicking Save. Later reads refresh the display.
-async function saveDetailDirectly(state) {
+// Saving rechecks asset bounds before one grant PUT; later reads refresh the persisted display.
+async function saveDetailWithAssets(state) {
   const first = http.calls.length
   const roleId = state.activeRoleId.value
   await state.savePermissions()
-  assert.equal(http.calls[first]?.method, 'put')
-  assert.equal(http.calls[first].url, '/business-application/app/roles/' + roleId + '/menus/_grant')
+  const writes = http.calls.slice(first).filter(call => call.method === 'put')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].url, '/business-application/app/roles/' + roleId + '/menus/_grant')
+  assert.ok(Array.isArray(writes[0].data.assetAccesses))
+  assert.ok(http.calls.slice(first).findIndex(call => call.url.endsWith('/template/menus'))
+    < http.calls.slice(first).indexOf(writes[0]))
 }
 
 test('detail submits the current selection even if no checkbox has changed', async t => {
   const { state, api } = fixture(t, { entry: 'detail' }); await flush()
-  await saveDetailDirectly(state)
+  await saveDetailWithAssets(state)
   assert.equal(api.writes.length, 1)
-  assert.deepEqual(api.roles.a.menus[0].buttons, [{ id: 'view', granted: true }])
+  // Only load and reload need paginated bindings. Before the PUT, keep the user's selections.
+  assert.equal(http.calls.filter(call => call.url.endsWith('/menus/_query')).length, 2)
+  assert.deepEqual(api.roles.a.menus[0].buttons.map(({ id, granted }) => ({ id, granted })), [{ id: 'view', granted: true }])
   assert.equal(notifications.length, 1)
 })
 
@@ -546,44 +848,46 @@ test('detail adds a menu alongside an existing grant, then saves a button-only e
 
   const find = id => state.editor.flatMenus.value.find(m => m.id === id)
   state.editor.toggleMenu(find('help'), true)
-  await saveDetailDirectly(state)
+  await saveDetailWithAssets(state)
   const grantedIds = () => api.roles.a.menus.map(m => m.id).sort()
   assert.deepEqual(grantedIds(), ['device', 'help'])
-  assert.deepEqual(api.roles.a.menus.find(m => m.id === 'device').buttons, [{ id: 'view', granted: true }])
+  assert.deepEqual(api.roles.a.menus.find(m => m.id === 'device').buttons.map(({ id, granted }) => ({ id, granted })),
+    [{ id: 'view', granted: true }])
   assert.equal(find('help').granted, true)
 
   const device = find('device')
   state.editor.toggleButton(device, device.buttons.find(b => b.id === 'save'), true)
-  await saveDetailDirectly(state)
+  await saveDetailWithAssets(state)
   assert.deepEqual(grantedIds(), ['device', 'help'])
-  assert.deepEqual(api.roles.a.menus.find(m => m.id === 'device').buttons,
+  assert.deepEqual(api.roles.a.menus.find(m => m.id === 'device').buttons.map(({ id, granted }) => ({ id, granted })),
     [{ id: 'view', granted: true }, { id: 'save', granted: true }])
   assert.equal(find('device').buttons.find(b => b.id === 'save').granted, true)
   for (const { data } of api.writes) {
-    assert.deepEqual(Object.keys(data), ['menus'])
-    assert.ok(data.menus.every(m => !Object.hasOwn(m, 'assetAccesses')))
+    assert.deepEqual(Object.keys(data), ['menus', 'assetAccesses'])
+    assert.ok(data.menus.every(m => Array.isArray(m.assetAccesses)))
+    assert.deepEqual(data.assetAccesses, [policy('ignore')])
   }
   assert.deepEqual(api.roles.a.assetAccesses, [policy('ignore')])
-  assert.equal(grantableCalls().length, 0)
+  assert.ok(grantableCalls().length > 0)
 })
 
-test('detail can explicitly replace all old bindings and then clear them without touching independent policies', async t => {
+test('detail replaces old bindings and clears the policies when their last menu is revoked', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
-  const notify = menu('notify', { assetTypes: ['notifyTemplate'] })
-  api.template.menus.push(notify); api.userMenus.push(notify); api.catalog = []
+  const help = menu('help')
+  api.template.menus.push(help); api.userMenus.push(help)
   await state.loadPermissions()
   const row = id => state.editor.flatMenus.value.find(m => m.id === id)
   state.editor.setMenusChecked([row('device')], false)
-  state.editor.setMenusChecked([row('notify')], true)
+  state.editor.setMenusChecked([row('help')], true)
   await state.savePermissions()
-  assert.deepEqual(api.writes[0].data.menus.map(m => [m.id, m.granted]), [['notify', true], ['device', false]])
-  assert.ok(api.writes[0].data.menus.every(m => !Object.hasOwn(m, 'assetAccesses')))
-  assert.deepEqual(Object.keys(api.writes[0].data), ['menus']); assert.deepEqual(api.roles.a.assetAccesses, [policy('ignore')])
-  state.editor.setMenusChecked([row('notify')], false); await state.savePermissions()
-  assert.deepEqual(api.roles.a.menus, []); assert.deepEqual(api.roles.a.assetAccesses, [policy('ignore')]); assert.equal(grantableCalls().length, 0)
+  assert.deepEqual(api.writes[0].data.menus.map(m => [m.id, m.granted]).sort(), [['device', false], ['help', true]])
+  assert.ok(api.writes[0].data.menus.every(m => Array.isArray(m.assetAccesses)))
+  assert.deepEqual(Object.keys(api.writes[0].data), ['menus', 'assetAccesses']); assert.deepEqual(api.roles.a.assetAccesses, [])
+  state.editor.setMenusChecked([row('help')], false); await state.savePermissions()
+  assert.deepEqual(api.roles.a.menus, []); assert.deepEqual(api.roles.a.assetAccesses, [])
 })
 
-test('detail submits the displayed choices after the scope changes and omits navigation-only parents', async t => {
+test('detail revokes stale choices after bounds change without granting navigation-only parents', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
   const parent = menu('root', { granted: false })
   api.template.menus = [parent, deviceMenu({ parentId: 'root' })]
@@ -592,9 +896,11 @@ test('detail submits the displayed choices after the scope changes and omits nav
   const device = state.editor.flatMenus.value.find(m => m.id === 'device')
   state.editor.toggleButton(device, device.buttons.find(b => b.id === 'save'), true)
   api.userMenus = []
-  await saveDetailDirectly(state)
-  assert.deepEqual(api.writes[0].data.menus.map(m => m.id), ['device'])
-  assert.deepEqual(api.writes[0].data.menus[0].buttons.map(b => b.id), ['view', 'save'])
+  await saveDetailWithAssets(state)
+  assert.ok(api.writes[0].data.menus.every(m => !m.granted))
+  assert.equal(api.writes[0].data.menus[0].granted, false)
+  assert.deepEqual(api.writes[0].data.menus[0].buttons, [])
+  assert.deepEqual(api.writes[0].data.assetAccesses, [])
 })
 
 test('detail can load the grant detail and save when the binding query is unavailable', async t => {
@@ -604,7 +910,7 @@ test('detail can load the grant detail and save when the binding query is unavai
   assert.equal(state.initialized.value, true)
   assert.ok(http.calls.some(call => call.url.endsWith('/roles/a/menus/_grant/detail')))
   state.editor.setMenusChecked(state.editor.flatMenus.value, false)
-  await saveDetailDirectly(state)
+  await saveDetailWithAssets(state)
   assert.deepEqual(api.roles.a.menus, [])
   assert.equal(state.menuSaveFailed.value, false)
   assert.equal(notifications.length, 1)
@@ -628,13 +934,13 @@ test('detail keeps selections on a rejected request and retries the same grant',
   const draft = state.editor.getSnapshot()
   for (const failure of ['denied', 'throw']) {
     api.saveFailure = failure
-    await saveDetailDirectly(state)
+    await saveDetailWithAssets(state)
     assert.equal(state.menuSaveFailed.value, true)
     assert.deepEqual(state.editor.getSnapshot(), draft)
     assert.deepEqual(notifications, [])
   }
   api.saveFailure = null
-  await saveDetailDirectly(state)
+  await saveDetailWithAssets(state)
   assert.deepEqual(api.writes[2], api.writes[0])
   assert.equal(state.menuSaveFailed.value, false)
   assert.deepEqual(api.roles.a.menus, [])
@@ -658,6 +964,8 @@ test('detail submits once, to the original role, when switching roles during a p
   api.beforeSave = () => gate.promise
   const saving = state.savePermissions()
   await state.savePermissions()
+  await flush()
+  assert.deepEqual(api.writes.map(write => write.roleId), ['a'])
   state.activeRoleId.value = 'b'
   await flush()
   gate.resolve()
@@ -674,15 +982,15 @@ test('detail shows a stored menu with no granted buttons as checked and lets the
   const [row] = state.editor.ownerGroups.value[0].menus
   assert.equal(row._granted, true); assert.ok(row.buttons.every(b => !b.granted))
   state.editor.toggleMenu(row, false); await state.savePermissions()
-  assert.deepEqual(api.writes[0].data.menus, [{ id: 'device', owner: 'app', granted: false, buttons: [] }])
-  assert.equal(grantableCalls().length, 0)
+  assert.deepEqual(api.writes[0].data.menus, [{ id: 'device', owner: 'app', granted: false, buttons: [], assetAccesses: [] }])
+  assert.deepEqual(api.writes[0].data.assetAccesses, [])
 })
 
 test('a successful grant is acknowledged even when reloading the role fails', async t => {
   const { api, state } = fixture(t, { entry: 'detail' }); await flush()
   state.editor.setMenusChecked(state.editor.flatMenus.value, false)
   api.beforeSave = () => { api.applicationFailure = true }
-  await saveDetailDirectly(state)
+  await saveDetailWithAssets(state)
   assert.equal(api.writes.length, 1)
   assert.deepEqual(api.roles.a.menus, [])
   assert.equal(notifications.length, 1)

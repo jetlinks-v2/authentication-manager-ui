@@ -1,24 +1,103 @@
 import {
+  bindBusinessApplicationRoleUsers,
   bindBusinessApplicationUsers,
   getCurrentUserBusinessApplications,
   getCurrentUserDetail,
+  queryBusinessApplicationUserRoles,
   queryBusinessApplicationUsers,
   queryUserDetails,
+  unbindBusinessApplicationRoleUsers,
   unbindBusinessApplicationUsers,
   unbindCurrentUserFromBusinessApplication,
-  updateBusinessApplicationUser,
-  type PagerResult,
   type BusinessApplicationEntity,
+  type BusinessApplicationUserRoleEntity,
+  type PagerResult,
+  type RoleInfo,
   type UserDetailEntity,
 } from '@authentication-manager-ui/api/application-center/businessApplication'
 import { listOf, resultOf } from './applicationModel'
 import type { ApplicationUser } from './types'
 
+const USER_ROLE_PAGE_SIZE = 100
+
+const assertResponseSuccess = (response: unknown, fallbackMessage: string) => {
+  if (typeof response === 'object' && response !== null && 'success' in response && (response as { success?: boolean }).success === false) {
+    throw new Error(fallbackMessage)
+  }
+}
+
+/**
+ * 分页读取当前应用下成员的真实角色绑定（仅包含 applicationId 匹配的角色）。
+ */
+export const loadBusinessApplicationUserRoles = async (
+  applicationId: string,
+  userId?: string,
+): Promise<Map<string, string[]>> => {
+  const rolesByUser = new Map<string, string[]>()
+  const seen = new Set<string>()
+  let loaded = 0
+
+  for (let pageIndex = 0; ; pageIndex++) {
+    const response = await queryBusinessApplicationUserRoles(applicationId, {
+      pageIndex,
+      pageSize: USER_ROLE_PAGE_SIZE,
+      ...(userId ? { terms: [{ column: 'userId', termType: 'eq', value: userId }] } : {}),
+      sorts: [{ name: 'relationTime', order: 'asc' }, { name: 'roleId', order: 'asc' }],
+    })
+    assertResponseSuccess(response, 'Application user roles unavailable')
+
+    const page = resultOf<PagerResult<BusinessApplicationUserRoleEntity>>(response)
+    const rows = Array.isArray(page?.data) ? page.data : []
+    for (const row of rows) {
+      if (!row?.userId || !row?.roleId) continue
+      const key = `${row.userId}:${row.roleId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const list = rolesByUser.get(row.userId)
+      if (list) list.push(row.roleId)
+      else rolesByUser.set(row.userId, [row.roleId])
+    }
+
+    loaded += rows.length
+    const total = typeof page?.total === 'number' ? page.total : loaded
+    const effectivePageSize = typeof page?.pageSize === 'number' && page.pageSize > 0
+      ? page.pageSize
+      : USER_ROLE_PAGE_SIZE
+    if (!rows.length || loaded >= total || rows.length < effectivePageSize) {
+      return rolesByUser
+    }
+  }
+}
+
+const syncMemberApplicationRoles = (
+  member: UserDetailEntity,
+  freshAppRoleIds: readonly string[],
+  applicationRoleIds?: ReadonlySet<string>,
+): UserDetailEntity => {
+  const existingRoles = member.roleList || []
+  const roleById = new Map<string, RoleInfo>(existingRoles.map(role => [role.id, role] as const))
+  const preservedRoles = applicationRoleIds
+    ? existingRoles.filter(role => !applicationRoleIds.has(role.id))
+    : existingRoles.filter(role => !freshAppRoleIds.includes(role.id))
+  const seen = new Set(preservedRoles.map(role => role.id))
+  const mergedRoles: RoleInfo[] = [...preservedRoles]
+
+  for (const roleId of freshAppRoleIds) {
+    if (!roleId || seen.has(roleId)) continue
+    seen.add(roleId)
+    mergedRoles.push(roleById.get(roleId) || { id: roleId })
+  }
+  return { ...member, roleList: mergedRoles }
+}
+
 /**
  * 合并维度成员与当前可进入应用：后者是当前用户的访问事实，不能因用户资产范围缺失而丢失。
- * 最后通过通用详情查询补齐其他成员资料，当前用户始终使用个人详情接口补齐。
+ * 通过通用详情查询补齐成员资料，并用 user-roles/_query 同步当前应用角色以避免认证缓存延迟。
  */
-export const loadBusinessApplicationUsers = async (applicationId: string) => {
+export const loadBusinessApplicationUsers = async (
+  applicationId: string,
+  applicationRoleIds?: ReadonlySet<string>,
+) => {
   const [memberResponse, currentApplicationResponse] = await Promise.all([
     queryBusinessApplicationUsers(applicationId),
     getCurrentUserBusinessApplications(),
@@ -37,18 +116,28 @@ export const loadBusinessApplicationUsers = async (applicationId: string) => {
   const memberIds = membersWithCurrentUser.map(entity => entity.id).filter(Boolean)
   if (!memberIds.length) return members
 
-  const detailResponse = await queryUserDetails({
-    pageIndex: 0,
-    pageSize: memberIds.length,
-    terms: [{ column: 'id', termType: 'in', value: memberIds }],
-  })
+  const [detailResponse, userRolesByUserId] = await Promise.all([
+    queryUserDetails({
+      pageIndex: 0,
+      pageSize: memberIds.length,
+      terms: [{ column: 'id', termType: 'in', value: memberIds }],
+    }),
+    loadBusinessApplicationUserRoles(applicationId).catch(() => undefined),
+  ])
   const detailById = new Map(listOf<UserDetailEntity>(detailResponse)
     .map(entity => [entity.id, entity] as const))
-  return membersWithCurrentUser.map(member => ({
-    ...member,
-    ...detailById.get(member.id),
-    ...(member.id === currentUser?.id ? currentUser : {}),
-  }))
+  return membersWithCurrentUser.map(member => {
+    const merged: UserDetailEntity = {
+      ...member,
+      ...detailById.get(member.id),
+      ...(member.id === currentUser?.id ? currentUser : {}),
+    }
+    if (!userRolesByUserId) return merged
+    const visibleInUserScope = detailById.has(member.id)
+    // 当前用户若不在自身 user 资产范围内，user-roles/_query 会将其过滤，此时保留个人详情返回的角色。
+    if (!visibleInUserScope && !userRolesByUserId.has(member.id)) return merged
+    return syncMemberApplicationRoles(merged, userRolesByUserId.get(member.id) || [], applicationRoleIds)
+  })
 }
 
 export const loadProjectUserDetail = async (userId: string) => {
@@ -162,35 +251,64 @@ export const unbindProjectUsersFromBusinessApplication = async (
   await unbindBusinessApplicationUsers(applicationId, userIds)
 }
 
-export const updateBoundBusinessApplicationUser = async (
-  userId: string,
-  current: ApplicationUser,
-  patch: Partial<ApplicationUser>,
-  raw: UserDetailEntity | undefined,
-  applicationRoleIds: ReadonlySet<string>,
-) => {
-  // admin 角色不可修改；在请求边界拦截，覆盖列表及自动绑定入口。
-  if ((current.username === 'admin' || raw?.username === 'admin')
-    && (patch.roleId !== undefined || patch.roleIds !== undefined)) return
+export interface UpdateBoundBusinessApplicationUserOptions {
+  applicationId: string
+  userId: string
+  current: ApplicationUser
+  patch: Partial<ApplicationUser>
+  raw?: UserDetailEntity
+  applicationRoleIds: ReadonlySet<string>
+  currentUserId?: string
+  onMutated?: () => void
+}
 
-  const next = { ...current, ...patch }
-  const roleIds = patch.roleId === undefined
-    ? next.roleIds
-    : [...next.roleIds.filter(id => !applicationRoleIds.has(id)), patch.roleId].filter(Boolean)
+/**
+ * 增量维护成员在当前应用下的唯一应用角色，不调用全量用户更新接口，
+ * 避免覆盖用户原有的平台/项目角色、其他应用角色、组织或岗位信息。
+ */
+export const updateBoundBusinessApplicationUser = async ({
+  applicationId,
+  userId,
+  current,
+  patch,
+  raw,
+  applicationRoleIds,
+  currentUserId,
+  onMutated,
+}: UpdateBoundBusinessApplicationUserOptions): Promise<boolean> => {
+  if (patch.roleId === undefined) return false
 
-  // Omitting businessApplicationIdList preserves every existing application membership on update.
-  await updateBusinessApplicationUser(userId, {
-    user: {
-      ...raw,
-      id: userId,
-      name: next.name,
-      username: next.username,
-      telephone: next.phone,
-      email: next.email,
-      status: next.enabled ? 1 : 0,
-    },
-    roleIdList: roleIds,
-    orgIdList: next.orgIds,
-    positions: next.positionIds,
-  })
+  // admin 及当前登录用户本人角色不可修改；在请求边界拦截，覆盖列表及自动绑定入口。
+  if (
+    current.username === 'admin'
+    || raw?.username === 'admin'
+    || (Boolean(currentUserId) && userId === currentUserId)
+  ) return false
+
+  const nextRoleId = typeof patch.roleId === 'string' ? patch.roleId.trim() : ''
+  if (nextRoleId && !applicationRoleIds.has(nextRoleId)) {
+    throw new Error('Selected role does not belong to current application')
+  }
+
+  const userRolesByUserId = await loadBusinessApplicationUserRoles(applicationId, userId)
+  const existingAppRoleIds = userRolesByUserId.get(userId) || []
+  const needBind = Boolean(nextRoleId) && !existingAppRoleIds.includes(nextRoleId)
+  const rolesToUnbind = existingAppRoleIds.filter(roleId => roleId !== nextRoleId)
+
+  if (!needBind && !rolesToUnbind.length) return false
+
+  // 先增量绑定新角色再解绑旧角色，防止绑定失败时丢失成员当前应用权限。
+  if (needBind) {
+    const bindResponse = await bindBusinessApplicationRoleUsers(nextRoleId, [userId])
+    assertResponseSuccess(bindResponse, 'Failed to bind application role')
+    onMutated?.()
+  }
+
+  for (const oldRoleId of rolesToUnbind) {
+    const unbindResponse = await unbindBusinessApplicationRoleUsers(oldRoleId, [userId])
+    assertResponseSuccess(unbindResponse, 'Failed to unbind previous application role')
+    onMutated?.()
+  }
+
+  return true
 }

@@ -233,6 +233,7 @@ const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteCon
 
 .application-card__footer {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   margin-top: auto;
@@ -249,6 +250,24 @@ const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteCon
   border-radius: var(--r-3);
   color: var(--ink-1);
   font-size: var(--fs-body);
+}
+
+.application-card__footer :deep(.j-badge-status) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.application-card__footer :deep(.j-badge-status .ant-badge-status-dot) {
+  flex: none;
+  top: 0;
+}
+
+.application-card__footer :deep(.j-badge-status .ant-badge-status-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .application-card__footer :deep(.j-badge-status.success .ant-badge-status-text) {

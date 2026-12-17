@@ -289,8 +289,31 @@ export const createBusinessApplicationRole = (
 export const updateBusinessApplicationRole = (data: Partial<BusinessApplicationRoleEntity>) =>
   apiRequest.patch<BusinessApplicationRoleEntity>('/role', data)
 
+export interface BusinessApplicationUserRoleEntity {
+  userId: string
+  roleId: string
+  relationTime?: number
+}
+
 export const deleteBusinessApplicationRole = (roleId: string) =>
   apiRequest.remove<void>(`/role/${roleId}`)
+
+/** 增量绑定用户至指定角色，不覆盖用户既有的平台/项目或其他应用角色。 */
+export const bindBusinessApplicationRoleUsers = (roleId: string, userIds: string[]) =>
+  apiRequest.post<void>(`/role/${encodeURIComponent(roleId)}/users/_bind`, userIds)
+
+/** 增量解绑指定角色下的用户，不影响用户其他角色关系。 */
+export const unbindBusinessApplicationRoleUsers = (roleId: string, userIds: string[]) =>
+  apiRequest.post<void>(`/role/${encodeURIComponent(roleId)}/users/_unbind`, userIds)
+
+/** 分页查询应用成员在当前应用下的真实角色关系投影。 */
+export const queryBusinessApplicationUserRoles = (
+  applicationId: string,
+  data: QueryPayload = { pageIndex: 0, pageSize: 100 },
+) => apiRequest.post<PagerResult<BusinessApplicationUserRoleEntity>>(
+  `/business-application/${encodeURIComponent(applicationId)}/user-roles/_query`,
+  data,
+)
 
 export const queryBusinessApplicationUsers = (
   applicationId: string,

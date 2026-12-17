@@ -2978,7 +2978,7 @@
             "ja_JP": "サードパーティログイン"
           }
         },
-        "owner": "cloud",
+        "owner": "iot",
         "id": "system-third-party-login",
         "sortIndex": 5,
         "url": "/system/third-party-login",
