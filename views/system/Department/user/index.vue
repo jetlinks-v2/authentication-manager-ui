@@ -57,15 +57,6 @@
                   {{ $t('user.index.252066-0') }}
                 </j-permission-button>
                 <j-permission-button
-                    v-if="!props.hidePreImport"
-                    :hasPermission="`${permission}:bind-user`"
-                    :disabled="isShow"
-                    @click="preImportVisible = true"
-                >
-                  <AIcon type="ImportOutlined"/>
-                  {{ preImportLabel }}
-                </j-permission-button>
-                <j-permission-button
                     :hasPermission="`${permission}:bind`"
                     :popConfirm="{
                     title: !isNoCommunity ? $t('device.index.988419-6') : $t('user.index.252066-1'),
@@ -124,12 +115,6 @@
     type="add"
     @confirm="handleAddUser"
   />
-  <PreBindUserImportDialog
-    v-if="!props.hidePreImport && preImportVisible && parentId"
-    :org-id="parentId"
-    @close="preImportVisible = false"
-    @save="handlePreImportSaved"
-  />
 </template>
 
 <script setup lang="ts">
@@ -138,7 +123,6 @@ import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system
 import { createReusableTemplate } from '@vueuse/core'
 
 import AddBindUserDialog from './components/AddBindUserDialog.vue'
-import PreBindUserImportDialog from './components/PreBindUserImportDialog.vue'
 import {unBindUser_api} from '@authentication-manager-ui/api/system/department'
 import AddUserDialog from '../positions/Detail/AddUserDialog.vue'
 import {useColumns, requestFun} from '../util'
@@ -153,22 +137,10 @@ defineOptions({ name: 'user' })
 // import PageHeader from '@jetlinks-web-core/components/PageHeader'
 
 const {t: $t} = useI18n();
-const {t} = useI18n({
-  messages: {
-    zh: { preImport: '预导入账号' },
-    en: { preImport: 'Pre-import Accounts' },
-    ja: { preImport: 'アカウント事前取込' },
-  },
-})
-const preImportLabel = computed(() => t('preImport'))
 const permission = 'system/Department'
 const formatRoleNames = (roles?: Array<{name: string}> | null) => (roles ?? []).map(role => role.name).join(',')
 
 const props = defineProps({
-  hidePreImport: {
-    type: Boolean,
-    default: false,
-  },
   parentId: {
     type: String,
     default: '',
@@ -191,7 +163,6 @@ const show = ref(true)
 const queryParams = ref<{ terms?: ConditionQueryTerm[] }>({})
 const dialogVisible = ref(false)
 const addUserDialogVisible = ref(false)
-const preImportVisible = ref(false)
 
 // 表格
 const tableRef = ref<any>() // 表格实例
@@ -204,8 +175,6 @@ const columns = ref(useColumns(props.parentId))
 const refresh = () => {
   tableRef.value?.reload()
 }
-
-const handlePreImportSaved = () => refresh()
 
 const onSave = () => {
   dialogVisible.value = false

@@ -46,7 +46,7 @@ test('organization member actions include the existing backend save guards', () 
   assert.equal(department.assetType, '')
 })
 
-test('real member template uses the expected create, bind, pre-import and unbind permission identifiers', () => {
+test('real member template keeps the existing create, bind and unbind permission identifiers', () => {
   const filename = new URL('../views/system/Department/user/index.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
   const compiled = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: 'department-user' })
@@ -61,7 +61,7 @@ test('real member template uses the expected create, bind, pre-import and unbind
   }
   visit(descriptor.template.ast)
   assert.deepEqual(permissions, [
-    '`${permission}:bind-user`', '`${permission}:bind-user`', '`${permission}:bind-user`',
+    '`${permission}:bind-user`', '`${permission}:bind-user`',
     '`${permission}:bind`', '`${permission}:bind`',
   ])
 })

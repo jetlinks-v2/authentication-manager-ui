@@ -2,14 +2,18 @@
 
 ## 基础配置 · 自助注册默认角色移除（2026-12-17）
 
-- **实际落点**：已删除 `views/system/Basis/RegisterDefaultRoleCard.vue`、`useRegisterDefaultRoles.ts` 与 `tests/registerDefaultRoles.test.mjs`，恢复 `views/system/Basis/index.vue`、`BasisSectionActions.vue`、`types.ts`，并仅移除三语文件中 `Basis.RegisterRoles.*` 24 条键；完整保留 `Department/user`、预导入与 `ThirdPartyBinding*` 既有代码及 `runtime-ui/`。
+- **实际落点**：已删除 `views/system/Basis/RegisterDefaultRoleCard.vue`、`useRegisterDefaultRoles.ts` 与 `tests/registerDefaultRoles.test.mjs`，恢复 `views/system/Basis/index.vue`、`BasisSectionActions.vue`、`types.ts`，并仅移除三语文件中 `Basis.RegisterRoles.*` 24 条键；该次调整未改动 `Department/user`、`ThirdPartyBinding*` 及 `runtime-ui/`。
 - **验证与状态**：在纯净隔离树下执行 `--localstorage-file` 下 `node --test tests/accountBinding.test.mjs tests/department*.test.mjs` 等定向测试 **22/22 通过**，`check:ui-style` 对 `Basis/index.vue` 与 `BasisSectionActions.vue` **2/2 通过**，根 `vue-tsc --noEmit -p tsconfig.json` 与 `--module-name authentication-manager-ui` 生产构建（26.17 秒）及 `git diff --check` 通过（模块级 `vue-tsc` 与全量测试历史基线失败未引入新增）；已直接合入 `2.21-prototype` 分支，未修改 `runtime-ui/`。
 
 对象目录的用户副标题由 `objectPresentations.ts` 经 `register.ts` 注册为已授权行中的 `username`；主行继续显示姓名。保留真实账号的完整用户名以区分同名账号，缺失时隐藏副标题，不新增查询或依赖本体模块。
 
 组织通过同一注册入口声明 `directory.mode: tree`，复用 `api/system/department.ts#getTreeData_api` 的不分页组织树，不请求成员统计；树的展开、保留祖先搜索及选择由消费方处理，目录行只显示图标与名称。该接口沿用组织原权限范围，身份模块不依赖本体模块，也不根据图关系拼装组织层级。
 
-`views/system/Department/user` 默认保留「预导入账号」按钮、弹窗与原权限校验；扩展模块可在 `system/Department:department-user-actions` 对 `pre-import` 注册 `hide`，同时隐藏按钮和弹窗，不改变 `api/system/department.ts` 的接口契约。
+## 组织管理 · 用户页签
+
+`views/system/Department/user/index.vue` 保留新增、绑定和解绑成员，移除通过文件批量关联第三方账号的入口及 `api/system/department.ts` 中对应的接口。组织导入、资产导入和原有第三方账号绑定功能不变。
+
+成员与账号绑定定向测试 15/15 通过，两个组织页面的 Vue SFC 编译、样式检查、`ui` 根 `vue-tsc` 和 `authentication-manager-ui` 生产构建通过。`tests/thirdPartyLoginMenu.test.mjs:31` 的菜单归属断言在修改前后均失败。未对真实企业身份源进行浏览器联调。
 
 ## 统一应用与接口分组详情摘要
 
