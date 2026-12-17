@@ -10,7 +10,15 @@
     >
       <span class="saas-quota-head">
         <span class="saas-quota-name">{{ row.label || t(`packages.ProjectHome.${row.labelKey}`) }}</span>
-        <span class="saas-quota-value">
+        <span v-if="row.bandwidthLimit !== undefined" class="saas-quota-value">
+          <span v-if="row.bandwidthLimit === null">{{ t('packages.ProjectHome.quotaUnknown') }}</span>
+          <strong v-else-if="row.bandwidthLimit === -1">{{ t('packages.ProjectHome.unlimitedBandwidth') }}</strong>
+          <template v-else>
+            <span>{{ t('packages.ProjectHome.bandwidthLimit') }}</span>
+            <strong>{{ formatOverviewBandwidth(row.bandwidthLimit, locale) }}</strong>
+          </template>
+        </span>
+        <span v-else class="saas-quota-value">
           <strong>{{ formatOverviewNumber(row.failed ? undefined : row.value, locale) }}</strong>
           <span v-if="row.limit === -1">{{ row.unit }} / {{ t('packages.ProjectHome.unlimited') }}</span>
           <span v-else>/ {{ formatOverviewNumber(row.limit, locale) }} {{ row.unit }}</span>
@@ -27,7 +35,7 @@
         />
         <span v-if="quotaPercent(row) !== undefined" class="saas-quota-percent">{{ quotaPercent(row) }}%</span>
       </span>
-      <span v-else-if="!row.failed && (row.limit === null || row.limit === undefined)" class="saas-quota-hint">{{ t('packages.ProjectHome.quotaUnknown') }}</span>
+      <span v-else-if="row.bandwidthLimit === undefined && !row.failed && (row.limit === null || row.limit === undefined)" class="saas-quota-hint">{{ t('packages.ProjectHome.quotaUnknown') }}</span>
     </button>
   </div>
 </template>
@@ -36,7 +44,7 @@
 import { type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { HomeRow, HomeTarget } from '../../shared/types'
-import { formatOverviewNumber, quotaPercent, quotaProgress } from './presentation'
+import { formatOverviewBandwidth, formatOverviewNumber, quotaPercent, quotaProgress } from './presentation'
 
 defineProps({
   rows: { type: Array as PropType<HomeRow[]>, default: () => [] },

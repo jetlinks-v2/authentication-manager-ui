@@ -3650,5 +3650,7 @@
   "Department.org.assetSummary": "包含{count}个{asset}",
   "Department.org.clearSelection": "取消选择",
   "Department.org.product": "产品",
-  "Department.org.device": "设备"
+  "Department.org.device": "设备",
+  "packages.ProjectHome.bandwidthLimit": "速率上限",
+  "packages.ProjectHome.unlimitedBandwidth": "不限速"
 }

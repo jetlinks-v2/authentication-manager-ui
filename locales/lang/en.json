@@ -3696,5 +3696,7 @@
   "resourceDashboard.tenantDomain.title": "Custom Domain",
   "resourceDashboard.tenantDomain.uploadContinue": "Upload & Continue",
   "resourceDashboard.tenantDomain.uploaded": "Certificate uploaded",
-  "resourceDashboard.tenantDomain.validateCname": "Verify DNS"
+  "resourceDashboard.tenantDomain.validateCname": "Verify DNS",
+  "packages.ProjectHome.bandwidthLimit": "Rate limit",
+  "packages.ProjectHome.unlimitedBandwidth": "No rate limit"
 }

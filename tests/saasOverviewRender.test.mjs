@@ -24,6 +24,21 @@ const bundle = await build({ stdin: { contents: `export { default as Summary } f
 const module={exports:{}}; Function('module','exports','require',bundle.outputFiles[0].text)(module,module.exports,require)
 const {Resource,Today,Applications,AppView,Quota,Summary}=module.exports
 async function render(component,props){const app=vue.createSSRApp({render:()=>vue.h(component,props)}); app.component('a-card',{render(){return vue.h('section',this.$slots.default?.())}}); app.component('a-progress',require('ant-design-vue').Progress); app.component('a-badge',{render:()=>null}); app.component('a-tooltip',{render(){return this.$slots.default?.()}});app.component('j-ellipsis',{render(){return vue.h('span',this.$slots.default?.())}}); app.component('a-button',{render(){return vue.h('button',this.$slots.default?.())}});return renderToString(app)}
+
+test('quota rows report bandwidth limits without showing limiter usage or a progress bar', async () => {
+  const html = await render(Quota, { canOpen: () => true, rows: [
+    { id: 'upstream', label: '全局上行带宽', value: 85, limit: null, bandwidthLimit: 4096 },
+    { id: 'downstream', label: '全局下行带宽', value: 74, limit: null, bandwidthLimit: -1 },
+    { id: 'unknown', label: '旧接口', value: 0, limit: null, bandwidthLimit: null },
+    { id: 'blocked', label: '零限速', value: 0, limit: null, bandwidthLimit: 0 },
+  ] })
+  assert.match(html, /全局上行带宽[\s\S]*?bandwidthLimit[\s\S]*?<strong>4 KiB\/s<\/strong>/)
+  assert.match(html, /全局下行带宽[\s\S]*?<strong>unlimitedBandwidth<\/strong>/)
+  assert.match(html, /旧接口[\s\S]*?quotaUnknown/)
+  assert.match(html, /零限速[\s\S]*?<strong>0 B\/s<\/strong>/)
+  assert.doesNotMatch(html, /ant-progress|<strong>(85|74)<\/strong>/)
+})
+
 test('new project renders genuine resource zero and unknown distinctly',async()=>{
  const html=await render(Resource,{canOpen:()=>true,rows:[{id:'devices',label:'设备',value:0,unit:'台',statuses:[{labelKey:'online',value:0}]},{id:'video',label:'视频',value:0,failed:true}]})
  assert.match(html,/设备/);assert.match(html,/<strong>0<\/strong>/);assert.doesNotMatch(html,/saasOpenResource/);assert.match(html,/online 0/);assert.doesNotMatch(html,/metricUnknown/)
