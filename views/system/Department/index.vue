@@ -31,6 +31,7 @@
 						      v-else-if="tab.key === 'user'"
 						      :parentId="departmentId"
 						      :positionId="positionId"
+						      :hide-pre-import="hidePreImport"
 					      />
 					      <Property
 						      v-else-if="tab.key === 'property'"
@@ -38,7 +39,7 @@
 					      />
 				      </a-tab-pane>
 			      </a-tabs>
-			      <User v-else :parentId="departmentId" />
+			      <User v-else :parentId="departmentId" :hide-pre-import="hidePreImport" />
 		      </template>
 	      </EqualHeightColumns>
       
@@ -82,6 +83,11 @@ const { mergedOptions } = useRegistryOptions<DepartmentTabOption>({
   code: 'department-tabs',
 })
 const departmentTabs = computed(() => mergedOptions.value.filter(tab => tab.key !== 'position'))
+const { mergedOptions: userActions } = useRegistryOptions<{ key: 'pre-import' }>({
+  baseOptions: shallowRef([{ key: 'pre-import' }]),
+  code: 'department-user-actions',
+})
+const hidePreImport = computed(() => !userActions.value.some(item => item.key === 'pre-import'))
 
 const activeKey = ref<DepartmentTabKey | undefined>('user')
 const departmentId = ref('')

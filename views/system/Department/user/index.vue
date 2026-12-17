@@ -57,6 +57,7 @@
                   {{ $t('user.index.252066-0') }}
                 </j-permission-button>
                 <j-permission-button
+                    v-if="!props.hidePreImport"
                     :hasPermission="`${permission}:bind-user`"
                     :disabled="isShow"
                     @click="preImportVisible = true"
@@ -124,7 +125,7 @@
     @confirm="handleAddUser"
   />
   <PreBindUserImportDialog
-    v-if="preImportVisible && parentId"
+    v-if="!props.hidePreImport && preImportVisible && parentId"
     :org-id="parentId"
     @close="preImportVisible = false"
     @save="handlePreImportSaved"
@@ -164,6 +165,10 @@ const permission = 'system/Department'
 const formatRoleNames = (roles?: Array<{name: string}> | null) => (roles ?? []).map(role => role.name).join(',')
 
 const props = defineProps({
+  hidePreImport: {
+    type: Boolean,
+    default: false,
+  },
   parentId: {
     type: String,
     default: '',
