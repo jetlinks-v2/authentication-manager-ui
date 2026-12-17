@@ -1,171 +1,69 @@
 <template>
-  <a-tabs v-model:active-key="activeKey" type="card" :destroyInactiveTabPane="true">
-    <a-tab-pane v-for="item in _extra" :key="item.name">
-      <template #tab>
-        <a-space>
-          <img :src="item.icon" alt="">
-          {{ $t(item.label) }}
-          <span>{{ assetsCount[item.name] || 0 }}</span>
-        </a-space>
-      </template>
-      <component :is="item.component" :parentId="departmentId"  @refresh="onRefresh" @open-device-bind="openDeviceBind"/>
-    </a-tab-pane>
-  </a-tabs>
-  <CloudEmpty v-if="!_extra.length" :description="$t('property.index.675027-4')">
-
-  </CloudEmpty>
+  <component v-if="activeKey" :is="options[activeKey].component" :key="activeKey" :parent-id="departmentId"
+    :organizations="organizations"
+    v-bind="activeKey === 'space' ? { directory: spaceDirectory } : { requestAssignment, organizationIds, assignedCount: ownershipCounts[activeKey],
+      spaceDirectory: activeKey === 'device' && ownershipKinds.includes('space') ? spaceDirectory : undefined }"
+    @refresh="emit('refresh')" @refresh-spaces="emit('refreshSpaces')" @open-device-bind="openDeviceBind">
+    <template #categories>
+      <OwnershipSegments v-model:value="activeKey" :label="$t('Department.organization.ownership')" :options="categories" />
+    </template>
+  </component>
+  <CloudEmpty v-else :description="$t('property.index.675027-4')" />
+  <a-modal v-if="pendingAssignment" open :title="$t('Department.organization.choose')"
+    :ok-button-props="{ disabled: !targetOrganization }" @ok="confirmAssignment" @cancel="pendingAssignment = undefined">
+    <a-tree-select v-model:value="targetOrganization" :tree-data="organizations" tree-default-expand-all
+      :field-names="{ label: 'name', value: 'id', children: 'children' }" show-search tree-node-filter-prop="name"
+      :placeholder="$t('Department.organization.choose')" style="width: 100%" />
+  </a-modal>
 </template>
 
 <script setup lang="ts">
-import {productIcon, deviceIcon} from '@authentication-manager-ui/assets';
-import {useMenuStore} from '@jetlinks-web-core/store';
-import {getDeviceCount, getProductCount} from "@authentication-manager-ui/api/system/department";
-import {useI18n} from 'vue-i18n';
+import { useI18n } from 'vue-i18n'
+import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
+import type { OwnershipCounts, OwnershipKind } from '../useDepartmentOverview'
+import { flattenTree, type SpaceDirectory } from './components/spaceDirectory'
+import type { RequestAssignment } from './components/useAssetAssignment'
+import OwnershipSegments from './components/OwnershipSegments.vue'
 
 defineOptions({ name: 'property' })
 
 const Product = defineAsyncComponent(() => import('../product/index.vue'))
 const Device = defineAsyncComponent(() => import('../device/index.vue'))
+const Spaces = defineAsyncComponent(() => import('./components/Spaces.vue'))
 
-const {t: $t} = useI18n();
-
-const props = defineProps({
-  departmentId: {
-    type: String,
-    default: ''
-  }
-})
-const activeKey = ref('product');
-const menuStore = useMenuStore();
-const deviceMenuCode = 'iot-user-device-list';
-const _extra = ref([
-  {
-    name: 'product',
-    label: 'Department.index.945805-0',
-    icon: productIcon,
-    component: Product
-  },
-  {
-    name: 'device',
-    label: 'Department.index.945805-1',
-    icon: deviceIcon,
-    component: Device
-  },
-])
-const assetsCount = reactive({
-  product: 0,
-  device: 0
-})
-
-
-const init = async () => {
-  if (!menuStore.hasMenu('device/Product')) {
-    _extra.value.splice(_extra.value.findIndex(i => i.name === 'product'), 1)
-  }
-  if (!menuStore.hasMenu(deviceMenuCode)) {
-    _extra.value.splice(_extra.value.findIndex(i => i.name === 'device'), 1)
-  }
-  activeKey.value = _extra.value?.[0]?.name
-}
-
-const openDeviceBind = () => {
-  activeKey.value = 'device'
-}
-
-const queryProductCount = async () => {
-  // 查询当前部门下的产品数量
-  if (menuStore.hasMenu('device/Product')) {
-    const res = await getProductCount({
-      terms: [
-        {
-          column: 'id',
-          termType: 'dim-assets',
-          value: {
-            assetType: 'product',
-            targets: [
-              {
-                type: 'org',
-                id: props.departmentId,
-              },
-            ],
-          },
-        },
-      ]
-    })
-    if (res.success) {
-      assetsCount.product = res.result || 0
-    }
+const props = defineProps<{ departmentId: string; organizations: PersonOrganization[]; ownershipKinds: OwnershipKind[];
+  ownershipCounts: OwnershipCounts; spaceDirectory?: SpaceDirectory }>()
+const emit = defineEmits<{ refresh: []; refreshSpaces: [] }>()
+const { t } = useI18n()
+const activeKey = ref<OwnershipKind>()
+const options = {
+  space: { label: 'Department.organization.space', component: Spaces },
+  device: { label: 'Department.index.945805-1', component: Device },
+  product: { label: 'Department.index.945805-0', component: Product },
+} as const
+const categories = computed(() => props.ownershipKinds.map(value => ({ value, label: t(options[value].label), count: props.ownershipCounts[value] })))
+const organizationIds = computed(() => props.departmentId ? [props.departmentId] : flattenTree(props.organizations).map(org => org.id))
+const pendingAssignment = shallowRef<(orgId: string) => void>()
+const targetOrganization = ref<string>()
+const requestAssignment: RequestAssignment = (open) => {
+  if (props.departmentId) open(props.departmentId)
+  else {
+    targetOrganization.value = undefined
+    pendingAssignment.value = open
   }
 }
-
-const queryDeviceCount = async () => {
-  if (menuStore.hasMenu(deviceMenuCode)) {
-    const res = await getDeviceCount({
-      terms: [
-        {
-          column: 'id',
-          termType: 'dim-assets',
-          value: {
-            assetType: 'device',
-            targets: [
-              {
-                type: 'org',
-                id: props.departmentId,
-              },
-            ],
-          },
-        },
-      ]
-    })
-    if (res.success) {
-      assetsCount.device = res.result || 0
-    }
-  }
+function confirmAssignment() {
+  const id = targetOrganization.value
+  const open = pendingAssignment.value
+  if (!id || !open || !organizationIds.value.includes(id)) return
+  pendingAssignment.value = undefined
+  open(id)
 }
-
-const onRefresh = async (flag: boolean) => {
-  queryProductCount()
-  queryDeviceCount()
+function openDeviceBind() {
+  if (props.ownershipKinds.includes('device')) activeKey.value = 'device'
 }
-
-watch(() => props.departmentId, async () => {
-  if (props.departmentId) {
-    await queryProductCount()
-    await queryDeviceCount()
-  }
-}, {
-  immediate: true
-})
-init();
+watch(() => props.ownershipKinds, kinds => {
+  if (!activeKey.value || !kinds.includes(activeKey.value)) activeKey.value = kinds[0]
+}, { immediate: true })
+watch([activeKey, () => props.departmentId], () => { pendingAssignment.value = undefined })
 </script>
-<style scoped lang="less">
-:deep(.ant-tabs-nav) {
-  &::before {
-    border: none;
-  }
-}
-
-:deep(.ant-tabs-tab) {
-  min-width: 8.75rem;
-  border: none !important;
-  background: transparent !important;
-}
-
-:deep(.ant-tabs-tab-active) {
-  background: #F0F0F0 !important;
-  border-radius: 0.375rem !important;
-
-  .ant-tabs-tab-btn {
-    color: #000;
-    text-shadow: none;
-  }
-}
-
-.custom-tag {
-  width: 8.75rem;
-  height: 2.5rem;
-  border-radius: 0.375rem;
-  background: #F0F0F0;
-  padding: 0.5rem 1.5rem;
-}
-</style>

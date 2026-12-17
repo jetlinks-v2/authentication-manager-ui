@@ -1,8 +1,10 @@
 <template>
   <a-modal
     open
+    :width="640"
     :title="t(person ? 'Department.person.editTitle' : 'Department.person.add')"
     :confirm-loading="saving"
+    :ok-button-props="{ disabled: loadingPositions }"
     :closable="!saving"
     :mask-closable="!saving"
     :keyboard="!saving"
@@ -10,43 +12,137 @@
     @cancel="!saving && emit('close')"
   >
     <a-alert v-if="saveError" type="error" show-icon :message="t(saveError)" />
-    <a-form ref="form" :model="draft" layout="vertical" :disabled="saving" @finish="submit">
+    <a-form ref="form" class="person-form" :model="draft" layout="vertical" :disabled="saving" @finish="submit">
       <a-form-item name="name" :label="t('Department.person.name')"
         :rules="[{ required: true, whitespace: true, message: t('Department.person.nameRequired') }]">
-        <a-input v-model:value="draft.name" :maxlength="128" />
+        <a-input v-model:value="draft.name" :maxlength="128" :placeholder="t('Department.organization.personNameExample')" />
       </a-form-item>
-      <a-form-item name="positionIds" :label="t('Department.person.position')"
-        :rules="[{ type: 'array', required: true, min: 1, message: t('Department.person.positionRequired') }]">
-        <a-select v-model:value="draft.positionIds" mode="multiple" :options="positionOptions" :loading="loadingPositions"
-          show-search option-filter-prop="label" :placeholder="t('Department.person.positionRequired')" />
+      <div class="person-form__contact">
+        <a-form-item name="telephone" :label="t('Department.person.telephone')">
+          <a-input v-model:value="draft.telephone" :maxlength="32" :placeholder="t('Department.organization.optional')" />
+        </a-form-item>
+        <a-form-item name="email" :label="t('Department.person.email')"
+          :rules="[{ type: 'email', transform: trim, message: t('Department.person.emailInvalid') }]">
+          <a-input v-model:value="draft.email" :maxlength="256" :placeholder="t('Department.organization.optional')" />
+        </a-form-item>
+      </div>
+      <a-form-item name="organizationIds" :label="t('Department.organization.organization')"
+        :rules="person ? [] : [{ type: 'array', required: true, min: 1, message: t('Department.organization.choose') }]">
+        <PersonSelectionField v-model:value="draft.organizationIds" :labels="organizationLabels"
+          :add-label="t('Department.organization.addOrganization')" icon="TeamOutlined"
+          :loading="organizationLoading" :disabled="saving || organizationLoadFailed">
+          <template #picker="{ setValue }">
+            <a-tree v-if="organizationTree.length" :tree-data="organizationPickerTree"
+              v-model:expanded-keys="expandedOrganizations" :selectable="false" checkable check-strictly
+              :checked-keys="draft.organizationIds" @check="setValue(Array.isArray($event) ? $event : $event.checked)" />
+            <a-empty v-else :image="Empty.PRESENTED_IMAGE_SIMPLE" />
+          </template>
+        </PersonSelectionField>
+        <a-alert v-if="organizationLoadFailed" type="error" show-icon :message="t('Department.person.configFailed')" />
+      </a-form-item>
+      <a-form-item name="positionIds">
+        <template #label>
+          {{ t('Department.organization.positions') }}
+          <a-button v-if="canCreatePosition && draft.organizationIds.length && organizationTree.length"
+            class="person-form__new-position" type="link" size="small" @click="positionOpen = true">
+            <AIcon type="PlusOutlined" /> {{ t('Department.organization.newPosition') }}
+          </a-button>
+        </template>
+        <a-select v-model:value="draft.positionIds" mode="multiple" :options="positionOptions" :loading="loadingPositions" allow-clear
+          :disabled="!draft.organizationIds.length || loadingPositions || positionLoadFailed" show-search option-filter-prop="label"
+          :placeholder="t(draft.organizationIds.length ? 'Department.organization.choosePositions' : 'Department.organization.chooseOrganizationFirst')" />
         <a-alert v-if="positionLoadFailed" type="error" show-icon :message="t('Department.person.positionsLoadFailed')" />
+        <a-alert v-else-if="removedPositions" type="warning" show-icon
+          :message="t('Department.organization.removedPositions', { count: removedPositions })" />
       </a-form-item>
-      <a-form-item v-if="!person && canBind" name="userIds" :label="t('Department.person.optionalUser')">
-        <PersonCandidateSelect v-model:values="draft.userIds"
-          :query="findUsers" :placeholder="t('Department.person.chooseUser')" />
+      <a-form-item name="typeIds" :label="t('Department.person.types')">
+        <a-select v-model:value="selectedTypeIds" mode="multiple" :options="typeOptions" :loading="typesLoading" allow-clear
+          :disabled="saving || typesLoading || !types" show-search option-filter-prop="label"
+          :placeholder="t('Department.person.typesPlaceholder')" />
       </a-form-item>
-      <a-form-item name="telephone" :label="t('Department.person.telephone')">
-        <a-input v-model:value="draft.telephone" :maxlength="32" />
-      </a-form-item>
-      <a-form-item name="email" :label="t('Department.person.email')"
-        :rules="[{ type: 'email', transform: trim, message: t('Department.person.emailInvalid') }]">
-        <a-input v-model:value="draft.email" :maxlength="256" />
-      </a-form-item>
-      <a-form-item name="description" :label="t('Department.person.description')">
-        <a-textarea v-model:value="draft.description" :maxlength="2000" :rows="3" />
-      </a-form-item>
+      <template v-if="!person">
+        <a-form-item class="person-form__account" :label="t('Department.organization.loginAccount')">
+          <a-radio-group v-model:value="accountMode" button-style="solid">
+            <a-radio-button value="none">{{ t('Department.organization.noAccount') }}</a-radio-button>
+            <a-radio-button v-if="canCreateAccount" value="new">{{ t('Department.organization.newAccount') }}</a-radio-button>
+            <a-radio-button v-if="canBind" value="existing">{{ t('Department.organization.existingAccount') }}</a-radio-button>
+          </a-radio-group>
+        </a-form-item>
+        <a-form-item v-if="accountMode === 'existing'" name="userIds"
+          :rules="[{ type: 'array', required: true, min: 1, message: t('Department.person.chooseUser') }]">
+          <PersonCandidateSelect v-model:values="draft.userIds"
+            :query="findUsers" :placeholder="t('Department.person.chooseUser')" />
+        </a-form-item>
+        <div v-if="accountMode === 'new'" class="person-form__contact">
+          <a-form-item :label="t('Department.person.username')" required>
+            <a-input v-model:value="account.username" autocomplete="off" :placeholder="t('Department.organization.enterUsername')" />
+          </a-form-item>
+          <a-form-item :label="t('Department.organization.initialPassword')" required>
+            <a-input-password v-model:value="account.password" autocomplete="new-password" :placeholder="t('Department.organization.enterPassword')" />
+          </a-form-item>
+        </div>
+      </template>
     </a-form>
   </a-modal>
+  <PositionEditor v-if="positionOpen" :organizations="organizationTree" :parent-id="draft.organizationIds[0]"
+    @close="positionOpen = false" @saved="onPositionSaved" />
 </template>
 
 <script setup lang="ts">
-import type { PersonPosition, PersonRecord, PersonScope } from '@authentication-manager-ui/api/system/person'
+import { computed, ref, watch } from 'vue'
+import { Empty, type TreeProps } from 'ant-design-vue'
+import type { PersonOrganization, PersonPosition, PersonRecord, PersonScope, PersonType } from '@authentication-manager-ui/api/system/person'
 import { usePersonForm } from './usePersonForm'
 import PersonCandidateSelect from './PersonCandidateSelect.vue'
+import PersonSelectionField from './PersonSelectionField.vue'
+import PositionEditor from '../positions/PositionEditor.vue'
+import { flattenTree } from '../property/components/spaceDirectory'
 
-const props = defineProps<{ person?: PersonRecord; context: PersonScope & { positions: PersonPosition[] } }>()
-const emit = defineEmits<{ close: []; saved: [] }>()
+const props = defineProps<{
+  person?: PersonRecord; context: PersonScope & { positions: PersonPosition[] };
+  types?: PersonType[]; typesLoading?: boolean;
+}>()
+const typeOptions = computed(() => (props.types ?? []).map(type => ({ value: type.id, label: type.name })))
+const emit = defineEmits<{ close: []; saved: []; positionCreated: [] }>()
+const positionOpen = ref(false)
 const { t, form, saving, saveError, canBind, draft, trim, confirm, submit, findUsers,
-  positionOptions, loadingPositions, positionLoadFailed } =
-  usePersonForm(props.person, props.context, () => emit('saved'))
+  positionOptions, loadingPositions, positionLoadFailed, organizationLoading, organizationLoadFailed,
+  removedPositions, canCreateAccount, accountMode, account, canCreatePosition, organizationTree, createdPosition, selectedTypeIds } =
+  usePersonForm(props.person, props.context, () => emit('saved'), () => props.types)
+const expandedOrganizations = ref<(string | number)[]>([])
+const organizationPickerTree = computed(() => toPickerTree(organizationTree.value))
+const organizationNodes = computed(() => flattenTree(organizationTree.value))
+const organizationLabels = computed(() => new Map(
+  [...(props.person?.organizations ?? []), ...organizationNodes.value].map(node => [node.id, node.name]),
+))
+watch(organizationNodes, (nodes) => {
+  expandedOrganizations.value = nodes.filter(node => node.children?.length).map(node => node.id)
+}, { immediate: true })
+
+function toPickerTree(organizations: PersonOrganization[]): NonNullable<TreeProps['treeData']> {
+  return organizations.map(org => ({
+    key: org.id,
+    title: org.name,
+    children: org.children?.length ? toPickerTree(org.children) : undefined,
+  }))
+}
+
+function onPositionSaved(id?: string) {
+  positionOpen.value = false
+  createdPosition.value = id
+  emit('positionCreated')
+}
 </script>
+
+<style scoped>
+.person-form { margin-top: .75rem; }
+.person-form :deep(.ant-form-item) { margin-bottom: .875rem; }
+.person-form :deep(.ant-form-item-label) { padding-bottom: .375rem; }
+.person-form__account :deep(.ant-radio-group) { display: flex; flex-wrap: wrap; row-gap: .25rem; }
+.person-form__new-position { margin-inline-start: .375rem; }
+.person-form__contact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0 1rem;
+}
+</style>

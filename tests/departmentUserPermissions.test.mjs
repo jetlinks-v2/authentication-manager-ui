@@ -53,11 +53,13 @@ test('the default people tab and assets follow the selected organization', () =>
   const filename = new URL('../views/system/Department/index.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
   assert.match(descriptor.scriptSetup.content, /activeKey = ref<[^>]+>\('person'\)/)
-  assert.match(descriptor.template.content, /<Person v-else-if="tab.key === 'person'" :key="departmentId" :org-id="departmentId"\s*\/>/)
-  assert.match(descriptor.template.content, /<Information v-else-if="tab.key === 'information'" ref="information" :id="departmentId"/)
-  assert.match(descriptor.scriptSetup.content, /tab.key === 'information' \|\| tab.key === 'person'/)
-  assert.match(descriptor.template.content, /<Position\s+v-if="tab.key === 'position'"\s+:parentId="departmentId"/)
-  assert.match(descriptor.template.content, /:department-id="departmentId"/)
+  assert.match(descriptor.template.content, /<Person v-else-if="tab.key === 'person'"[^>]*:org-id="scope.id"/)
+  assert.match(descriptor.template.content, /:unassigned="scope.unassigned"/)
+  assert.match(descriptor.template.content, /<Position\s+v-if="tab.key === 'position'"\s+:parent-id="scope.id"/)
+  assert.match(descriptor.template.content, /:department-id="scope.id"/)
+  assert.match(descriptor.template.content, /<Information ref="information" :id="informationTarget.id"/)
+  assert.match(descriptor.template.content, /@view="informationTarget = \$event"/)
+  assert.doesNotMatch(descriptor.scriptSetup.content, /key: 'information'/)
   assert.doesNotMatch(descriptor.template.content, /<User\b/)
 })
 
@@ -94,17 +96,24 @@ test('the shared people list gates deletion separately and confirms the selected
   const filename = new URL('../views/system/Department/person/index.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
   const template = descriptor.template.content
-  assert.match(template, /v-if="canDelete"/)
+  assert.match(template, /v-if="canDelete && person.departed"/)
   assert.match(template, /:has-permission="personPermissions.delete"/)
   assert.match(template, /title: t\('Department.person.deleteConfirm', \{ name: person.name \}\)/)
   assert.match(template, /onConfirm: \(\) => removePerson\(person\)/)
   assert.deepEqual(compileTemplate({ source: template, filename: filename.pathname, id: 'department-person' }).errors, [])
 })
 
-test('the personnel editor submits all selected positions and adding to a position uses the additive endpoint', async () => {
+test('the personnel editor supports position and label selections, and API writes preserve omitted fields', async () => {
   const formFile = new URL('../views/system/Department/person/PersonForm.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(formFile, 'utf8'))
+  assert.match(descriptor.template.content, /<PersonSelectionField v-model:value="draft.organizationIds"/)
+  assert.match(descriptor.template.content, /checkable check-strictly\s+:checked-keys="draft.organizationIds"/)
+  assert.match(descriptor.template.content, /:disabled="!draft.organizationIds.length \|\| loadingPositions \|\| positionLoadFailed"/)
+  assert.doesNotMatch(descriptor.template.content, /tree-checkable/)
   assert.match(descriptor.template.content, /v-model:value="draft.positionIds" mode="multiple"/)
+  assert.match(descriptor.template.content, /<a-select v-model:value="selectedTypeIds" mode="multiple" :options="typeOptions"[^>]*allow-clear[^>]*show-search option-filter-prop="label"/)
+  assert.doesNotMatch(descriptor.template.content, /<a-tree-select|name="description"|<a-select v-if="person"/)
+  assert.match(descriptor.template.content, /<template v-if="!person">\s*<a-form-item class="person-form__account"/)
   assert.deepEqual(compileTemplate({
     source: descriptor.template.content, filename: formFile.pathname, id: 'person-positions',
   }).errors, [])
@@ -124,10 +133,10 @@ test('the personnel editor submits all selected positions and adding to a positi
     throw new Error(id)
   }, module, module.exports)
   const { assignPerson, changePersonUsers, createPerson, getPersonDetail, queryPersonByUser, queryPersons,
-    queryPersonUserCandidates, queryVisiblePersonPositions, updateOrgPerson } = module.exports
+    queryPersonTypes, queryPersonUserCandidates, queryVisiblePersonPositions, updateOrgPerson, queryEligiblePersonPositions } = module.exports
   const person = { name: 'Ada' }
   const positionIds = ['first', 'second']
-  await createPerson(positionIds, person, ['account'])
+  await createPerson(positionIds, person, ['account'], undefined, ['org'])
   await updateOrgPerson('org', 'person', positionIds, person)
   await getPersonDetail('person', new AbortController().signal)
   await queryPersons({ orgId: 'org', excludePositionId: 'second' }, { pageIndex: 0 })
@@ -135,15 +144,27 @@ test('the personnel editor submits all selected positions and adding to a positi
   await queryPersonUserCandidates({ pageIndex: 0 })
   await queryPersonByUser('account', 'second')
   await queryVisiblePersonPositions()
+  await queryEligiblePersonPositions(['org', 'other'])
   assert.equal(await changePersonUsers('person', ['first', 'second'], true), 'success')
   assert.equal(await changePersonUsers('person', ['first', 'second'], false), 'success')
   assert.equal(await assignPerson('person', { orgId: 'org', positionId: 'second' }), true)
+  await queryPersonTypes()
+  const typeIds = ['builtin:owner', 'builtin:shop-staff']
+  await createPerson(positionIds, person, [], typeIds, ['org'])
+  await updateOrgPerson('org', 'person', undefined, person, [])
+  await queryPersons({ orgId: 'org' }, { terms: [
+    { terms: [
+      { column: 'types', termType: 'all', value: typeIds },
+      { column: 'types', termType: 'isnull', type: 'or' },
+    ] },
+    { column: 'types', termType: 'in', value: ['builtin:visitor'], type: 'and' },
+  ] })
   assert.deepEqual(calls, [
-    { method: 'POST', url: '/person/_create', data: { positionIds, person, userIds: ['account'] } },
+    { method: 'POST', url: '/person/_create', data: { positionIds, person, userIds: ['account'], organizationIds: ['org'] } },
     { method: 'PUT', url: '/person/organizations/org/person', data: { positionIds, person } },
     { method: 'GET', url: '/person/person/detail' },
     { method: 'POST', url: '/person/_query/detail', data: { pageIndex: 0, terms: [
-      { column: 'id$person-position', value: { orgId: 'org', positionId: undefined }, type: 'and' },
+      { column: 'id$person-organization', value: ['org'], type: 'and' },
       { column: 'id$person-position$not', value: { positionId: 'second' }, type: 'and' },
     ] } },
     { method: 'POST', url: '/person/_query/detail', data: { pageIndex: 0, terms: [
@@ -159,9 +180,23 @@ test('the personnel editor submits all selected positions and adding to a positi
       paging: false, includes: ['id', 'name', 'orgId'],
       sorts: [{ name: 'name', order: 'asc' }, { name: 'id', order: 'asc' }],
     } },
+    { method: 'POST', url: '/person/eligible-positions', data: { organizationIds: ['org', 'other'] } },
     { method: 'POST', url: '/person/person/users/_bind', data: { userIds: ['first', 'second'] } },
     { method: 'POST', url: '/person/person/users/_unbind', data: { userIds: ['first', 'second'] } },
     { method: 'PUT', url: '/person/organizations/org/person/positions/second', data: undefined },
+    { method: 'GET', url: '/person/types' },
+    { method: 'POST', url: '/person/_create', data: { positionIds, person, userIds: [], typeIds, organizationIds: ['org'] } },
+    { method: 'PUT', url: '/person/organizations/org/person', data: { positionIds: undefined, person, typeIds: [] } },
+    { method: 'POST', url: '/person/_query/detail', data: { terms: [
+      { terms: [
+        { terms: [
+          { column: 'id$person-type$all', value: typeIds, type: undefined },
+          { column: 'id$person-type$none', value: true, type: 'or' },
+        ] },
+        { column: 'id$person-type', value: ['builtin:visitor'], type: 'and' },
+      ] },
+      { column: 'id$person-organization', value: ['org'], type: 'and' },
+    ] } },
   ])
 })
 
@@ -200,6 +235,9 @@ function loadPersonnelHook(filename, api) {
     '@jetlinks-web/utils': { onlyMessage: () => {} },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
     '@authentication-manager-ui/api/system/person': { ...actualApi.exports, ...api },
+    '@authentication-manager-ui/api/system/department': {
+      getTreeData_api: async () => ({ success: true, result: [{ id: 'org', name: 'Org One' }, { id: 'other', name: 'Org Two' }] }),
+    },
     './permissions': { personPermissions: {} },
     './usePersonCandidateOptions': { candidatePageSize: 30 },
   }
@@ -208,14 +246,17 @@ function loadPersonnelHook(filename, api) {
   return module.exports[filename]
 }
 
-test('new personnel can add a visible position in another organization and marks linked accounts unavailable', async () => {
+test('position choices are loaded after organization selection and the write keeps the two relations separate', async () => {
   const selected = [
     { id: 'local', name: 'Manager', orgName: 'Org One' },
     { id: 'foreign', name: 'Manager', orgName: 'Org Two' },
   ]
   const requests = []
   const usePersonForm = loadPersonnelHook('usePersonForm', {
-    queryVisiblePersonPositions: async () => ({ success: true, result: selected }),
+    queryEligiblePersonPositions: async ids => {
+      assert.deepEqual(ids, ['org', 'other'])
+      return { success: true, result: selected }
+    },
     searchPersonUserCandidates: async () => ({ result: { total: 2, data: [
       { id: 'linked', username: 'linked-account', linked: true },
       { id: 'free', username: 'free-account', linked: false },
@@ -224,21 +265,95 @@ test('new personnel can add a visible position in another organization and marks
   })
   const scope = vue.effectScope()
   try {
-    const form = scope.run(() => usePersonForm(undefined, { orgId: 'org', positionId: 'local', positions: [] }, () => {}))
+    const form = scope.run(() => usePersonForm(undefined, { orgId: '', positions: [] }, () => {}, () => []))
+    assert.deepEqual(form.positionOptions.value, [])
+    form.draft.organizationIds = ['org', 'other']
     await vue.nextTick()
-    assert.deepEqual(form.positionOptions.value.map(({ label, disabled }) => [label, disabled]), [
-      ['Org One / Manager', true], ['Org Two / Manager', false],
-    ])
-    assert.deepEqual(form.draft.positionIds, ['local'])
+    assert.deepEqual(form.positionOptions.value.map(({ label }) => label), ['Org One / Manager', 'Org Two / Manager'])
+    assert.deepEqual(form.draft.positionIds, [])
     const users = await form.findUsers('', 0)
     assert.deepEqual(users.data.map(({ value, disabled }) => [value, disabled]), [['linked', true], ['free', false]])
     form.draft.name = 'Ada'
-    form.draft.positionIds.push('foreign')
+    form.draft.positionIds.push('local', 'foreign')
+    form.accountMode.value = 'existing'
     form.draft.userIds = ['free']
     await form.submit()
     assert.deepEqual(requests[0], [
-      ['local', 'foreign'], { name: 'Ada', telephone: '', email: '', description: '' }, ['free'],
+      ['local', 'foreign'], { name: 'Ada', telephone: '', email: '', description: '' }, ['free'], undefined,
+      ['org', 'other'], undefined,
     ])
+  } finally {
+    scope.stop()
+  }
+})
+
+test('editing profile labels only shows available IDs and distinguishes unchanged, replace and clear', async () => {
+  const writes = []
+  const usePersonForm = loadPersonnelHook('usePersonForm', {
+    updatePersonProfile: async (...args) => { writes.push(args); return true },
+  })
+  const scope = vue.effectScope()
+  try {
+    const customer = { id: 'cloud-jetlinks:customer', name: 'Customer' }
+    const manager = { id: 'cloud-jetlinks:project-manager', name: 'Project Manager' }
+    const person = { id: 'person', name: 'Ada', positionIds: ['local'],
+      types: [{ id: 'builtin:owner', name: 'Owner' }, customer] }
+    const types = vue.ref()
+    const form = scope.run(() => usePersonForm(person, { orgId: 'org', positions: [] }, () => {}, () => types.value))
+    assert.deepEqual(form.selectedTypeIds.value, [])
+    types.value = [customer, manager]
+    assert.deepEqual(form.selectedTypeIds.value, [customer.id])
+    await form.submit()
+    assert.equal(writes[0][4], undefined)
+    form.selectedTypeIds.value = [manager.id]
+    await form.submit()
+    assert.deepEqual(writes[1][4], [manager.id])
+    form.selectedTypeIds.value = []
+    await form.submit()
+    assert.deepEqual(writes[2][4], [])
+  } finally {
+    scope.stop()
+  }
+})
+
+test('adding a person from a specific organization preselects it; adding from all organizations requires a selection', async () => {
+  const reads = []
+  const writes = []
+  const usePersonForm = loadPersonnelHook('usePersonForm', {
+    queryEligiblePersonPositions: async ids => {
+      reads.push(ids)
+      return { success: true, result: [{ id: 'position', name: 'Operator', orgId: ids[0] }] }
+    },
+    createPerson: async (...args) => { writes.push(args); return { success: true } },
+  })
+  const scope = vue.effectScope()
+  try {
+    const types = [{ id: 'owner', name: 'Owner' }, { id: 'visitor', name: 'Visitor' }]
+    const all = scope.run(() => usePersonForm(undefined, { orgId: '', positions: [] }, () => {}, () => types))
+    const specific = scope.run(() => usePersonForm(undefined, { orgId: 'org', positions: [] }, () => {}, () => types))
+    await vue.nextTick()
+    assert.deepEqual(all.draft.organizationIds, [])
+    assert.deepEqual(all.positionOptions.value, [])
+    await all.submit()
+    assert.deepEqual(writes, [])
+    assert.deepEqual(specific.draft.organizationIds, ['org'])
+    assert.deepEqual(reads, [['org']])
+    assert.equal(specific.positionOptions.value.length, 1)
+
+    all.draft.name = 'Ada'
+    all.draft.organizationIds = ['org', 'other']
+    all.selectedTypeIds.value = ['owner', 'visitor']
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(reads.at(-1), ['org', 'other'])
+    await all.submit()
+    assert.deepEqual(writes[0][3], ['owner', 'visitor'])
+    assert.deepEqual(writes[0][4], ['org', 'other'])
+    assert.equal(writes[0][1].description, '')
+
+    specific.draft.positionIds = ['position']
+    specific.draft.organizationIds = []
+    assert.deepEqual(specific.draft.positionIds, [])
+    assert.deepEqual(specific.positionOptions.value, [])
   } finally {
     scope.stop()
   }

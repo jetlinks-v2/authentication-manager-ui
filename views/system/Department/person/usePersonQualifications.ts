@@ -13,11 +13,11 @@ import { personPermissions } from './permissions'
 
 type WriteResponse = { success?: boolean; status?: number | string; result?: unknown }
 
-export function usePersonQualifications(personId: string) {
+export function usePersonQualifications(personId: string, readOnly: () => boolean = () => false) {
   const { t } = useI18n()
   const auth = useAuthStore()
-  const canSave = computed(() => auth.hasPermission(personPermissions.save))
-  const canDelete = computed(() => auth.hasPermission(personPermissions.delete))
+  const canSave = computed(() => !readOnly() && auth.hasPermission(personPermissions.save))
+  const canDelete = computed(() => !readOnly() && auth.hasPermission(personPermissions.delete))
   const records = ref<PersonQualification[]>([])
   const page = ref(1)
   const pageSize = 8
@@ -83,6 +83,27 @@ export function usePersonQualifications(personId: string) {
     writeError.value = undefined
     editor.value = { record }
   }
+
+  const names = ref<string[]>([])
+  watch(editor, async (current, _, onCleanup) => {
+    if (!current || current.record) return
+    const unique = new Set(records.value.map(item => item.name))
+    names.value = [...unique]
+    if (total.value <= records.value.length) return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    try {
+      for (let index = 0; index * pageSize < total.value; index++) {
+        if (index === page.value - 1) continue
+        const result = await queryPersonQualifications(personId, index, pageSize, controller.signal)
+        if (controller.signal.aborted || !result.success || !result.result?.data.length) break
+        result.result.data.forEach(item => unique.add(item.name))
+        names.value = [...unique]
+      }
+    } catch {
+      // Suggestions are optional. Manual entry remains available.
+    }
+  })
 
   function closeEditor() {
     if (writing.value) return
@@ -174,11 +195,11 @@ export function usePersonQualifications(personId: string) {
     if (from && to) return text('period', { from, to })
     if (from) return text('periodFrom', { from })
     if (to) return text('periodTo', { to })
-    return text('noPeriod')
+    return text('permanent')
   }
 
   return {
-    text, canSave, canDelete, records, page, pageSize, total, loading, loadError, writeError,
+    text, canSave, canDelete, names, records, page, pageSize, total, loading, loadError, writeError,
     editor, openedRecordId, writing, downloadingId, retry, changePage, toggleDetails, openEditor, closeEditor,
     save, changeRecord, status, validity, download,
   }

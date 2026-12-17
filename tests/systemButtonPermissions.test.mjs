@@ -25,19 +25,26 @@ test('RoleLeft adds add/update/delete permission guards to role group buttons', 
   assert.deepEqual(perms, ['system/Role:delete', 'system/Role:update', 'system/Role:add'])
 })
 
-test('Department LeftTree footer dropdown trigger uses system/Department:add permission button and disables dropdown when unauthorized', () => {
+test('Department tree toolbar distinguishes import and export without changing the action guards', () => {
   const filename = new URL('../views/system/Department/components/LeftTree.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
   const compiled = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: 'department-left-tree' })
   assert.deepEqual(compiled.errors, [])
 
-  const dropdowns = collectNodes(descriptor.template.ast, node => node.tag === 'a-dropdown')
-  assert.equal(dropdowns.length, 1)
-  assert.equal(getBoundAttr(dropdowns[0], 'disabled'), '!canAdd')
-
-  const triggerButtons = collectNodes(dropdowns[0], node => node.tag === 'j-permission-button')
-  assert.equal(triggerButtons.length, 1)
-  assert.equal(getBoundAttr(triggerButtons[0], 'hasPermission'), '`${permission}:add`')
+  const [toolbar] = collectNodes(descriptor.template.ast, node => getStaticAttr(node, 'class') === 'organization-tree-toolbar')
+  const [importButton, exportButton] = collectNodes(toolbar, node => getStaticAttr(node, 'class') === 'organization-tree-action')
+  assert.equal(importButton.tag, 'j-permission-button')
+  assert.equal(getBoundAttr(importButton, 'has-permission'), '`${permission}:add`')
+  assert.equal(getBoundAttr(exportButton, 'disabled'), '!sourceTree.length')
+  for (const [button, name, icon] of [[importButton, 'import', 'ImportOutlined'], [exportButton, 'export', 'ExportOutlined']]) {
+    assert.equal(getStaticAttr(button, 'shape'), 'circle')
+    assert.equal(getBoundAttr(button, 'aria-label'), `$t('Department.organization.${name}Organizations')`)
+    const [iconNode] = collectNodes(button, node => node.tag === 'AIcon')
+    assert.equal(getStaticAttr(iconNode, 'type'), icon)
+  }
+  const [footer] = collectNodes(descriptor.template.ast, node => getStaticAttr(node, 'class') === 'left-tree-contain__footer')
+  const [createButton] = collectNodes(footer, node => node.tag === 'j-permission-button')
+  assert.equal(getBoundAttr(createButton, 'has-permission'), '`${permission}:add`')
 })
 
 test('Dictionary, Calendar and DocumentManagement declare view button permissions and Role buttons cover role-group actions', () => {

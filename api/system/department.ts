@@ -15,12 +15,14 @@ export const delDepartment_api = (id: string) => request.remove(`/organization/$
 export const getDeviceProduct_api = (data: object) => request.post(`/device/product/_query/no-paging`, data);
 // 获取产品列表
 export const getDeviceOrProductList_api = (data: object) => request.post(`/device-product/_query`, data);
+export const getProductOwnershipList = (data: object) => request.post('/device-product/detail/_query', data);
 // 获取设备列表
 export const getDeviceList_api = (data: object) => request.post(`/device/instance/_query`, data);
 // 获取设备不分页列表
 export const getDeviceNoPagingList_api = (data: object) => request.post(`/device/instance/_query/no-paging`, data);
 // 根据产品的id获取产品的权限
-export const getPermission_api = (type: 'device' | 'product', ids: object, id: string) => request.post(`/assets/bindings/${type}/org/${id}/_query`, ids);
+export const getPermission_api = (type: 'device' | 'product', ids: object, id: string, options?: { hiddenError?: boolean }) =>
+  request.post(`/assets/bindings/${type}/org/${id}/_query`, ids, options);
 // 获取绑定的权限
 export const getBindingsPermission = (type: 'device' | 'product', ids: string[]) => request.post(`/assets/bindings/${type}`, ids);
 // 获取产品的权限字典
@@ -86,6 +88,8 @@ export const exportDeviceAssets_api = (data: object) => request.post(`/device/in
 export const downloadDeviceAssetsImportTemplate_api = (format: 'xlsx' | 'csv') => request.get(`/device/instance/download/asset/template.${format}`, {}, { responseType: 'blob' });
 
 
-export const getProductCount = (data: any) => request.post('/device/product/_count', data)
+export const getProductCount = (data: any, options?: { hiddenError?: boolean; signal?: AbortSignal }) =>
+  request.post('/device/product/_count', data, options)
 
-export const getDeviceCount = (data: any) => request.post('/device-instance/_count', data)
+export const getDeviceCount = (data: any, options?: { hiddenError?: boolean; signal?: AbortSignal }) =>
+  request.post('/device-instance/_count', data, options)
