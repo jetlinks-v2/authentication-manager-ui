@@ -25,7 +25,7 @@ export const HOME_TARGETS: Record<string, HomeTarget> = {
     query: { type: 'gateway', gatewayScope: 'query' },
   },
   members: { menus: [] },
-  space: { menus: ['space/AreaManagement'] },
+  space: { menus: ['space/Situation', 'space/AreaManagement'] },
   search: { menus: [] },
   notifications: { menus: ['system/MessageNotification/Channels'] },
   messages: { menus: ['account/center'], params: { tabKey: 'StationMessage' } },

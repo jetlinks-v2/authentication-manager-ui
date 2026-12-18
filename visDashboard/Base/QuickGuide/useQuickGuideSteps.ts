@@ -36,7 +36,9 @@ export function useQuickGuideSteps(isEdit: () => boolean, polling?: ReturnType<t
   const algorithms = useHomeRuntime('AiCenter', edit, refreshTime, undefined, polling,
     computed(() => modules.value.edge && modules.value.vision))
   const configuration = useHomeRuntime('QuickGuide', edit, refreshTime, undefined, polling,
-    computed(() => hasSaasTarget(granted.value, HOME_TARGETS.space) || (modules.value.vision && hasSaasTarget(granted.value, HOME_TARGETS.visionAlarm))))
+    computed(() => hasSaasTarget(granted.value, HOME_TARGETS.space)
+      || hasSaasTarget(granted.value, HOME_TARGETS.deviceAlarm)
+      || (modules.value.vision && hasSaasTarget(granted.value, HOME_TARGETS.visionAlarm))))
   const applications = useHomeRuntime('Applications', edit, refreshTime, undefined, polling,
     computed(() => hasSaasTarget(granted.value, HOME_TARGETS.applications)), ref<HomeFeature>('SaasApplications'))
 
@@ -85,7 +87,12 @@ export function useQuickGuideSteps(isEdit: () => boolean, polling?: ReturnType<t
         title: t('packages.ProjectHome.QuickGuide_step5'),
         description: t('packages.ProjectHome.QuickGuide_step5_desc'),
         actionText: t('packages.ProjectHome.QuickGuide_step5_action'),
-        target: HOME_TARGETS.visionAlarm,
+        target: {
+          menus: [
+            ...(modules.value.vision ? HOME_TARGETS.visionAlarm.menus : []),
+            ...HOME_TARGETS.deviceAlarm.menus,
+          ],
+        },
       },
       {
         key: 'application',
@@ -95,8 +102,12 @@ export function useQuickGuideSteps(isEdit: () => boolean, polling?: ReturnType<t
         target: HOME_TARGETS.applications,
       },
     ]
-    return definitions.filter(step => guideStepAvailable(step.key, modules.value)
-      && (isEdit() || hasSaasTarget(granted.value, step.target))).map(step => {
+    return definitions.filter(step => {
+      const available = step.key === 'alarm'
+        ? guideStepAvailable(step.key, modules.value) || hasSaasTarget(granted.value, HOME_TARGETS.deviceAlarm)
+        : guideStepAvailable(step.key, modules.value)
+      return available && (isEdit() || hasSaasTarget(granted.value, step.target))
+    }).map(step => {
       const status = statuses.value[step.key]
       return { ...step, status, statusText: t(`packages.ProjectHome.QuickGuide_status_${status}`), disabled: !isEdit() && !resolveMenu(step) }
     })
