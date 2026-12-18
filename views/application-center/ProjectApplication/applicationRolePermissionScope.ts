@@ -1,5 +1,5 @@
 import { cloneDeep } from 'lodash-es'
-import { getMenuPermissionAssetTypes, isFixedNotificationAsset } from '@jetlinks-web-core/hooks'
+import { getFixedNotificationMenus, getMenuPermissionAssetTypes, isFixedNotificationAsset } from '@jetlinks-web-core/hooks'
 import type { AssetAccessPolicy, GrantableAssetType, MenuAssetPermissionSnapshot, MenuPermissionNode } from '@jetlinks-web-core/hooks'
 import {
   filterApplicationMenuInterfacePermissions,
@@ -7,15 +7,13 @@ import {
   normalizeGrantedMenus,
 } from '../Template/Save/menu-config.shared'
 
-export type ApplicationRolePermissionMode = 'menus-only' | 'with-assets'
+export type ApplicationRolePermissionMode = 'detail' | 'with-assets'
 
 interface MenuSources {
   isExternal: boolean
   currentUserMenus: MenuPermissionNode[]
   applicationMenus: MenuPermissionNode[]
   templateMenus?: MenuPermissionNode[]
-  roleMenus?: MenuPermissionNode[]
-  templateAssetAccesses?: AssetAccessPolicy[]
 }
 
 /** 内置应用只查询应用菜单；保留外部应用的跨 owner 查询约定。 */
@@ -35,7 +33,7 @@ export const previousRoleBindings = (menus: MenuPermissionNode[]) => flattenMenu
   .filter(menu => menu.granted === true)
   .map(({ id, owner }) => ({ id, owner }))
 
-/** 只从已收窄的独立策略生成菜单级兼容字段，旧角色策略和用户菜单资产字段不参与继承。 */
+/** 只从最终交集策略生成菜单级兼容字段，避免使用菜单候选中的未授权范围。 */
 const effectiveMenuAccesses = (menu: MenuPermissionNode, policies: AssetAccessPolicy[]) => {
   const assetTypes = new Set(getMenuPermissionAssetTypes(menu))
   return policies.filter(policy => assetTypes.has(policy.assetType))
@@ -65,13 +63,8 @@ export const getApplicationRoleMenuCandidates = (input: MenuSources): MenuPermis
   })
 }
 
-/**
- * 可下授目录按范围 priority 升序返回，菜单中的 priority 仅用于比较宽窄，不作为可授权凭据。
- * 模板值可授时原样保留，否则只收窄到当前用户的上限；同级异名或未知范围不推断包含关系。
- */
-export const intersectRoleAssetPolicies = (
-  menus: MenuPermissionNode[], template: AssetAccessPolicy[], catalog: GrantableAssetType[],
-): AssetAccessPolicy[] => {
+/** 范围包含关系使用服务端候选的 priority，不按文案或客户端顺序推断。 */
+const assetScopePriorities = (menus: MenuPermissionNode[]) => {
   const priorities = new Map<string, Map<string, number>>()
   for (const menu of menus) {
     const types = getMenuPermissionAssetTypes(menu)
@@ -81,47 +74,102 @@ export const intersectRoleAssetPolicies = (
       if (type && Number.isFinite(access.priority)) priorities.get(type)?.set(access.supportId, access.priority)
     }
   }
+  return priorities
+}
+
+/**
+ * 可下授目录按范围 priority 升序返回，菜单中的 priority 仅用于比较宽窄，不作为可授权凭据。
+ * 普通资产保留可授的模板值或收窄到用户上限。通知资产还保留交集内更窄的部署候选。
+ */
+export const intersectRoleAssetPolicies = (
+  menus: MenuPermissionNode[], template: AssetAccessPolicy[], catalog: GrantableAssetType[],
+): AssetAccessPolicy[] => {
+  const priorities = assetScopePriorities(menus)
   const policies = new Map(template.map(policy => [policy.assetType, policy]))
   return catalog.flatMap(({ assetType, accesses }) => {
     const ranks = priorities.get(assetType)
     const fixed = isFixedNotificationAsset(assetType)
-    const policy = policies.get(assetType) ?? (fixed ? undefined : policies.get('*'))
+    const policy = policies.get(assetType) ?? policies.get('*')
     const allowed = accesses.filter(access => !access.disabled)
     if (!ranks || !policy || !allowed.length || assetType === '*') return []
     const enabledIds = new Set(allowed.map(access => access.supportId))
     const last = allowed[allowed.length - 1].supportId
     const max = ranks.get(last)
-    const upper = allowed.filter(access => access.supportId === last || (max !== undefined && ranks.get(access.supportId) === max))
+    // 可直接下授的模板值排在首位。需要收窄时按服务端优先级从宽到窄，不能以 creator 等首个候选替代上限。
+    const candidates = fixed ? [...allowed].reverse() : allowed.filter(access =>
+      access.supportId === last || (max !== undefined && ranks.get(access.supportId) === max))
     const values = new Map<string, AssetAccessPolicy['accesses'][number]>()
     const options = (policy as AssetAccessPolicy & { options?: Record<string, unknown> }).options
     for (const access of policy.accesses) {
       if (enabledIds.has(access.supportId)) {
         values.set(access.supportId, access)
-        continue
+        if (!fixed) continue
       }
-      // 固定通知值必须显式匹配；未知扩展配置不能从某个 support 移植到另一个。
-      if (fixed || Object.keys(access).some(key => key !== 'supportId')
+      // 未知扩展配置不能从某个 support 移植到另一个。
+      if (Object.keys(access).some(key => key !== 'supportId')
         || Object.keys(policy).some(key => !['assetType', 'accesses', 'options'].includes(key))
         || Object.keys(options || {}).some(key => key !== 'scopeStrategy')) continue
       const limit = ranks.get(access.supportId)
-      if (access.supportId !== 'ignore' && !(limit !== undefined && max !== undefined && max < limit)) continue
-      for (const { supportId } of upper) if (!values.has(supportId)) values.set(supportId, { supportId })
+      for (const { supportId } of candidates) {
+        const rank = ranks.get(supportId)
+        // 与后端下授校验一致，只有全部数据或严格更宽的范围才能覆盖不同 ID。
+        if (access.supportId !== 'ignore' && !(limit !== undefined && rank !== undefined && rank < limit)) continue
+        if (!values.has(supportId)) values.set(supportId, { supportId })
+      }
     }
     return values.size ? [{ ...policy, assetType, accesses: [...values.values()] }] : []
   })
 }
 
-/** 两个入口共用菜单/按钮交集；只有配置数据权限的入口按资产上限裁剪菜单。 */
+/** 部署首选项必须属于双方交集。未提供该项时沿用可授的模板范围，不能凭环境补造授权。 */
+export const selectNotificationAccess = (policy: AssetAccessPolicy, preferred?: string) =>
+  policy.accesses.find(access => access.supportId === preferred) ?? policy.accesses[0]
+
+/** 只校验本次真正授权的菜单。撤销时无需提供通知范围，缺少依据时保留草稿并指出来源。 */
+export const findMissingNotificationScope = (
+  payload: MenuAssetPermissionSnapshot, template: AssetAccessPolicy[], catalog: GrantableAssetType[],
+) => {
+  const grantedTypes = new Set(payload.assetAccesses.filter(policy => policy.accesses.length).map(policy => policy.assetType))
+  for (const menu of payload.menus) {
+    if (!menu.granted) continue
+    const type = getMenuPermissionAssetTypes(menu).find(id => isFixedNotificationAsset(id) && !grantedTypes.has(id))
+    if (!type) continue
+    const policy = template.find(item => item.assetType === type) ?? template.find(item => item.assetType === '*')
+    const grantable = catalog.find(item => item.assetType === type)
+    const target = { menu: menu.i18nName || menu.name || menu.id, type }
+    if (!policy?.accesses.length) return { ...target, reason: 'missingTemplateScope' }
+    if (!grantable?.accesses.some(item => !item.disabled)) return { ...target, reason: 'missingGrantableScope' }
+    return { ...target, reason: 'unmatchedNotificationScope' }
+  }
+}
+
+/** 旧策略只用于固定通知的历史提示。普通资产一律使用模板与当前赋权人的交集。 */
+export const getFixedNotificationHistory = (menus: MenuPermissionNode[], policies: AssetAccessPolicy[]): AssetAccessPolicy[] => {
+  if (policies.some(policy => policy.accesses.length)) {
+    return policies.filter(policy => isFixedNotificationAsset(policy.assetType))
+  }
+  // 兼容尚未保存独立策略的角色，只读取旧菜单中明确勾选的通知范围。
+  return getFixedNotificationMenus(menus).filter(menu => menu.granted).flatMap(menu => {
+    const types = getMenuPermissionAssetTypes(menu)
+    return (menu.assetAccesses || []).flatMap(access => {
+      const assetType = access.assetType || (types.length === 1 ? types[0] : undefined)
+      return access.granted === true && isFixedNotificationAsset(assetType) && access.supportId
+        ? [{ assetType, accesses: [{ supportId: access.supportId }] }] : []
+    })
+  })
+}
+
+/** 两个入口统一按菜单、按钮与有效资产范围裁剪，展示布局不影响保存契约。 */
 export const resolveApplicationRolePermissionScope = (input: {
   isExternal: boolean; candidates: MenuPermissionNode[]; effectiveAssetAccesses: AssetAccessPolicy[]; roleMenus?: MenuPermissionNode[]
-}, mode: ApplicationRolePermissionMode = 'with-assets') => {
+}) => {
     const roleMenus = new Map(normalizeMenus(input.roleMenus || [], input.isExternal).map(menu => [menu.id, menu]))
     const assetAccesses = cloneDeep(input.effectiveAssetAccesses.filter(policy => policy.accesses.length > 0))
     const effectiveTypes = new Set(assetAccesses.map(policy => policy.assetType))
     const blockedMenuNames: string[] = []
     const byId = new Map(input.candidates.map(menu => {
-        const granted = !!menu.granted && (mode === 'menus-only' || getMenuPermissionAssetTypes(menu)
-          .every(type => effectiveTypes.has(type) || isFixedNotificationAsset(type)))
+        const granted = !!menu.granted && getMenuPermissionAssetTypes(menu)
+          .every(type => effectiveTypes.has(type) || isFixedNotificationAsset(type))
         if (menu.granted && !granted) blockedMenuNames.push(menu.i18nName || menu.name || menu.id)
         return [menu.id, { ...menu, granted, buttons: granted ? menu.buttons : [],
           assetAccesses: effectiveMenuAccesses(menu, assetAccesses), children: [] as MenuPermissionNode[],
@@ -147,7 +195,7 @@ export const resolveApplicationRolePermissionScope = (input: {
             granted: grantableMenuIds.has(menu.id) && role?.granted === true,
             buttons: (menu.buttons || []).map(button => ({ ...button, granted: selectedButtons.has(button.id) })),
             // 通知资产的旧角色值仅用于回显；可授值仍受模板和当前用户共同约束。
-            assetAccesses: mode === 'menus-only' ? [] : [
+            assetAccesses: [
                 ...(menu.assetAccesses || []).filter(access => !isFixedNotificationAsset(access.assetType)),
                 ...(role?.assetAccesses || []).filter(access => isFixedNotificationAsset(access.assetType)),
             ],
@@ -175,8 +223,7 @@ export const buildApplicationRolePermissionGrant = (
     .map(policy => [policy.assetType, policy.accesses[0]?.supportId]))
   const assetAccesses = policiesForMenus(scope.assetAccesses, selectedMenus).flatMap(policy => {
     if (!isFixedNotificationAsset(policy.assetType)) return [policy]
-    // 普通资产已按可下授目录收窄；固定范围只能继承编辑器已校验的单一策略。
-    const access = policy.accesses.find(item => item.supportId === fixedSupportIds.get(policy.assetType))
+    const access = selectNotificationAccess(policy, fixedSupportIds.get(policy.assetType))
     return access ? [{ ...policy, accesses: [access] }] : []
   })
   const menus = snapshot.menus.map(menu => {

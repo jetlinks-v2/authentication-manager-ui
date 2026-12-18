@@ -4,7 +4,7 @@
     :title="title"
     :maskClosable="false"
     :width="520"
-    @cancel="emits('close')"
+    @cancel="close"
     @ok="confirm"
     class="edit-dialog-container"
     :confirmLoading="loading"
@@ -47,6 +47,8 @@
         />
       </a-form-item>
     </a-form>
+    <OrganizationInformation ref="extensionForm" :id="props.data.id" :mode="props.data.id ? 'update' : 'create'"
+      :writable="canWrite" :include-basic="false" :show-actions="false" />
   </a-modal>
 </template>
 
@@ -58,19 +60,15 @@ import { useRequest } from '@jetlinks-web/hooks'
 import { FormType, TreeType } from '../typings';
 import { filterTree, findItemById } from '../util';
 import { useI18n } from 'vue-i18n';
+import { usePermission } from '@jetlinks-web/hooks'
+import OrganizationInformation from '../information/index.vue'
 
 const { t: $t } = useI18n();
 const emits = defineEmits(['save', 'close'])
-const props = defineProps({
-  treeData: {
-    type: Array,
-    default: () => [],
-  },
-  data: {
-    type: Object,
-    default: () => {},
-  },
-})
+const props = withDefaults(defineProps<{ treeData?: TreeType[]; data?: Partial<FormType> }>(), { treeData: () => [], data: () => ({}) })
+const extensionForm = ref<InstanceType<typeof OrganizationInformation>>()
+const { hasPerm: canWrite } = usePermission(computed(() => `system/Department:${props.data.id ? 'update' : 'add'}`))
+async function close() { if (await extensionForm.value?.beforeLeave()) emits('close') }
 // 弹窗相关
 const title = ref<string>('')
 // 表单相关
@@ -98,10 +96,9 @@ const confirm = () => {
   formRef.value
     ?.validate()
     .then((_data: any) => {
-      // if(!_data.parentId){
-      //   _data.parentId = undefined
-      // }
-      run(props.data.id ? { ...props.data, ..._data } : _data)
+      const extensionPatch = extensionForm.value?.collect()
+      if (!extensionPatch) return
+      run(props.data.id ? { id: props.data.id, ..._data, ...extensionPatch } : { ..._data, ...extensionPatch })
     })
 }
 
@@ -145,14 +142,14 @@ const init = () => {
     title.value = $t('components.Save.069696-9')
     formModel.data = {
       name: '',
-      sortIndex: props.data.sortIndex,
+      sortIndex: props.data.sortIndex ?? 1,
       parentId: props.data.parentId,
     }
   } else {
     title.value = $t('components.Save.069696-10')
     formModel.data = {
       name: '',
-      sortIndex: props.data.sortIndex,
+      sortIndex: props.data.sortIndex ?? 1,
     }
   }
   formModel.beforeSortIndex = formModel.data.sortIndex

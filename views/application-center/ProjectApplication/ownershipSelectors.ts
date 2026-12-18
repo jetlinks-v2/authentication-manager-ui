@@ -1,6 +1,7 @@
 import { getTreeData_api } from '../../../api/system/department'
 import { getUserList_api } from '../../../api/system/user'
 import OwnershipOrganizationTree from './OwnershipOrganizationTree.vue'
+import i18n from '@jetlinks-web-core/locales'
 import type { ConditionClause } from '@jetlinks-web-core/components/ConditionFilter'
 import type { AssetDimensionFilter, AssetDimensionOption, AssetDimensionSelector } from '@jetlinks-web-core/components/AssetOwnershipCondition'
 
@@ -75,13 +76,20 @@ export const createOwnershipOrganizationSelector = (): AssetDimensionSelector =>
 export const ownershipDimensionFilters: Record<string, AssetDimensionFilter> = {
   org: {
     icon: 'ApartmentOutlined',
+    getName: () => i18n.global.t('AssetOwnership.organization'),
     getOperators: () => ['targets', 'notTargets', 'bound', 'unbound'],
     supportsClosure: true,
     createSelector: createOwnershipOrganizationSelector,
   },
   tenant: {
     icon: 'TeamOutlined',
+    getName: () => i18n.global.t('AssetOwnership.tenant'),
     getOperators: () => ['targets', 'notTargets', 'bound', 'unbound'],
     allowIdInput: true,
+  },
+  business_application: {
+    icon: 'AppstoreOutlined',
+    getName: () => i18n.global.t('AssetOwnership.application'),
+    getOperators: () => [],
   },
 }

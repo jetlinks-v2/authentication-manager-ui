@@ -19,7 +19,7 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@authentication-manager-ui\// }, args => ({
         path: fileURLToPath(new URL(`../${args.path.replace('@authentication-manager-ui/', '')}.ts`, import.meta.url)),
       }))
-      plugin.onResolve({ filter: /^@jetlinks-web-core\/(api\/initHome|views\/init-home\/data\/baseMenu)$/ }, args => ({
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/(api\/initHome|views\/init-home\/data\/baseMenu|utils\/application-scope)$/ }, args => ({
         path: fileURLToPath(new URL(`../../../jetlinks-web-core/src/${args.path.replace('@jetlinks-web-core/', '')}.ts`, import.meta.url)),
       }))
       plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/utils\/|vue-i18n)/ }, args => ({ path: args.path, namespace: 'fixture' }))
@@ -29,6 +29,7 @@ const { outputFiles } = await build({
         '@jetlinks-web-core/utils/modules': `export const getModulesMenu = () => globalThis.menuFixture.definitions;`,
         '@jetlinks-web-core/utils/consts': `export const USER_CENTER_MENU_CODE = 'account-center';
           export const messageSubscribe = 'message-subscribe'; export const USER_CENTER_MENU_BUTTON_CODE = 'password';
+          export const USER_CENTER_PERSONAL_TOKEN_ADD_BUTTON_CODE = 'personal-token-add';
           export const ACCESS_AI_AGENT_CODE = 'access-ai-agent-code';`,
         '@jetlinks-web-core/utils/comm': `export const onlyMessage = (...args) => globalThis.menuFixture.messages.push(args);`,
         'vue-i18n': `export const useI18n = () => ({ t: (key, args) => args ? key + ':' + args.owners : key });`,
@@ -155,6 +156,38 @@ test('sync adds button and permission actions without changing draft visibility,
   assert.deepEqual(node.buttons[0].permissions[0].actions, ['query', 'save'])
   assert.equal(node.buttons[1].id, 'new')
   assert.deepEqual(byId(drafts, 'app').permissions[0].actions, ['query'])
+})
+
+test('sync replaces old position permissions on inspection menus and preserves other grants', () => {
+  const current = ['iot', 'app'].flatMap(owner => ['patrol/plans', 'patrol/rosters'].map(code =>
+    menu(`${owner}:${code}`, owner, {
+      code,
+      permissions: [{ permission: 'organization', actions: ['query'] }],
+      assetTypes: ['organization'],
+      removeOnSync: { permissions: ['inspection-position'], assetTypes: ['inspectionPosition'] },
+    })))
+  const oldPermission = { permission: 'inspection-position', actions: ['query'] }
+  const customPermission = { permission: 'custom', actions: ['query'] }
+  const oldMenu = { assetTypes: ['inspectionPosition', 'custom'], permissions: [oldPermission, customPermission],
+    buttons: [{ id: 'custom-query', permissions: [customPermission] }] }
+  const saved = current.map(row => menu(row.id, row.owner, { ...oldMenu, code: row.code, assetType: 'inspectionPosition' }))
+  const workOrder = menu('work-order', 'app', oldMenu)
+  const { drafts } = createMenuDrafts(current, [...saved, workOrder])
+  const payloads = buildMenuPayloads(synchronizeMenuDefinitions(drafts, current), [])
+  for (const { id, owner } of current) {
+    const synced = payloads[owner].find(row => row.id === id)
+    assert.equal(synced.assetType, null)
+    assert.equal(synced.removeOnSync, undefined)
+    assert.ok(synced.assetTypes.includes('organization'))
+    assert.ok(synced.assetTypes.includes('custom'))
+    assert.ok(!synced.assetTypes.includes('inspectionPosition'))
+    assert.ok(synced.permissions.some(row => row.permission === 'organization' && row.actions.includes('query')))
+    assert.ok(!synced.permissions.some(row => row.permission === 'inspection-position'))
+    assert.deepEqual(synced.buttons.find(row => row.id === 'custom-query').permissions, [customPermission])
+  }
+  const retained = payloads.app.find(row => row.id === workOrder.id)
+  assert.deepEqual(retained.assetTypes, oldMenu.assetTypes)
+  assert.deepEqual(retained.permissions, oldMenu.permissions)
 })
 
 test('load queries both owners as flat definitions and preserves permission filtering and system entries', async () => {

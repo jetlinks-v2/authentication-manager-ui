@@ -22,5 +22,8 @@ export default {
     SystemBulletinNotificationDetail: defineAsyncComponent(() => import("./views/system/Announcement/components/NotificationDetail.vue")),
     Calendar: defineAsyncComponent(() => import("./views/system/Calendar/FullCalendar/index.vue")),
     CalendarPage: defineAsyncComponent(() => import("./views/system/Calendar/index.vue")),
+    // 工作台复用数据概览的实时统计卡片与紧凑运行总览，通过公开注册入口解耦。
+    WorkbenchKpiCard: defineAsyncComponent(() => import('./visDashboard/Base/Saas/WorkbenchKpiCard.vue')),
+    WorkbenchOverviewWidgetHost: defineAsyncComponent(() => import('./visDashboard/Base/Saas/WorkbenchOverviewWidgetHost.vue')),
   }
 }

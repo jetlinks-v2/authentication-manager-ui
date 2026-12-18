@@ -10,12 +10,16 @@ const require = createRequire(import.meta.url)
 const { transformSync } = require('esbuild')
 
 const fixture = (options = {}) => {
+  const locale = vue.ref('zh')
+  const messages = Object.fromEntries(['zh','en','ja'].map(language => [language,
+    JSON.parse(readFileSync(resolve(root, `locales/lang/${language}.json`),'utf8'))]))
   const calls = []
   const organizationCalls = []
   const module = { exports: {} }
   const { code } = transformSync(readFileSync(resolve(root,
     'views/application-center/ProjectApplication/ownershipSelectors.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })
   new Function('require', 'exports', 'module', code)(id => {
+    if (id === '@jetlinks-web-core/locales') return {__esModule:true,default:{global:{t:key=>messages[locale.value][key] || key}}}
     if (id.endsWith('/system/user')) return { getUserList_api: async params => {
       calls.push(params)
       return { success: options.success !== false, result: { data: options.users ?? [{ id: 'other', name: '张三', username: 'zhangsan@tenant' }] } }
@@ -33,17 +37,32 @@ const fixture = (options = {}) => {
   const registrationCode = transformSync(readFileSync(resolve(root, 'register.ts'), 'utf8'), { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'exports', 'module', registrationCode)(id => {
     if (id === 'vue') return vue
-    if (id === './runtimeMonitor' || id === './objectPresentations') return {}
-    if (id.endsWith('/AssetRelationEditor')) return { assetRelationMaintainer: {} }
     if (id.endsWith('/ownershipSelectors')) return module.exports
+    if (id === './runtimeMonitor') return {}
+    if (id === './objectPresentations') return {__esModule:true,default:{}}
+    if (id === '@jetlinks-web-core/components/AssetRelationEditor') return {assetRelationMaintainer:{}}
     if (id.endsWith('/system/department')) return { getTreeData_api: () => { throw new Error('Unexpected registration request') } }
     if (id.endsWith('/system/permission')) return { exportPermission_api: () => { throw new Error('Unexpected registration request') } }
     throw new Error(`Unexpected registration import: ${id}`)
   }, registration.exports, registration)
-  return { api: module.exports.createOwnershipCreatorSelector().optionPanel, calls,
+  return { locale, api: module.exports.createOwnershipCreatorSelector().optionPanel, calls,
     organizationApi: module.exports.createOwnershipOrganizationSelector().optionPanel, organizationCalls,
     resources: registration.exports.default }
 }
+
+test('registered ownership names use module translations and the display-only application adds no query capability', () => {
+  const {locale,resources,calls,organizationCalls} = fixture()
+  const dimensions = resources.assetDimensionFilters
+  for (const [language,expected] of [
+    ['zh',['组织','租户','应用']], ['en',['Organization','Tenant','Application']], ['ja',['組織','テナント','アプリケーション']],
+  ]) {
+    locale.value = language
+    assert.deepEqual(['org','tenant','business_application'].map(type=>dimensions[type].getName('device')),expected)
+  }
+  assert.deepEqual(dimensions.business_application.getOperators('device'),[])
+  assert.equal(calls.length,0)
+  assert.equal(organizationCalls.length,0)
+})
 
 test('creator directory is lazy and uses server search with the requested page', async () => {
   const { api, calls } = fixture()

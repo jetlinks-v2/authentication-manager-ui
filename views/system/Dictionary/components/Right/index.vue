@@ -84,7 +84,7 @@ const columns = [
         }
     },
     {
-        title: 'name',
+        title: $t('Right.index.572408-10'),
         dataIndex: 'name',
         key: 'name',
         ellipsis: true,
@@ -93,7 +93,7 @@ const columns = [
         }
     },
     {
-        title: 'value',
+        title: $t('Right.index.572408-11'),
         dataIndex: 'value',
         key: 'value',
         ellipsis: true,
@@ -102,7 +102,7 @@ const columns = [
         }
     },
     {
-        title: 'text',
+        title: $t('Right.index.572408-12'),
         dataIndex: 'text',
         key: 'text',
         ellipsis: true,

@@ -1,9 +1,6 @@
 <template>
   <PageChrome>
-    <a-button class="template-detail__back" type="text" @click="router.back()">
-      <template #icon><AIcon type="LeftOutlined" /></template>
-      {{ $t('ApplicationTemplate.detail.back') }}
-    </a-button>
+    <PageBack :label="$t('ApplicationTemplate.detail.back')" @back="router.back()" />
   </PageChrome>
 
   <main class="template-detail">
@@ -85,7 +82,7 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ContentPanel, PageChrome, SlantedTabs } from '@jetlinks-web-core/components'
+import { PageBack, ContentPanel, PageChrome, SlantedTabs } from '@jetlinks-web-core/components'
 import ApplicationTemplateIconEditor from '../components/ApplicationTemplateIconEditor.vue'
 import { useAuthStore } from '@jetlinks-web-core/store'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
@@ -193,16 +190,6 @@ watch(templateId, id => {
 
 <style scoped>
 .template-detail { min-width: 0; min-height: 0; }
-.template-detail__back.ant-btn {
-  height: auto;
-  padding: 0;
-  color: var(--jet-theme-text-secondary);
-}
-.template-detail__back.ant-btn:hover,
-.template-detail__back.ant-btn:focus {
-  color: var(--jet-theme-primary);
-  background: transparent;
-}
 .template-detail__summary-card { margin-block: var(--space-4); }
 .template-detail-tabs { min-height: 100%; }
 /* 仅隐藏原页签头，保留内容的懒挂载与切换状态；文档语言页签仍正常显示。 */

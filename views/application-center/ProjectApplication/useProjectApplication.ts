@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { useUserStore } from '@jetlinks-web-core/store/user'
 import {
   createBusinessApplication,
   deleteBusinessApplication,
@@ -52,6 +53,7 @@ const details = reactive<Record<string, ApplicationDetailState>>({})
 const applicationEntities = new Map<string, BusinessApplicationEntity>()
 const roleEntities = new Map<string, BusinessApplicationRoleEntity>()
 const userEntities = new Map<string, UserDetailEntity>()
+const updatingUserKeys = reactive(new Set<string>())
 let applicationQuerySequence = 0
 let templateQuery: Promise<ApplicationTemplate[]> | undefined
 
@@ -197,8 +199,8 @@ export const useProjectApplication = () => {
   }
 
   const loadUsers = async (applicationId: string) => {
-    const entities = await loadBusinessApplicationUsers(applicationId)
     const applicationRoleIds = new Set(ensureDetail(applicationId).roles.map(role => role.id))
+    const entities = await loadBusinessApplicationUsers(applicationId, applicationRoleIds)
     entities.forEach(entity => userEntities.set(`${applicationId}:${entity.id}`, entity))
     const detail = ensureDetail(applicationId)
     replace(detail.users, entities.map(entity => normalizeUser(entity, applicationRoleIds)))
@@ -224,18 +226,55 @@ export const useProjectApplication = () => {
     await loadUsers(applicationId)
   }
 
+  const getUpdatingUserIds = (applicationId: string) => {
+    const prefix = `${applicationId}:`
+    const ids: string[] = []
+    updatingUserKeys.forEach(key => {
+      if (key.startsWith(prefix)) ids.push(key.slice(prefix.length))
+    })
+    return ids
+  }
+
   const updateUser = async (applicationId: string, userId: string, patch: Partial<ApplicationUser>) => {
     const current = ensureDetail(applicationId).users.find(item => item.id === userId)
-    if (!current) return
+    const key = `${applicationId}:${userId}`
+    if (!current || updatingUserKeys.has(key)) return false
     const applicationRoleIds = new Set(ensureDetail(applicationId).roles.map(role => role.id))
-    await updateBoundBusinessApplicationUser(
-      userId,
-      current,
-      patch,
-      userEntities.get(`${applicationId}:${userId}`),
-      applicationRoleIds,
-    )
-    await loadUsers(applicationId)
+    const currentUserId = String(useUserStore().userInfo?.id || '')
+    const nextRoleId = typeof patch.roleId === 'string' ? patch.roleId.trim() : undefined
+    let mutated = false
+    let failed = false
+    updatingUserKeys.add(key)
+    try {
+      const changed = await updateBoundBusinessApplicationUser({
+        applicationId,
+        userId,
+        current,
+        patch,
+        raw: userEntities.get(key),
+        applicationRoleIds,
+        currentUserId,
+        onMutated: () => { mutated = true },
+      })
+      // 远端已被并发改到目标值但本地行仍为旧值时，补一次刷新对齐服务端状态。
+      if (!changed && nextRoleId !== undefined && current.roleId !== nextRoleId
+        && current.username !== 'admin' && (!currentUserId || userId !== currentUserId)) {
+        await loadUsers(applicationId)
+      }
+      return changed
+    } catch (error) {
+      failed = true
+      throw error
+    } finally {
+      try {
+        if (mutated) {
+          if (failed) await loadUsers(applicationId).catch(() => undefined)
+          else await loadUsers(applicationId)
+        }
+      } finally {
+        updatingUserKeys.delete(key)
+      }
+    }
   }
 
   const saveRole = async (applicationId: string, draft: ApplicationRoleDraft, roleId?: string) => {
@@ -262,6 +301,7 @@ export const useProjectApplication = () => {
     loadDetail,
     addUsers,
     unbindUser,
+    getUpdatingUserIds,
     updateUser,
     saveRole,
     removeRole,

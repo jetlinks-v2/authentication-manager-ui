@@ -13,6 +13,7 @@
       <template v-else>
         <a-alert v-if="error" type="error" show-icon :message="error" class="page-alert" />
         <j-pro-table ref="tableRef" mode="TABLE" :columns="columns" :request="requestPage" :params="params"
+          :scroll="{ x: 'max-content' }"
           :body-style="{ padding: 0, flex: 1, minHeight: 0 }" :alert-show="false">
           <template #emptyText>
             <CloudEmpty :search="params.terms" :search-name="$t('components.AddDialog.956922-6')">

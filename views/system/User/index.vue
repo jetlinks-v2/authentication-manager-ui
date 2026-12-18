@@ -18,7 +18,7 @@
         <j-pro-table
             ref="tableRef"
             class="pro-table__no-padding"
-            :columns="columns"
+            :columns="visibleColumns"
             :request="getUserList_api"
             mode="TABLE"
             :params="queryParams"
@@ -43,7 +43,7 @@
               <a-flex :gap="16">
                   <ConditionFilter
                       class="authentication-system-list-page__filter"
-                      :columns="columns"
+                      :columns="visibleColumns"
                       target="system-user"
                       @change="handleParams"
                   />
@@ -199,6 +199,7 @@
       :type="dialog.type"
       v-model:visible="dialog.visible"
       :data="dialog.selectItem"
+      :hide-contact-fields="hideContactFields"
       @confirm="onUserSaved"
   />
   <BatchImport
@@ -233,6 +234,7 @@ import {useI18n} from 'vue-i18n';
 // import {queryPageNoPage} from "@authentication-manager-ui/api/system/positions";
 // import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
 import type {ConditionFilterChangePayload} from '@jetlinks-web-core/components/ConditionFilter';
+import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry';
 import {transformConditionTerms} from '@authentication-manager-ui/views/system/conditionFilterUtils';
 import { useApplicationRoleSelection } from './useApplicationRoleSelection';
 
@@ -240,6 +242,8 @@ defineOptions({ name: 'UserMange' })
 
 const {t: $t} = useI18n();
 const permission = 'system/User';
+const hideContactFields = componentsRegistry.getRegistry(`${permission}:user-fields`)
+  .some(item => item.mode === 'hide' && item.target === 'contact');
 const { formatRoleName, loadRoleOptions, getRoleOptions } = useApplicationRoleSelection();
 const refreshRoleOptions = () => {
   void loadRoleOptions().catch(() => {
@@ -346,6 +350,10 @@ const columns = [
     scopedSlots: true,
   },
 ];
+
+const visibleColumns = hideContactFields
+  ? columns.filter(({ key }) => key !== 'telephone' && key !== 'email')
+  : columns;
 
 /* 职位列及筛选已屏蔽，保留原配置。
 if (isNoCommunity) {

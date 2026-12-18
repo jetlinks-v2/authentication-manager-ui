@@ -43,7 +43,7 @@ const columns = [
     dataIndex: 'state',
     key: 'state',
     scopedSlots: true,
-    width: '7rem',
+    width: '8.125rem',
   },
   {
     title: globalI18n.global.t('Announcement.inbox.action'),

@@ -173,7 +173,7 @@ const languageDisplayValue = computed(() => languageOptions.value.find(
 )?.label || application.value.defaultLanguage)
 const fallbackDomainUrl = computed(() => createApplicationAccessDisplayUrl(application.value.id))
 const domainDisplayValue = computed(() => template.value.provider === 'third-party'
-  ? `${window.location.origin}/${encodeURIComponent(application.value.id)}/`
+  ? fallbackDomainUrl.value
   : application.value.domain || fallbackDomainUrl.value)
 const visibleImage = computed(() => applicationImage(application.value, template.value))
 // 模板图片仅用于回显；只有上传新图片才更新应用草稿，避免保存其他字段时固化模板封面。

@@ -127,7 +127,7 @@ const columns = [
   { title: $t('ApiApplication.columns.appKey'), dataIndex: 'id', key: 'id', scopedSlots: true, width: 230 },
   { title: $t('ApiApplication.columns.appSecret'), key: 'secret', scopedSlots: true, width: 210 },
   { title: $t('ApiApplication.columns.createTime'), dataIndex: 'createTime', key: 'createTime', scopedSlots: true, width: 180 },
-  { title: $t('ApiApplication.columns.status'), dataIndex: 'state', key: 'state', scopedSlots: true, width: 110 },
+  { title: $t('ApiApplication.columns.status'), dataIndex: 'state', key: 'state', scopedSlots: true, width: 130 },
   { title: $t('ApiApplication.columns.action'), key: 'action', scopedSlots: true, fixed: 'right', width: 170 },
 ]
 

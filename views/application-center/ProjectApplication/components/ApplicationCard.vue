@@ -1,8 +1,8 @@
 <template>
   <a-card
     class="application-card"
-    hoverable
-    @click="!deleting && emits('edit')"
+    :hoverable="actions.edit && !deleting"
+    @click="actions.edit && !deleting && emits('edit')"
   >
     <template #cover>
       <a-image
@@ -22,14 +22,14 @@
       <a-tag class="application-card__type" :title="item.template.name">
         {{ applicationTypeText }}
       </a-tag>
-      <TableActions class="application-card__more">
-        <TableActionsItem>
+      <TableActions v-if="actions.edit || actions.toggleStatus || actions.remove" class="application-card__more">
+        <TableActionsItem v-if="actions.edit">
           <a-button type="text" :disabled="deleting" @click="emits('edit')">
             <template #icon><AIcon type="EditOutlined" /></template>
             {{ $t('ProjectApplication.common.edit') }}
           </a-button>
         </TableActionsItem>
-        <TableActionsItem>
+        <TableActionsItem v-if="actions.toggleStatus">
           <a-button type="text" :disabled="deleting" :loading="loading" @click="emits('toggle-status')">
             <template #icon>
               <AIcon :type="item.application.status === 'enabled' ? 'StopOutlined' : 'PlayCircleOutlined'" />
@@ -37,7 +37,7 @@
             {{ statusActionText }}
           </a-button>
         </TableActionsItem>
-        <TableActionsItem :close-on-click="false">
+        <TableActionsItem v-if="actions.remove" :close-on-click="false">
           <a-popconfirm
             :title="deleteConfirmText"
             :disabled="loading || opening || deleting"
@@ -73,6 +73,7 @@
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultCover from '@authentication-manager-ui/assets/application-cover.png'
+import type { ApplicationActionPermissions } from '../applicationPermissions'
 import { applicationImage } from '../applicationModel'
 import type { ApplicationTemplate, ProjectApplication } from '../types'
 
@@ -84,6 +85,7 @@ interface ApplicationCardItem {
 }
 
 const props = defineProps({
+  actions: { type: Object as PropType<ApplicationActionPermissions>, required: true },
   item: {
     type: Object as PropType<ApplicationCardItem>,
     required: true,
@@ -149,7 +151,7 @@ const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteCon
   transition: var(--card-shell-transition);
 }
 
-.application-card:hover {
+.application-card.ant-card-hoverable:hover {
   border-color: var(--card-shell-border-hover);
   box-shadow: var(--card-shell-shadow-hover);
 }
@@ -231,6 +233,7 @@ const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteCon
 
 .application-card__footer {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   margin-top: auto;
@@ -247,6 +250,24 @@ const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteCon
   border-radius: var(--r-3);
   color: var(--ink-1);
   font-size: var(--fs-body);
+}
+
+.application-card__footer :deep(.j-badge-status) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.application-card__footer :deep(.j-badge-status .ant-badge-status-dot) {
+  flex: none;
+  top: 0;
+}
+
+.application-card__footer :deep(.j-badge-status .ant-badge-status-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .application-card__footer :deep(.j-badge-status.success .ant-badge-status-text) {

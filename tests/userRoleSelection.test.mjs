@@ -17,6 +17,7 @@ const { outputFiles } = await build({
     export { effectScope, nextTick, reactive, ref, createRenderer, h, defineComponent } from 'vue';
     export { http } from '@jetlinks-web/core';
     export { sessionFixture } from '@jetlinks-web-core/store/user';
+    export { registryFixture } from '@jetlinks-web-core/utils/components-registry';
   ` },
   bundle: true, write: false, format: 'esm', platform: 'node',
   alias: { '@authentication-manager-ui': root, '@jetlinks-web-core': core },
@@ -46,6 +47,8 @@ const { outputFiles } = await build({
       '@jetlinks-web-core/store': `export const useMenuStore = () => ({});`,
       '@jetlinks-web-core/store/user': `export const sessionFixture = { userInfo: {}, steps: [] };
         export const useUserStore = () => sessionFixture;`,
+      '@jetlinks-web-core/utils/components-registry': `export const registryFixture = new Map();
+        export const componentsRegistry = { getRegistry: key => registryFixture.get(key) || [] };`,
       '@jetlinks-web-core/package': `import { sessionFixture } from '@jetlinks-web-core/store/user';
         export const clearVerifyCache = () => sessionFixture.steps.push('clear-verify');`,
       '@jetlinks-web-core/router': `import { sessionFixture } from '@jetlinks-web-core/store/user';
@@ -63,7 +66,7 @@ const { outputFiles } = await build({
   } }],
 })
 const { useApplicationRoleSelection, Selector, EditDialog, UserPage, effectScope, nextTick,
-  reactive, ref, createRenderer, h, defineComponent, http, sessionFixture } = await import(
+  reactive, ref, createRenderer, h, defineComponent, http, sessionFixture, registryFixture } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
 const success = result => ({ status: 200, success: true, result })
@@ -74,6 +77,7 @@ const group = { groupId: 'default_group', groupName: '默认', roles: roles.slic
 const applications = [{ id: 'a', name: '应用A' }, { id: 'b', name: '应用B' }]
 const user = { id: 'user-1', name: '测试用户', username: 'tester', orgList: [{ id: 'org', name: '组织' }],
   positions: [{ id: 'position' }], roleList: [{ id: 'a-role', name: '管理员' }, { id: 'hidden', name: '保留角色' }] }
+const editUserPath = '/user/detail/user-1/_edit'
 function fixture({ catalog = roles, groups = [group], apps = applications } = {}) {
   sessionFixture.userInfo = {}
   sessionFixture.steps = []
@@ -82,7 +86,7 @@ function fixture({ catalog = roles, groups = [group], apps = applications } = {}
     if (url === '/role/_query/no-paging') return success(structuredClone(catalog))
     if (url === '/role/group/detail/_query/tree') return success(structuredClone(groups))
     if (url.startsWith('/business-application/_query')) return success(structuredClone(apps))
-    if (url === '/user/detail/user-1') return success(structuredClone(user))
+    if (url === editUserPath) return success(structuredClone(user))
     if (url === '/user/detail/types') return success([])
     if (method === 'put' || url === '/user/detail/_create') return success('user-1')
     throw new Error(`Unexpected request: ${method} ${url}`)
@@ -117,7 +121,7 @@ function mount(t, component, props = {}, validate = async () => {}) {
   const rootNode = { children: [] }
   const app = renderer.createApp(component, props)
   const passthrough = tag => defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => h(tag, attrs, slots.default?.()) })
-  for (const name of ['a-modal', 'a-row', 'a-col', 'a-form-item', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex',
+  for (const name of ['a-modal', 'a-row', 'a-col', 'a-form-item', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex', 'a-alert',
     'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
     'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'j-badge-status', 'TableActions', 'TableActionsItem',
     'CloudEmpty', 'BatchImport']) app.component(name, passthrough(name))
@@ -326,7 +330,7 @@ test('adding a username keeps typed or pasted @ visible and blocks remote valida
 test('editing a legacy username containing @ still saves the unchanged username', async t => {
   fixture()
   const handler = http.handler
-  http.handler = async (method, url) => url === '/user/detail/user-1' ? success({ ...user, username: 'old@example.org' }) : handler(method, url)
+  http.handler = async (method, url) => url === editUserPath ? success({ ...user, username: 'old@example.org' }) : handler(method, url)
   const { input, submit } = mountUsernameDialog(t, 'edit')
   await flush()
   assert.equal(input().disabled, true)
@@ -352,6 +356,38 @@ test('editing sends changed role IDs while preserving hidden roles, organization
   assert.equal(JSON.stringify(saved.data).includes('应用B-管理员'), false)
 })
 
+test('saving only the user name submits direct assignments from the edit endpoint', async t => {
+  fixture()
+  const ui = mount(t, EditDialog, { type: 'edit', data: {
+    id: user.id, roleList: [{ id: 'derived-role' }], orgList: [{ id: 'derived-org' }], positions: [{ id: 'derived-position' }],
+  }, visible: true })
+  await flush()
+  const nameInput = descendants(ui.find('a-form-item', node => node.props.name === 'name'))
+    .find(node => node.tag === 'a-input')
+  nameInput.props['onUpdate:value']('Renamed')
+  await nextTick()
+  await ui.find('a-modal').props.onOk()
+  const saved = http.calls.find(call => call.url === '/user/detail/user-1/_update').data
+  assert.equal(saved.user.name, 'Renamed')
+  assert.deepEqual(saved.roleIdList, ['a-role', 'hidden'])
+  assert.deepEqual(saved.orgIdList, ['org'])
+  assert.deepEqual(saved.positions, ['position'])
+  assert.ok(http.calls.some(call => call.url === editUserPath))
+  assert.ok(!http.calls.some(call => call.url === '/user/detail/user-1'))
+})
+
+test('a failed edit detail request cannot submit empty assignments', async t => {
+  fixture()
+  const handler = http.handler
+  http.handler = async (method, url) => url === editUserPath ? { success: false } : handler(method, url)
+  const ui = mount(t, EditDialog, { type: 'edit', data: { id: user.id }, visible: true })
+  await flush()
+  assert.equal(ui.find('a-alert').props.message, 'components.EditUserDialog.detailLoadFailed')
+  assert.equal(ui.find('a-modal').props['ok-button-props'].disabled, true)
+  await ui.find('a-modal').props.onOk()
+  assert.ok(!http.calls.some(call => call.method === 'put'))
+})
+
 test('new users can receive roles from multiple applications through the existing create request', async t => {
   fixture()
   const ui = mount(t, EditDialog, { type: 'add', data: {}, visible: true })
@@ -369,7 +405,7 @@ test('admin and project owners remain read-only including the custom selected-ta
   for (const identity of [{ username: 'admin' }, { typeId: 'projectOwner' }, { type: { value: 'projectOwner' } }]) {
     fixture()
     const handler = http.handler
-    http.handler = (method, url) => url === '/user/detail/user-1' ? Promise.resolve(success({ ...user, ...identity })) : handler(method, url)
+    http.handler = (method, url) => url === editUserPath ? Promise.resolve(success({ ...user, ...identity })) : handler(method, url)
     const ui = mount(t, EditDialog, { type: 'edit', data: { id: 'user-1' }, visible: true })
     await flush()
     assert.equal(ui.find('role-select').props.disabled, true)
@@ -405,6 +441,38 @@ test('saving from the user page refreshes the role directory for roles created w
   await flush()
   assert.equal(http.calls.filter(call => call.url === '/role/_query/no-paging').length, beforeSave + 1)
   assert.deepEqual(http.calls.find(call => call.url === '/user/detail/_create').data.roleIdList, ['new-app-role'])
+})
+
+test('edge contact visibility applies to table, filter and dialogs while edits preserve stored contacts', async t => {
+  fixture()
+  const registryKey = 'system/User:user-fields'
+  const contactKeys = ['telephone', 'email']
+  const shared = mount(t, UserPage)
+  assert.ok(contactKeys.every(key => shared.find('table').props.columns.some(column => column.key === key)))
+
+  registryFixture.set(registryKey, [{ mode: 'hide', target: 'contact' }])
+  t.after(() => registryFixture.delete(registryKey))
+  const edge = mount(t, UserPage)
+  for (const tag of ['table', 'ConditionFilter']) {
+    const keys = edge.find(tag).props.columns.map(column => column.key)
+    assert.ok(contactKeys.every(key => !keys.includes(key)))
+    assert.ok(keys.includes('username'))
+  }
+  edge.find('j-permission-button', node => node.props.hasPermission === 'system/User:add').props.onClick()
+  await flush()
+  assert.ok(edge.find('a-form-item', node => node.props.name === 'name'))
+  assert.ok(contactKeys.every(key => !edge.find('a-form-item', node => node.props.name === key)))
+
+  const contact = { telephone: '13800000000', email: 'user@example.test' }
+  const handler = http.handler
+  http.handler = (method, url) => url === editUserPath
+    ? Promise.resolve(success({ ...user, ...contact })) : handler(method, url)
+  const editing = mount(t, EditDialog, { type: 'edit', data: { id: user.id }, visible: true, hideContactFields: true })
+  await flush()
+  assert.ok(contactKeys.every(key => !editing.find('a-form-item', node => node.props.name === key)))
+  await editing.find('a-modal').props.onOk()
+  const saved = http.calls.find(call => call.method === 'put').data.user
+  for (const key of contactKeys) assert.equal(saved[key], contact[key])
 })
 
 function mountResetDialog(t, targetId = user.id, validate) {

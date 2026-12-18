@@ -14,7 +14,8 @@ export const bindUser = (orgId: string, id: string, userIdList: Array<string>) =
 // 职位解绑用户
 export const unbindUser = (orgId: string, id: string, userIdList: Array<string>) => request.post(`/organization/${orgId}/position/${id}/users/_unbind`, userIdList)
 
-export const del = (id: string) => request.remove(`/position/${id}`)
+export const del = (id: string, options?: { hiddenError?: boolean }) =>
+  request.remove(`/position/${id}`, undefined, options)
 
 export const getUser = (data: any) => request.post(`/user/detail/_query`, data)
 

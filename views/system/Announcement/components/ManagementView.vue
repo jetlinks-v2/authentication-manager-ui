@@ -201,7 +201,7 @@ const columns = computed(() => [
     title: $t('Announcement.column.state'),
     dataIndex: 'state',
     key: 'state',
-    width: 120,
+    width: 130,
     scopedSlots: true,
   },
   {

@@ -40,7 +40,7 @@
         <template #icon><AIcon type="SyncOutlined" /></template>
         {{ $t('ProjectApplication.detail.syncCredential') }}
       </j-permission-button>
-      <div v-if="showSettingsActions" class="summary-settings-actions">
+      <div v-if="showSettingsActions && actions.edit" class="summary-settings-actions">
         <a-space v-if="settingsEditing">
           <a-button :disabled="settingsSaving || deleting" @click="emits('cancel-settings')">
             {{ $t('ProjectApplication.common.cancel') }}
@@ -60,13 +60,13 @@
           {{ $t('ProjectApplication.common.edit') }}
         </a-button>
       </div>
-      <a-popconfirm :title="deleteConfirmText" @confirm="emits('delete')">
+      <a-popconfirm v-if="actions.remove" :title="deleteConfirmText" @confirm="emits('delete')">
         <a-button danger :loading="deleting">
           <template #icon><AIcon type="DeleteOutlined" /></template>
           {{ $t('ProjectApplication.common.delete') }}
         </a-button>
       </a-popconfirm>
-      <a-popconfirm :title="statusConfirmText" @confirm="emits('toggle-status')">
+      <a-popconfirm v-if="actions.toggleStatus" :title="statusConfirmText" @confirm="emits('toggle-status')">
         <a-button :danger="data.application.status === 'enabled'" :disabled="deleting">
           {{ statusActionText }}
         </a-button>
@@ -84,6 +84,7 @@ import type { PropType } from 'vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { IconValueView as AIconValueView } from '@jetlinks-web-core/components/IconValue'
+import type { ApplicationActionPermissions } from '../../applicationPermissions'
 import type { ApplicationTemplate, ProjectApplication } from '../../types'
 
 interface SummaryData {
@@ -92,6 +93,7 @@ interface SummaryData {
 }
 
 const props = defineProps({
+  actions: { type: Object as PropType<ApplicationActionPermissions>, required: true },
   data: {
     type: Object as PropType<SummaryData>,
     required: true,

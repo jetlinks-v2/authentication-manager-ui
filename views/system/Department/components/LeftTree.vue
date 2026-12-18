@@ -87,18 +87,18 @@
       </a-spin>
     </div>
     <div class="left-tree-contain__footer">
-      <a-dropdown :trigger="['click']" placement="top">
-        <a-button block>
+      <a-dropdown :trigger="['click']" placement="top" :disabled="!canAdd">
+        <j-permission-button :hasPermission="`${permission}:add`" block>
           <AIcon type="PlusOutlined" />
           {{ $t('components.LeftTree.755653-1') }}
-        </a-button>
+        </j-permission-button>
         <template #overlay>
           <a-menu>
             <a-menu-item key="import" @click="batchImportVisible = true">
               <AIcon type="ImportOutlined" />
               {{ $t('components.LeftTree.755653-8') }}
             </a-menu-item>
-            <a-menu-item v-if="canAdd" key="add" @click="openDialog()">
+            <a-menu-item key="add" @click="openDialog()">
               <AIcon type="PlusOutlined" />
               {{ $t('components.LeftTree.755653-1') }}
             </a-menu-item>
@@ -137,6 +137,7 @@ import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { usePermission } from '@jetlinks-web/hooks'
 
 defineOptions({ name: 'LeftTree' })
+const props = defineProps<{ beforeSelect?: (id: string) => boolean | Promise<boolean> }>()
 
 const { t: $t } = useI18n();
 const permission = 'system/Department'
@@ -313,16 +314,23 @@ const openDialog = (row: any = {}) => {
   visible.value = true
 }
 
-const onSelect = (val: (string | number)[]) => {
-  if(val.length){
+let selecting = false
+const onSelect = async (val: (string | number)[]) => {
+  if (!val.length || selecting || val[0] === selectedKeys.value[0]) return
+  selecting = true
+  try {
+    if (props.beforeSelect && !(await props.beforeSelect(String(val[0])))) return
     selectedKeys.value = val
+  } finally {
+    selecting = false
   }
 }
 
 watch(
   () => selectedKeys.value,
   (n) => {
-    emits('change', n?.[0])
+    const id = n?.[0]
+    emits('change', id, treeMap.get(id)?.name)
   },
   {
     immediate: true,

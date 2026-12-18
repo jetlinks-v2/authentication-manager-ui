@@ -4,16 +4,16 @@
       
 	      <EqualHeightColumns
 		      class="department-container"
-		      left-width="18.75rem"
+		      left-width="15rem"
 		      right-width="1fr"
 	      >
 		      <template #left>
-			      <LeftTree @change="onChange" />
+			      <LeftTree :before-select="beforeSelection" @change="onChange" />
 		      </template>
 		      <template #right>
 			      <a-tabs
-				      v-if="isNoCommunity"
-				      v-model:activeKey="activeKey"
+				      :activeKey="activeKey"
+				      @change="changeTab"
 				      destroyInactiveTabPane
 			      >
 				      <a-tab-pane
@@ -21,24 +21,25 @@
 					      :key="tab.key"
 					      :tab="$t(tab.label)"
 				      >
-					      <!-- 职位页签已屏蔽，保留原组件与交互。 -->
 					      <Position
-						      v-if="false && tab.key === 'position'"
+						      v-if="tab.key === 'position'"
 						      :parentId="departmentId"
-						      @changeTabs="onChangeTabs"
 					      />
-					      <User
-						      v-else-if="tab.key === 'user'"
-						      :parentId="departmentId"
-						      :positionId="positionId"
-					      />
+					      <Information v-else-if="tab.key === 'information'" ref="information" :id="departmentId" :writable="canUpdate" />
+					      <Person v-else-if="tab.key === 'person'" :key="departmentId" :org-id="departmentId" />
 					      <Property
 						      v-else-if="tab.key === 'property'"
 						      :department-id="departmentId"
 					      />
+					      <component
+						      :is="tab.component"
+						      v-else-if="tab.component"
+						      :organization-id="departmentId || ''"
+						      :organization-name="departmentName"
+						      v-bind="tab.props"
+					      />
 				      </a-tab-pane>
 			      </a-tabs>
-			      <User v-else :parentId="departmentId" />
 		      </template>
 	      </EqualHeightColumns>
       
@@ -48,29 +49,36 @@
 
 <script setup lang="ts">
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
+import type { Component } from 'vue'
 import { isNoCommunity } from '@jetlinks-web-core/utils'
 import LeftTree from './components/LeftTree.vue'
+import { usePermission } from '@jetlinks-web/hooks'
+import { onBeforeRouteLeave } from 'vue-router'
 
 defineOptions({ name: 'Department' })
 
-type DepartmentTabKey = 'position' | 'user' | 'property'
-
 interface DepartmentTabOption {
-  key: DepartmentTabKey
+  key: string
   label: string
+  component?: Component
+  props?: Record<string, unknown>
 }
 
 const Position = defineAsyncComponent(() => import('./positions/index.vue'))
-const User = defineAsyncComponent(() => import('./user/index.vue'))
+const Person = defineAsyncComponent(() => import('./person/index.vue'))
 const Property = defineAsyncComponent(() => import('./property/index.vue'))
+const Information = defineAsyncComponent(() => import('./information/index.vue'))
+const information = ref<Array<{ beforeLeave(): Promise<boolean> }>>()
+const { hasPerm: canUpdate } = usePermission('system/Department:update')
 const baseTabs = shallowRef<DepartmentTabOption[]>([
-  // {
-  //   key: 'position',
-  //   label: 'Department.index.945805-3',
-  // },
+  { key: 'information', label: 'Department.information' },
   {
-    key: 'user',
-    label: 'Department.index.945805-2',
+    key: 'position',
+    label: 'Department.index.945805-3',
+  },
+  {
+    key: 'person',
+    label: 'Department.person.tab',
   },
   {
     key: 'property',
@@ -81,22 +89,23 @@ const { mergedOptions } = useRegistryOptions<DepartmentTabOption>({
   baseOptions: baseTabs,
   code: 'department-tabs',
 })
-const departmentTabs = computed(() => mergedOptions.value.filter(tab => tab.key !== 'position'))
+const departmentTabs = computed(() => isNoCommunity
+  ? mergedOptions.value
+  : mergedOptions.value.filter(tab => tab.key === 'information' || tab.key === 'person'))
 
-const activeKey = ref<DepartmentTabKey | undefined>('user')
+const activeKey = ref<string | undefined>('person')
 const departmentId = ref('')
-const positionId = ref<string>()
-
-const onChange = (id: string) => {
-  departmentId.value = id
+const departmentName = ref('')
+const beforeSelection = () => information.value?.[0]?.beforeLeave() ?? Promise.resolve(true)
+onBeforeRouteLeave(() => beforeSelection())
+async function changeTab(key: string | number) {
+  if (activeKey.value === 'information' && !(await beforeSelection())) return
+  activeKey.value = String(key)
 }
 
-const onChangeTabs = (id: string) => {
-  positionId.value = id
-  activeKey.value = 'user'
-  setTimeout(() => {
-    positionId.value = undefined
-  }, 100)
+const onChange = (id: string, name = '') => {
+  departmentId.value = id
+  departmentName.value = name
 }
 
 watch(departmentTabs, (tabs) => {

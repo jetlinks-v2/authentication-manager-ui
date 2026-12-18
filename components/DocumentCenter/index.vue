@@ -2,10 +2,12 @@
   <a-button
     type="text" class="document-center-entry"
     :aria-expanded="open" aria-haspopup="dialog"
+    :title="t('DocumentCenter.entry')"
+    :aria-label="t('DocumentCenter.entry')"
     @click="setOpen(!open)"
   >
     <template #icon><AIcon type="ReadOutlined" /></template>
-    {{ t('DocumentCenter.entry') }}
+    <span class="document-center-entry__label">{{ t('DocumentCenter.entry') }}</span>
   </a-button>
   <Teleport to="body">
     <JlDrawerShell
@@ -19,6 +21,9 @@
       <div v-else-if="failed" class="document-center-feedback">
         <a-alert type="warning" show-icon :message="t('DocumentCenter.loadFailed')" />
         <a-button @click="reload">{{ t('DocumentCenter.retry') }}</a-button>
+        <a :href="url" target="_blank" rel="noopener noreferrer">
+          {{ t('DocumentCenter.openCenter') }} <AIcon type="ExportOutlined" />
+        </a>
       </div>
       <div v-else class="document-center-content">
         <div v-if="loading" class="document-center-loading" role="status">
@@ -30,11 +35,6 @@
           @load="onLoad" @error="onError"
         />
       </div>
-      <template #foot>
-        <a v-if="url" :href="url" target="_blank" rel="noopener noreferrer">
-          {{ t('DocumentCenter.openCenter') }} <AIcon type="ExportOutlined" />
-        </a>
-      </template>
     </JlDrawerShell>
   </Teleport>
 </template>
@@ -52,6 +52,7 @@ const { open, loading, failed, frameKey, url, frameUrl, unavailable, setOpen, re
 const windowStyle: CSSProperties = {
   top: 'max(72px, 20vh)',
   right: 'var(--space-4)',
+  maxWidth: 'calc(100vw - var(--space-8))',
   bottom: 'var(--space-4)',
   height: 'auto',
   borderRadius: 'var(--r-3)',
@@ -60,11 +61,11 @@ const windowStyle: CSSProperties = {
 </script>
 
 <style scoped lang="less">
-.document-center-entry { color: inherit; }
+.document-center-entry { color: inherit; width: var(--layout-header-action-size, auto); min-width: var(--layout-header-action-size, auto); padding-inline: var(--layout-header-action-padding, var(--space-3)); }
+.document-center-entry__label { display: var(--layout-header-label-display, inline); }
 /* 抽屉通过 Teleport 挂载，覆盖仅限本浮窗的公共壳层。 */
 :global(.document-center-window .drawer-head) { background: var(--bg); }
 :global(.document-center-window .drawer-body) { padding: 0; overflow: hidden; }
-:global(.document-center-window .drawer-foot) { justify-content: flex-start; }
 .document-center-content { position: relative; flex: 1; min-height: 0; }
 .document-center-frame { display: block; width: 100%; height: 100%; border: 0; }
 .document-center-loading {

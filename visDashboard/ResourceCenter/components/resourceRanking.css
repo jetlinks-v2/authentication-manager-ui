@@ -9,16 +9,4 @@
 .action-arrow { font-size: 11px; transition: transform .18s ease; }
 .action-link :deep(.action-arrow) { margin-inline-start: 0; }
 .action-link:hover .action-arrow { transform: translateX(2px); }
-.ranking-switch.ant-segmented { max-width: 100%; overflow-x: auto; padding: 3px; border-radius: 9px; background: #f3f4f6; color: #4e5969; }
-.ranking-switch .ant-segmented-group,
-.ranking-switch :deep(.ant-segmented-group) { gap: 2px; }
-.ranking-switch .ant-segmented-item,
-.ranking-switch .ant-segmented-thumb,
-.ranking-switch :deep(.ant-segmented-item),
-.ranking-switch :deep(.ant-segmented-thumb) { border-radius: 6px; }
-.ranking-switch .ant-segmented-item-label,
-.ranking-switch :deep(.ant-segmented-item-label) { min-height: 22px; padding: 4px 10px; line-height: 14px; font-size: 12px; }
-.ranking-switch .ant-segmented-item-selected,
-.ranking-switch :deep(.ant-segmented-item-selected) { background: #fff; color: #1677ff; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
-.ranking-switch .ant-segmented-item:has(input:focus-visible),
-.ranking-switch :deep(.ant-segmented-item:has(input:focus-visible)) { outline: 2px solid #1677ff; outline-offset: -1px; }
+.ranking-switch { max-width: 100%; overflow-x: auto; }

@@ -120,7 +120,7 @@ const columns = computed<PickerColumn[]>(() => [
         { title: $t('ProjectApplication.camera.area'), dataIndex: 'area', key: 'area', width: 150, ellipsis: true, scopedSlots: true },
       ]
     : []),
-  { title: $t('ProjectApplication.resource.status'), dataIndex: 'status', key: 'status', scopedSlots: true, width: 110 },
+  { title: $t('ProjectApplication.resource.status'), dataIndex: 'status', key: 'status', scopedSlots: true, width: 130 },
 ])
 
 const rowSelection = computed(() => ({
