@@ -3652,5 +3652,9 @@
   "Department.org.product": "产品",
   "Department.org.device": "设备",
   "packages.ProjectHome.bandwidthLimit": "速率上限",
-  "packages.ProjectHome.unlimitedBandwidth": "不限速"
+  "packages.ProjectHome.unlimitedBandwidth": "不限速",
+  "OwnershipDimensions": {
+    "user": "用户",
+    "role": "角色"
+  }
 }

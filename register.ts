@@ -9,7 +9,7 @@ import { assetRelationMaintainer } from '@jetlinks-web-core/components/AssetRela
 export default {
   objectPresentations,
   assetDimensionFilters: ownershipDimensionFilters,
-  objectRelationMaintainers: { 'asset:org': assetRelationMaintainer },
+  objectRelationMaintainers: { 'asset:org': assetRelationMaintainer, 'asset:user': assetRelationMaintainer, 'asset:role': assetRelationMaintainer },
   apis: {
     runtimeMonitor,
     getTreeData_api,

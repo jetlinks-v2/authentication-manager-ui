@@ -1,5 +1,6 @@
 import { getTreeData_api } from '../../../api/system/department'
 import { getUserList_api } from '../../../api/system/user'
+import { getRoleList_api } from '../../../api/system/role'
 import OwnershipOrganizationTree from './OwnershipOrganizationTree.vue'
 import i18n from '@jetlinks-web-core/locales'
 import type { ConditionClause } from '@jetlinks-web-core/components/ConditionFilter'
@@ -74,6 +75,28 @@ export const createOwnershipOrganizationSelector = (): AssetDimensionSelector =>
 
 /** 由模块统一注册维度能力；创建选择器和加载目录均由用户交互触发。 */
 export const ownershipDimensionFilters: Record<string, AssetDimensionFilter> = {
+  user: {
+    icon: 'UserOutlined',
+    getName: () => i18n.global.t('OwnershipDimensions.user'),
+    getOperators: () => ['targets', 'notTargets', 'bound', 'unbound'],
+    createSelector: createOwnershipCreatorSelector,
+  },
+  role: {
+    icon: 'TeamOutlined',
+    getName: () => i18n.global.t('OwnershipDimensions.role'),
+    getOperators: () => ['targets', 'notTargets', 'bound', 'unbound'],
+    createSelector: () => {
+      const load = async (terms: ConditionClause[], pageIndex = 0, pageSize = 20, paging = true): Promise<AssetDimensionOption[]> => {
+        const response = await getRoleList_api({ paging, pageIndex, pageSize, terms, sorts: [{ name: 'name', order: 'asc' }, { name: 'id', order: 'asc' }] })
+        if (!response.success || !Array.isArray(response.result?.data)) throw new Error('Role query failed')
+        return response.result.data.map((role: { id: string; name: string }) => ({ value: role.id, label: role.name || role.id }))
+      }
+      return { optionPanel: {
+        loadOptions: (keyword, page) => load(keyword ? [{ column: 'name', termType: 'like', value: `%${keyword}%` }] : [], page?.pageIndex, page?.pageSize),
+        loadSelectedOptions: ids => ids?.length ? load([{ column: 'id', termType: 'in', value: ids }], 0, ids.length, false) : Promise.resolve([]),
+      } }
+    },
+  },
   org: {
     icon: 'ApartmentOutlined',
     getName: () => i18n.global.t('AssetOwnership.organization'),
