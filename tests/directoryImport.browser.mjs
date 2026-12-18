@@ -19,16 +19,45 @@ const fixtures = {
           window.exports.push([url, form])
           return new Blob(['people'], {type: 'application/octet-stream'})
         }
+        throw new Error('Unexpected JSON import')
+      }
+    }`,
+  '@jetlinks-web-core/utils/ndjson': `
+    import { Observable } from 'rxjs'
+    export function createRuntimeNdJson() {
+      let intercept
+      return {
+        interceptors: {request: {use: handler => { intercept = handler }}},
+        post(url, form) {
         const file = form.get('file')
         window.calls.push([url, file.name])
-        if (file.name === 'samples.csv') {
-          return { success:true, result:[2,3].map(line => ({line, success:true, action:'sample'})) }
+        const config = intercept({headers: {'Content-Type':'application/json','Accept':'application/x-ndjson'}})
+        if (config.headers.has('Content-Type') || config.headers.get('Accept') !== 'application/x-ndjson') {
+          throw new Error('Incorrect multipart headers')
         }
+        const preview = url.endsWith('preview=true')
         const invalid = file.name === 'bad.csv'
-        const result = invalid
+        const result = file.name === 'samples.csv' ? [2,3].map(line => ({line, success:true, action:'sample'})) : invalid
           ? [{line: 2, name: '=unsafe', success: false, field: 'positions', error: 'ambiguous'}]
           : [{line: 2, name: 'New', success: true, action: 'create'}]
-        return { success: true, result }
+        const total = result.length
+        return new Observable(observer => {
+          const frame = (stage, processed, row) => ({stage, processed, total, result: row})
+          observer.next({status:200, result:frame('validating', 0)})
+          const finish = () => {
+            result.forEach((row, i) => observer.next(frame('validating', i + 1, preview ? row : undefined)))
+            if (!preview) {
+              observer.next(frame('writing', 0))
+              result.forEach((row, i) => observer.next(frame('writing', i + 1)))
+              result.forEach((row, i) => observer.next(frame('result', i + 1, row)))
+            }
+            if (preview || file.name !== 'stream-cut.csv') observer.next(frame('complete', total))
+            observer.complete()
+          }
+          if (file.name === 'slow.csv' && preview) window.resumeImport = finish
+          else finish()
+        })
+        }
       }
     }`,
   '@authentication-manager-ui/api/system/department': `
@@ -134,6 +163,7 @@ test('directory imports use multipart preview, error downloads, confirmation and
     await dialog.locator('input[type=file]').setInputFiles({name, mimeType:'text/csv', buffer:Buffer.from('test')})
     await ok.click()
     await dialog.locator('.ant-table-row').first().waitFor()
+    await dialog.locator('.import-progress').waitFor({state:'hidden'})
   }
   await select('org.csv')
   assert.equal(await page.evaluate(() => window.treeLoads), 1)
@@ -150,6 +180,18 @@ test('directory imports use multipart preview, error downloads, confirmation and
   assert.match(csv, /'=unsafe/)
   assert.match(csv, /岗位/)
   assert.match(csv, /多个同名项/)
+  await dialog.locator('input[type=file]').setInputFiles({name:'slow.csv', mimeType:'text/csv', buffer:Buffer.from('test')})
+  await ok.click()
+  await dialog.getByText('正在校验 0/1 行').waitFor()
+  assert.equal(await ok.isDisabled(), true)
+  await page.evaluate(() => window.resumeImport())
+  await dialog.locator('.ant-table-row').first().waitFor()
+  await dialog.locator('.import-progress').waitFor({state:'hidden'})
+  await select('stream-cut.csv')
+  await ok.click()
+  await dialog.getByText('未收到导入结果，请先刷新列表核对数据，避免重复导入').waitFor()
+  assert.equal(await page.evaluate(() => window.saved), 0)
+  assert.equal(await ok.isDisabled(), true)
   await select('good.csv')
   assert.equal(await page.evaluate(() => window.saved), 0)
   await ok.click()
@@ -159,6 +201,8 @@ test('directory imports use multipart preview, error downloads, confirmation and
     '/organization/export.csv', '/organization/import/template.xlsx',
     ['/organization/import?preview=true', 'org.csv'], ['/organization/import?preview=false', 'org.csv'],
     '/person/import/template.csv', ['/person/import?preview=true', 'samples.csv'], ['/person/import?preview=true', 'bad.csv'],
+    ['/person/import?preview=true', 'slow.csv'], ['/person/import?preview=true', 'stream-cut.csv'],
+    ['/person/import?preview=false', 'stream-cut.csv'],
     ['/person/import?preview=true', 'good.csv'], ['/person/import?preview=false', 'good.csv'],
   ])
   await mount('export')

@@ -12,6 +12,8 @@
 
 ### 组织管理原型对齐
 
+- 组织与人员导入的 `DirectoryImportDialog.vue` 使用 `api/system/directoryImport.ts` 的 NDJSON 接口消费校验、写入及最终结果。表单保留预览确认流程，只有收到完整的 `complete` 和全部行结果后才确认成功，连接中断后重新核对数据。与认证后端 #433 配套发布。Chrome 组件及人员详情 6 项测试通过，覆盖未完成校验禁用确认、断流后不触发成功和正常刷新；Core `63a893d6` 隔离生产构建通过。本地旧 Core 类型检查仍有 456 项诊断，未命中本次导入 API 或弹窗。
+
 - 人员分类对接统一目录：`person/usePersonForm.ts` 编辑时只在标签变更后提交可写选项及原始选择 `expectedTypeIds`，历史项只读。409 冲突保留输入，提示重新加载。60 项定向测试和 2 项 Chrome 组件测试通过，生产构建通过；vue-tsc 仍报 455 条既有诊断，未命中本次修改文件。未连接真实登录环境。
 
 - `views/system/Department/components/LeftTree.vue` 的组织导出与导入共用后端表头；`DirectoryImportDialog.vue`、`api/system/directoryImport.ts` 提供组织和人员 CSV/XLSX 模板下载、文件校验、逐行预览、错误明细下载和确认结果。提交成功刷新对应范围的列表及计数。59 项定向测试和 `CHROME_CHANNEL=chrome node --test tests/directoryImport.browser.mjs` 通过（真实组件、模拟接口）。`pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；无独立 lint，`pnpm exec vue-tsc --noEmit --pretty false` 仍有 455 条既有诊断，本轮文件无命中。真实登录环境尚待联调。
