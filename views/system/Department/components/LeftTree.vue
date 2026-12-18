@@ -87,7 +87,7 @@
       </a-spin>
     </div>
     <div class="left-tree-contain__footer">
-      <a-dropdown :trigger="['click']" placement="topCenter">
+      <a-dropdown :trigger="['click']" placement="top">
         <a-button block>
           <AIcon type="PlusOutlined" />
           {{ $t('components.LeftTree.755653-1') }}
