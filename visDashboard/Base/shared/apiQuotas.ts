@@ -11,6 +11,21 @@ function quotaNumber(value: unknown, allowUnlimited = false): number | undefined
   return Number.isFinite(number) && (number >= 0 || (allowUnlimited && number === -1)) ? number : undefined
 }
 
+const secondsByUnit: Record<string, number> = {
+  NANOS: 1e-9, MICROS: 1e-6, MILLIS: 1e-3, SECONDS: 1, MINUTES: 60,
+  HOURS: 3600, HALF_DAYS: 43200, DAYS: 86400, WEEKS: 604800,
+}
+
+function readBandwidthLimit(info: Record<string, unknown>): number | null {
+  const limit = quotaNumber(info.limit, true)
+  const period = quotaNumber(info.period)
+  const unit = secondsByUnit[textOf(info.periodUnit).toUpperCase()]
+  if (limit === undefined || period === undefined || typeof unit !== 'number') return null
+  if (limit <= 0) return limit
+  const rate = limit / (period * unit)
+  return Number.isFinite(rate) ? rate : null
+}
+
 /** 真正的空集合可以展示空态；畸形成功响应必须进入错误态，不能冒充尚未开通。 */
 function quotaResources(response: unknown): Record<string, unknown>[] {
   const result = resultOf(response)
@@ -39,13 +54,17 @@ export const loadQuotaRows = async (order: 'usage' | 'utilization' = 'utilizatio
       if (!metricId) throw new Error('Invalid quota metric')
       const id = `${resourceId}:${metricId}`
       const value = quotaNumber(metric.usage)
+      const bandwidth = order === 'usage' && (id === 'tenantTraffic:upstream' || id === 'tenantTraffic:downstream')
+      // 限流器用量保留为排序输入，速率上限单独展示。
+      const bandwidthLimit = bandwidth ? readBandwidthLimit(limitInfo) : undefined
       selected.set(id, {
         id,
         label: metricId === 'entityQuota' ? textOf(resource.name || resourceId) : textOf(definition.name || metricId),
         description: metricId === 'entityQuota' ? textOf(definition.name) : textOf(definition.description || resource.name),
         value,
-        failed: value === undefined,
-        limit: quotaNumber(limitInfo.limit, true) ?? null,
+        failed: value === undefined && bandwidthLimit == null,
+        limit: bandwidth ? null : quotaNumber(limitInfo.limit, true) ?? null,
+        bandwidthLimit,
         unit: textOf(definition.unit || limitInfo.unit),
         target: HOME_TARGETS.usage,
       })

@@ -7,7 +7,6 @@ import { getDeviceCount, getProductCount } from '@authentication-manager-ui/api/
 import { personPermissions } from './person/permissions'
 import { createSpaceDirectory, flattenTree, type SpaceDirectory } from './property/components/spaceDirectory'
 
-export type DepartmentTabKey = 'position' | 'person' | 'property'
 export type OwnershipKind = 'space' | 'device' | 'product'
 export type OwnershipCounts = Partial<Record<OwnershipKind, number>>
 export type EmploymentCounts = Partial<Record<'active' | 'departed', number>>
@@ -32,7 +31,7 @@ export function sumOwnershipCounts(kinds: OwnershipKind[], counts: OwnershipCoun
 }
 
 export function useDepartmentOverview(
-  scope: Ref<DepartmentScope>, organizations: Ref<PersonOrganization[]>, tabs: Readonly<Ref<{ key: DepartmentTabKey }[]>>,
+  scope: Ref<DepartmentScope>, organizations: Ref<PersonOrganization[]>, tabs: Readonly<Ref<{ key: string }[]>>,
 ) {
   const { hasPerm: canViewPeople } = usePermission(personPermissions.view)
   const menuStore = useMenuStore()
@@ -108,7 +107,7 @@ export function useDepartmentOverview(
     }).catch(() => {})
   }, { immediate: true })
 
-  const tabCounts = computed(() => ({ person: employmentCounts.value.active, position: positionCount.value,
+  const tabCounts = computed<Record<string, number | undefined>>(() => ({ person: employmentCounts.value.active, position: positionCount.value,
     property: sumOwnershipCounts(ownershipKinds.value, ownershipCounts.value) }))
   return { tabCounts, employmentCounts, ownershipCounts, ownershipKinds, spaceDirectory,
     refreshPeople: () => peopleRevision.value++, refreshPositions: () => positionRevision.value++,

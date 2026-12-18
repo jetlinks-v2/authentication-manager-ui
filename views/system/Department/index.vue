@@ -26,6 +26,8 @@
               <Property v-else-if="tab.key === 'property'" :department-id="scope.id" :organizations="organizations"
                 :ownership-counts="ownershipCounts" :ownership-kinds="ownershipKinds" :space-directory="spaceDirectory"
                 @refresh="refreshAssets" @refresh-spaces="refreshSpaces" />
+              <component v-else-if="tab.component" :is="tab.component" :organization-id="scope.id"
+                :organization-name="scope.id ? scope.title : ''" v-bind="tab.props" />
             </a-tab-pane>
           </a-tabs>
         </section>
@@ -40,19 +42,22 @@
 
 <script setup lang="ts">
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
+import type { Component } from 'vue'
 import { isNoCommunity } from '@jetlinks-web-core/utils'
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
 import { usePermission } from '@jetlinks-web/hooks'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import LeftTree from './components/LeftTree.vue'
-import { useDepartmentOverview, type DepartmentScope, type DepartmentTabKey } from './useDepartmentOverview'
+import { useDepartmentOverview, type DepartmentScope } from './useDepartmentOverview'
 
 defineOptions({ name: 'Department' })
 
 interface DepartmentTabOption {
-  key: DepartmentTabKey
+  key: string
   label: string
+  component?: Component
+  props?: Record<string, unknown>
 }
 
 const Position = defineAsyncComponent(() => import('./positions/index.vue'))
@@ -81,9 +86,9 @@ const { mergedOptions } = useRegistryOptions<DepartmentTabOption>({
   code: 'department-tabs',
 })
 const departmentTabs = computed(() => mergedOptions.value.filter(tab =>
-  tab.key === 'person' || (isNoCommunity && (tab.key === 'position' || tab.key === 'property'))))
+  tab.key === 'person' || (isNoCommunity && (tab.key === 'position' || tab.key === 'property' || tab.component))))
 
-const activeKey = ref<DepartmentTabKey | undefined>('person')
+const activeKey = ref<string | undefined>('person')
 const treeRef = ref<InstanceType<typeof LeftTree>>()
 const route = useRoute()
 const router = useRouter()
