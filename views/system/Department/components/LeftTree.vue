@@ -1,110 +1,77 @@
 <template>
   <div class="left-tree-contain">
-    <header class="left-tree-contain__header">
-      <strong>{{ $t('components.LeftTree.755653-7') }}</strong>
-    </header>
-    <a-input
-      v-model:value="searchValue"
-      class="left-tree-contain__search"
-      @change="onSearch"
-      :placeholder="$t('components.LeftTree.755653-0')"
-      allowClear
-    >
-      <template #suffix>
-        <AIcon type="SearchOutlined" />
-      </template>
-    </a-input>
+    <div class="organization-tree-toolbar">
+      <a-input v-model:value="searchValue" @change="onSearch" :placeholder="$t('components.LeftTree.755653-0')" allow-clear>
+        <template #suffix><AIcon type="SearchOutlined" /></template>
+      </a-input>
+      <j-permission-button class="organization-tree-action" type="text" shape="circle" :has-permission="`${permission}:add`"
+        :tooltip="{ title: $t('Department.organization.importOrganizations'), trigger: ['hover', 'focus'] }"
+        :aria-label="$t('Department.organization.importOrganizations')" @click="batchImportVisible = true">
+        <template #icon><AIcon type="ImportOutlined" /></template>
+      </j-permission-button>
+      <a-dropdown :trigger="['click']" :disabled="!sourceTree.length || exporting">
+        <a-tooltip :title="$t('Department.organization.exportOrganizations')" :trigger="['hover', 'focus']">
+          <a-button class="organization-tree-action" type="text" shape="circle" :disabled="!sourceTree.length"
+            :loading="exporting" :aria-label="$t('Department.organization.exportOrganizations')">
+            <template #icon><AIcon type="ExportOutlined" /></template>
+          </a-button>
+        </a-tooltip>
+        <template #overlay>
+          <a-menu>
+            <a-menu-item key="xlsx" @click="exportOrganizations('xlsx')">XLSX</a-menu-item>
+            <a-menu-item key="csv" @click="exportOrganizations('csv')">CSV</a-menu-item>
+          </a-menu>
+        </template>
+      </a-dropdown>
+    </div>
+    <a-button class="organization-scope" type="text" :class="{ 'organization-scope--active': selectedKeys[0] === ALL }"
+      @click="onSelect([ALL])">
+      <template #icon><ObjectTypeIcon type-id="org" /></template>
+      {{ $t('Department.organization.all') }}
+      <span v-if="totalPeople !== undefined" class="organization-count">{{ totalPeople }}</span>
+    </a-button>
     <div class="tree" ref="treeContainer">
       <a-spin :spinning="loading">
         <a-tree
-          v-if="treeData.length > 0"
-          :tree-data="treeData"
+          :tree-data="displayTree"
           :selected-keys="selectedKeys"
           v-model:expandedKeys="expandedKeys"
-          :show-line="{showLeafIcon: false}"
           :fieldNames="{ key: 'id' }"
           :virtual="true"
           :height="treeHeight"
           @select="onSelect"
           block-node
         >
+          <template #switcherIcon="{ expanded, isLeaf }">
+            <AIcon v-if="!isLeaf" :type="expanded ? 'DownOutlined' : 'RightOutlined'" class="organization-switcher" />
+          </template>
           <template #title="{ name, data }">
-            <div class="department-tree-item-content">
+            <div v-if="data.id === UNASSIGNED" class="department-tree-item-content">
+              <div class="title">
+                <AIcon type="UserOutlined" class="title-icon" />
+                <span>{{ $t('Department.organization.unassigned') }}</span>
+              </div>
+              <span v-if="unassignedPeople !== undefined" class="organization-count">{{ unassignedPeople }}</span>
+              <span class="organization-count-spacer" aria-hidden="true" />
+            </div>
+            <div v-else class="department-tree-item-content">
               <div class="title">
                 <ObjectTypeIcon class="title-icon" type-id="org" />
                 <j-ellipsis class="title-text">
                   {{ name }}
                 </j-ellipsis>
               </div>
-              <a-space>
-                <j-permission-button
-                  :hasPermission="`${permission}:update`"
-                  type="link"
-                  :tooltip="{
-                    title: $t('components.LeftTree.755653-2'),
-                  }"
-                  style="padding: 0"
-                  @click="openDialog(data)"
-                >
-                  <AIcon type="EditOutlined" />
-                </j-permission-button>
-                <j-permission-button
-                  :hasPermission="`${permission}:add`"
-                  v-if="data.level < 8"
-                  type="link"
-                  :tooltip="{
-                    title: $t('components.LeftTree.755653-3'),
-                  }"
-                  style="padding: 0"
-                  @click="
-                    openDialog({
-                      ...data,
-                      id: '',
-                      parentId: data.id,
-                    })
-                  "
-                >
-                  <AIcon type="PlusCircleOutlined" />
-                </j-permission-button>
-                <j-permission-button
-                  type="link"
-                  :hasPermission="`${permission}:delete`"
-                  :tooltip="{ title: $t('components.LeftTree.755653-4') }"
-                  style="padding: 0"
-                  danger
-                  :popConfirm="{
-                    title: $t('components.LeftTree.755653-5'),
-                    onConfirm: () => delDepartment(data.id),
-                  }"
-                >
-                  <AIcon type="DeleteOutlined" />
-                </j-permission-button>
-              </a-space>
+              <span v-if="counts[data.id] !== undefined" class="organization-count">{{ counts[data.id] }}</span>
+              <OrganizationRowActions :name="name" :can-add-child="data.level < 8" @action="runRowAction($event, data)" />
             </div>
           </template>
         </a-tree>
-        <CloudEmpty v-else />
       </a-spin>
     </div>
     <div class="left-tree-contain__footer">
-      <a-dropdown :trigger="['click']" placement="top" :disabled="!canAdd">
-        <j-permission-button :hasPermission="`${permission}:add`" block>
-          <AIcon type="PlusOutlined" />
-          {{ $t('components.LeftTree.755653-1') }}
-        </j-permission-button>
-        <template #overlay>
-          <a-menu>
-            <a-menu-item key="import" @click="batchImportVisible = true">
-              <AIcon type="ImportOutlined" />
-              {{ $t('components.LeftTree.755653-8') }}
-            </a-menu-item>
-            <a-menu-item key="add" @click="openDialog()">
-              <AIcon type="PlusOutlined" />
-              {{ $t('components.LeftTree.755653-1') }}
-            </a-menu-item>
-          </a-menu>
-        </template>
-      </a-dropdown>
+      <j-permission-button :has-permission="`${permission}:add`" type="dashed" block @click="openDialog()">
+        <AIcon type="PlusOutlined" /> {{ $t('Department.organization.newOrganization') }}
+      </j-permission-button>
     </div>
     <!-- 编辑弹窗 -->
     <Save
@@ -114,46 +81,65 @@
       @save="onSave"
       @close="visible = false"
     />
-    <BatchImport
+    <DirectoryImportDialog
       v-if="batchImportVisible"
-      :downloadUrlBuilder="downloadImportTemplate_api"
-      :request="batchImport_api"
+      kind="organization"
       @close="batchImportVisible = false"
-      @save="getTree"
+      @saved="getTree()"
     />
   </div>
 </template>
 
 <script setup lang="ts">
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
-import { getTreeData_api, delDepartment_api, downloadImportTemplate_api, batchImport_api } from '@authentication-manager-ui/api/system/department'
+import { getTreeData_api, delDepartment_api } from '@authentication-manager-ui/api/system/department'
 import { onlyMessage } from '@jetlinks-web/utils'
+import { Modal } from 'ant-design-vue'
 import { debounce, cloneDeep, omit } from 'lodash-es'
 import Save from './Save.vue'
+import OrganizationRowActions from './OrganizationRowActions.vue'
 import { useRoute } from 'vue-router'
 import { ArrayToTree } from '../util'
 import { useI18n } from 'vue-i18n';
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { usePermission } from '@jetlinks-web/hooks'
+import { queryOrgPersonCounts, queryPersons, type PersonOrganization } from '@authentication-manager-ui/api/system/person'
+import { personPermissions } from '../person/permissions'
+import DirectoryImportDialog from './DirectoryImportDialog.vue'
+import { downloadSheet } from '../directoryFiles'
+import type { SheetFormat } from '@authentication-manager-ui/api/system/directoryImport'
+import { ALL_ORGANIZATIONS_KEY as ALL, UNASSIGNED_ORGANIZATION_KEY as UNASSIGNED } from '../person/personDetailNavigation'
 
 defineOptions({ name: 'LeftTree' })
-const props = defineProps<{ beforeSelect?: (id: string) => boolean | Promise<boolean> }>()
 
 const { t: $t } = useI18n();
 const permission = 'system/Department'
-const { hasPerm: canAdd } = usePermission(`${permission}:add`)
+const { hasPerm: canViewPeople } = usePermission(personPermissions.view)
 const route = useRoute();
+const listRouteName = route.name
 
-const save = useRoute().query.save
+const save = route.query.save
 
-const emits = defineEmits(['change'])
+const emits = defineEmits<{
+  change: [scope: { id: string; title: string; unassigned: boolean; ids: string[]; size: number }]
+  tree: [nodes: PersonOrganization[]]
+  view: [org: { id: string; name: string }]
+  selected: [key: string | undefined]
+}>()
 const searchValue = ref('') // 搜索内容
 const loading = ref<boolean>(false) // 数据加载状态
 const sourceTree = ref<any[]>([]) // 源数据
 const treeMap = new Map() // 数据的map版本
 const treeData = ref<any[]>([]) // 展示的数据
-const selectedKeys = ref<(string | number)[]>([<string>route.query.id]) // 当前选中的项
+const displayTree = computed(() => [...treeData.value, { id: UNASSIGNED, isLeaf: true }])
+const selectedKeys = ref<(string | number)[]>([typeof route.query.id === 'string' ? route.query.id : ALL])
+let treeLoaded = false
 const expandedKeys = ref<(string | number)[]>([])
+let branchKeys = new Set<string>()
+let expandedBeforeSearch: (string | number)[] | undefined
+const counts = ref<Record<string, number>>({})
+const totalPeople = ref<number>()
+const unassignedPeople = ref<number>()
 
 // 弹窗
 const visible = ref<boolean>(false)
@@ -170,7 +156,7 @@ const { onBack } = useTabSaveSuccessBack()
 const calculateTreeHeight = () => {
   if (treeContainer.value) {
     const containerHeight = treeContainer.value.clientHeight
-    treeHeight.value = Math.max(200, containerHeight - 10)
+    treeHeight.value = containerHeight
   }
 }
 
@@ -186,29 +172,26 @@ const getTree = (cb?: Function) => {
     paging: false,
     sorts: [{ name: 'sortIndex', order: 'asc' }, { name: 'createTime', order: 'asc' }],
   } as any
-  if (searchValue.value) {
-    params.terms = [{ column: 'name$LIKE', value: `%${searchValue.value}%` }]
-  }
-
   getTreeData_api(params)
     .then((resp: any) => {
-      selectedKeys.value = selectedKeys.value.length ? selectedKeys.value : resp.result[0] ? [resp.result[0].id] : []
+      if (!resp.success || !Array.isArray(resp.result)) return
       sourceTree.value = resp.result
-      // sourceTree.value = resp.result.sort((a: any, b: any) =>
-      //   a.sortIndex === b.sortIndex
-      //     ? b.createTime - a.createTime
-      //     : a.sortIndex - b.sortIndex,
-      // ) // 报存源数据
-      handleTreeMap(resp.result) // 将树形结构转换为map结构
-      treeData.value = resp.result // 第一次不用进行过滤
-      selectedKeys.value = route.query.id ? [route.query.id as string] : treeData.value.map(i => i.id).slice(0, 1)
-      // 根据路由query参数展开父级节点
-      const targetId = route.query.id as string
-      if (targetId && treeMap.has(targetId)) {
-        const parentKeys = expandParentNodes(targetId)
-        expandedKeys.value = [...new Set([...expandedKeys.value, ...parentKeys])]
-      }
-
+      treeMap.clear()
+      handleTreeMap(resp.result)
+      treeLoaded = true
+      const nextBranches = new Set<string>()
+      for (const node of treeMap.values()) if (treeMap.has(node.parentId)) nextBranches.add(node.parentId)
+      const nextExpanded = [...(expandedBeforeSearch ?? expandedKeys.value).filter(key => nextBranches.has(String(key))),
+        ...[...nextBranches].filter(key => !branchKeys.has(key))]
+      branchKeys = nextBranches
+      expandedKeys.value = nextExpanded
+      expandedBeforeSearch = undefined
+      treeData.value = resp.result
+      applyRouteSelection()
+      applySearch()
+      emits('tree', sourceTree.value)
+      emitScope()
+      void refreshCounts()
       cb && cb()
     })
     .finally(() => {
@@ -216,13 +199,15 @@ const getTree = (cb?: Function) => {
     })
 }
 // 按名称筛选组织，并保留和展开命中节点的完整父级路径。
-const onSearch = debounce(() => {
-  const key = searchValue.value
+const onSearch = debounce(applySearch, 300)
+function applySearch() {
+  const key = searchValue.value.trim().toLowerCase()
   const treeArray = new Map()
   if (key) {
+    expandedBeforeSearch ??= [...expandedKeys.value]
     const parentKeys = new Set<string>()
     treeMap.forEach((item) => {
-      if (item.name.includes(key)) {
+      if (item.name.toLowerCase().includes(key) || item.code?.toLowerCase().includes(key)) {
         treeArray.set(item.id, item)
         expandParentNodes(item.id).forEach((parentId) => {
           const parent = treeMap.get(parentId)
@@ -236,12 +221,11 @@ const onSearch = debounce(() => {
     treeData.value = ArrayToTree(cloneDeep([...treeArray.values()]))
     expandedKeys.value = [...parentKeys]
   } else {
-    getTree()
-    treeData.value = ArrayToTree(cloneDeep([...treeMap.values()]))
-    expandedKeys.value = []
+    treeData.value = sourceTree.value
+    if (expandedBeforeSearch) expandedKeys.value = expandedBeforeSearch
+    expandedBeforeSearch = undefined
   }
-  selectedKeys.value = treeData.value.map(i => i.id).slice(0, 1)
-}, 500)
+}
 
 // 将树形数组转化为map形式，以便筛选时操作
 function handleTreeMap(_data: any[]) {
@@ -273,7 +257,7 @@ const expandParentNodes = (targetId: string) => {
   return expandKeys
 }
 // 删除部门
-const delDepartment = (id: string) => {
+const delDepartment = (id: string) =>
   delDepartment_api(id).then((resp: { success: boolean }) => {
     if (resp.success) {
       onlyMessage($t('components.LeftTree.755653-6'))
@@ -284,6 +268,12 @@ const delDepartment = (id: string) => {
       })
     }
   })
+
+function runRowAction(action: 'view' | 'edit' | 'add' | 'delete', data: any) {
+  if (action === 'view') emits('view', { id: data.id, name: data.name })
+  else if (action === 'edit') openDialog(data)
+  else if (action === 'add') openDialog({ ...data, id: '', parentId: data.id })
+  else Modal.confirm({ title: $t('components.LeftTree.755653-5'), okType: 'danger', onOk: () => delDepartment(data.id) })
 }
 
 // 刷新
@@ -314,28 +304,68 @@ const openDialog = (row: any = {}) => {
   visible.value = true
 }
 
-let selecting = false
-const onSelect = async (val: (string | number)[]) => {
-  if (!val.length || selecting || val[0] === selectedKeys.value[0]) return
-  selecting = true
+const onSelect = (val: (string | number)[]) => {
+  if (!val.length || val[0] === selectedKeys.value[0]) return
+  selectedKeys.value = val
+  emits('selected', val[0] === ALL ? undefined : String(val[0]))
+}
+
+function applyRouteSelection() {
+  if (route.name !== listRouteName) return
+  const key = typeof route.query.id === 'string' ? route.query.id : ALL
+  const next = key === UNASSIGNED || !treeLoaded || treeMap.has(key) ? key : ALL
+  if (selectedKeys.value[0] === next) return
+  selectedKeys.value = [next]
+  if (treeMap.has(next)) expandedKeys.value = [...new Set([...expandedKeys.value, ...expandParentNodes(next)])]
+}
+
+function emitScope() {
+  const key = String(selectedKeys.value[0] ?? ALL)
+  const unassigned = key === UNASSIGNED
+  const id = treeMap.has(key) ? key : ''
+  const ids = id ? [id, ...[...treeMap.keys()].filter(other => expandParentNodes(other).includes(id))] : []
+  emits('change', { id, unassigned, ids, size: id ? ids.length : treeMap.size,
+    title: id ? treeMap.get(id).name : $t(unassigned ? 'Department.organization.unassigned' : 'Department.organization.all') })
+}
+
+let countRevision = 0
+async function refreshCounts() {
+  const revision = ++countRevision
+  const ids = [...treeMap.keys()] as string[]
+  if (!canViewPeople.value) {
+    counts.value = {}
+    totalPeople.value = unassignedPeople.value = undefined
+    return
+  }
+  const batches = Array.from({ length: Math.ceil(ids.length / 200) }, (_, index) => ids.slice(index * 200, index * 200 + 200))
+  const [all, unassigned, ...organizations] = await Promise.all([
+    queryPersons({ departed: false }, { pageSize: 1 }).then(result => result.result.total).catch(() => undefined),
+    queryPersons({ departed: false, unassigned: true }, { pageSize: 1 }).then(result => result.result.total).catch(() => undefined),
+    ...batches.map(batch => queryOrgPersonCounts(batch).then(result => result.success ? result.result : {}).catch(() => ({}))),
+  ])
+  if (revision !== countRevision) return
+  totalPeople.value = all
+  unassignedPeople.value = unassigned
+  counts.value = Object.assign({}, ...organizations)
+}
+
+const exporting = ref(false)
+async function exportOrganizations(format: SheetFormat) {
+  if (exporting.value || !sourceTree.value.length) return
+  exporting.value = true
   try {
-    if (props.beforeSelect && !(await props.beforeSelect(String(val[0])))) return
-    selectedKeys.value = val
+    await downloadSheet('organization', format, false)
+  } catch {
+    onlyMessage($t('Department.sheet.downloadFailed'), 'error')
   } finally {
-    selecting = false
+    exporting.value = false
   }
 }
 
-watch(
-  () => selectedKeys.value,
-  (n) => {
-    const id = n?.[0]
-    emits('change', id, treeMap.get(id)?.name)
-  },
-  {
-    immediate: true,
-  },
-)
+watch(selectedKeys, emitScope, { immediate: true })
+watch(() => [route.name, route.query.id], applyRouteSelection)
+watch(canViewPeople, () => void refreshCounts())
+defineExpose({ refreshCounts })
 
 onMounted(() => {
   getTree(save ? openDialog : undefined)
@@ -350,6 +380,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  onSearch.cancel()
+  countRevision++
   if (treeContainer.value) {
     resizeObserver.unobserve(treeContainer.value)
   }
@@ -361,7 +393,8 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: .5rem;
+  padding: .75rem;
 
   &__header {
     display: flex;
@@ -386,8 +419,11 @@ onUnmounted(() => {
 
   .tree {
     flex: 1;
+    position: relative;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden;
+
+    :deep(> .ant-spin-nested-loading) { position: absolute; inset: 0; }
   }
 
   .tree:has(.cloud-empty) {
@@ -404,12 +440,54 @@ onUnmounted(() => {
     }
   }
 }
+.organization-tree-toolbar {
+  --organization-action-size: 2rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--organization-action-size));
+  align-items: center;
+  gap: .25rem;
+
+  :deep(.organization-tree-action.ant-btn) {
+    width: var(--organization-action-size);
+    min-width: 0;
+    height: var(--organization-action-size);
+    padding: 0;
+    border-radius: 50%;
+    background: var(--shell-control-bg, #eef0f2);
+    color: var(--shell-btn-icon-ink, #53596d);
+
+    .anticon { font-size: 1rem; }
+    &:not(:disabled):is(:hover, :focus-visible) {
+      background: var(--shell-control-hover, #e3e7eb);
+      color: var(--shell-btn-default-ink, #24293b);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--jet-theme-primary, #1677ff);
+      outline-offset: 2px;
+    }
+    &:disabled {
+      background: var(--shell-btn-disabled-bg, #f3f4f7);
+      color: var(--shell-btn-disabled-ink, #969ba9);
+    }
+  }
+}
+.left-tree-contain__footer :deep(.ant-btn-dashed) { background: transparent; box-shadow: none; }
+.organization-switcher { font-size: .625rem; color: var(--ant-text-color-secondary); }
+.organization-scope {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  justify-content: flex-start;
+}
+.organization-scope--active { background: var(--ant-primary-1, #e6f4ff); color: var(--ant-primary-color); }
+.organization-count { margin-left: auto; color: var(--ant-text-color-secondary); font-variant-numeric: tabular-nums; }
+.organization-count-spacer { width: 24px; flex: none; }
 .department-tree-item-content {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 1.5625rem;
-  gap: 0.75rem;
+  min-height: 1.875rem;
+  gap: .375rem;
 
   .title {
     display: flex;
@@ -428,16 +506,13 @@ onUnmounted(() => {
       min-width: 0;
     }
   }
-  .func-btn {
-    font-size: var(--fs-14);
-    //width: 5rem;
-  }
 }
 
 :deep(.ant-tree-treenode) {
   width: 100%;
   .ant-tree-node-content-wrapper {
     flex: 1 1 auto;
+    min-width: 0;
   }
 }
 </style>

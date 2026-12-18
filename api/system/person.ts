@@ -17,7 +17,18 @@ export interface PersonRecord extends Partial<PersonDraft> {
   positionIds?: string[]
   positionId?: string
   positions?: PersonPosition[]
+  types?: PersonType[]
+  organizations?: PersonOrganization[]
+  organizationAssigned?: boolean
+  departed?: boolean
+  accounts?: PersonUser[]
+  qualificationCount?: number
 }
+
+export interface PersonOrganization { id: string; name: string; parentId?: string; children?: PersonOrganization[] }
+export interface NewPersonAccount { username: string; password: string }
+
+export interface PersonType { id: string; name: string; writable?: boolean }
 
 export interface PersonDetail extends Omit<PersonRecord, 'positionId' | 'positionIds'> {
   avatar?: string
@@ -52,7 +63,14 @@ export interface PersonQualification extends PersonQualificationDraft {
   personId: string
 }
 
-export interface PersonScope { orgId: string; positionId?: string; excludePositionId?: string }
+export interface PersonScope {
+  orgId: string
+  positionId?: string
+  excludePositionId?: string
+  organizationIds?: string[]
+  unassigned?: boolean
+  departed?: boolean
+}
 export interface PersonPosition { id: string; name: string; orgId?: string; orgName?: string; fullName?: string }
 export const personPositionName = (position: PersonPosition) =>
   (position.fullName && position.fullName !== position.name ? position.fullName : undefined)
@@ -63,6 +81,7 @@ export interface PersonUser {
   name?: string
   username: string
   linked?: boolean
+  status?: number
 }
 
 export interface PersonQuery {
@@ -95,12 +114,32 @@ async function queryPage<T>(path: string, query: PersonQuery | RelatedObjectQuer
   return response
 }
 
-export function queryPersons({ orgId, positionId, excludePositionId }: Partial<PersonScope>, query: PersonQuery, options?: QueryOptions) {
-  const terms: ConditionFilterTerm[] = query.terms?.length ? [{ terms: query.terms }] : []
-  if (orgId || positionId) terms.push({ column: 'id$person-position', value: { orgId, positionId }, type: 'and' })
+export function buildPersonQuery({ orgId, positionId, excludePositionId, organizationIds, unassigned, departed }: Partial<PersonScope>, query: PersonQuery) {
+  const terms: ConditionFilterTerm[] = query.terms?.length ? [{ terms: query.terms.map(mapPersonTypeTerm) }] : []
+  if (positionId) terms.push({ column: 'id$person-position', value: { orgId, positionId }, type: 'and' })
+  else if (unassigned) terms.push({ column: 'id$person-organization$none', value: true, type: 'and' })
+  else if (organizationIds?.length || orgId) terms.push({
+    column: 'id$person-organization', value: organizationIds?.length ? organizationIds : [orgId], type: 'and',
+  })
+  if (typeof departed === 'boolean') terms.push({ column: 'departed', value: departed, type: 'and' })
   if (excludePositionId) terms.push({ column: 'id$person-position$not', value: { positionId: excludePositionId }, type: 'and' })
-  return queryPage<PersonRecord>('/person/_query/detail', { ...query, terms }, options)
+  return { ...query, terms }
 }
+
+export function queryPersons(scope: Partial<PersonScope>, query: PersonQuery, options?: QueryOptions) {
+  return queryPage<PersonRecord>('/person/_query/detail', buildPersonQuery(scope, query), options)
+}
+
+function mapPersonTypeTerm(term: ConditionFilterTerm): ConditionFilterTerm {
+  if (term.terms?.length) return { ...term, terms: term.terms.map(mapPersonTypeTerm) }
+  if (term.column !== 'types') return term
+  const { termType, type, value } = term
+  if (termType === 'isnull') return { column: 'id$person-type$none', value: true, type }
+  return { column: termType === 'all' ? 'id$person-type$all' : 'id$person-type', value, type }
+}
+
+export const queryPersonTypes = (signal?: AbortSignal) =>
+  api.get<PersonType[]>('/person/types', undefined, { ...requestOptions, signal })
 
 export const getPersonDetail = (id: string, signal: AbortSignal) =>
   api.get<PersonDetail>(`/person/${encodeURIComponent(id)}/detail`, undefined, { ...requestOptions, signal })
@@ -138,11 +177,29 @@ export async function downloadPersonQualificationAttachment(id: string) {
 export const deletePerson = (id: string) =>
   api.remove<PersonRecord>(`/person/${encodeURIComponent(id)}`, undefined, requestOptions)
 
-export const createPerson = (positionIds: string[], person: PersonDraft, userIds: string[]) =>
-  api.post<PersonRecord>('/person/_create', { positionIds, person, userIds }, requestOptions)
+export const createPerson = (positionIds: string[], person: PersonDraft, userIds: string[], typeIds?: string[],
+  organizationIds?: string[], account?: NewPersonAccount) =>
+  api.post<PersonRecord>('/person/_create', {
+    positionIds, person, userIds, ...(typeIds && { typeIds }), ...(organizationIds && { organizationIds }), ...(account && { account }),
+  }, requestOptions)
 
-export async function updateOrgPerson(orgId: string, id: string, positionIds: string[] | undefined, person: PersonDraft) {
-  const response = await api.put<void>(`${orgPath(orgId)}/${encodeURIComponent(id)}`, { positionIds, person }, requestOptions)
+export async function updatePersonProfile(id: string, person: PersonDraft, organizationIds?: string[], positionIds?: string[],
+  typeIds?: string[], expectedTypeIds?: string[]) {
+  const response = await api.put<void>(`/person/${encodeURIComponent(id)}/profile`,
+    { person, organizationIds, positionIds, typeIds, expectedTypeIds }, requestOptions)
+  if (response && Number(response.status) === 409) return 'conflict'
+  return !response || response.success
+}
+
+export const setPersonDeparted = (id: string, departed: boolean) =>
+  api.put<void>(`/person/${encodeURIComponent(id)}/employment`, { departed }, requestOptions)
+
+export const queryEligiblePersonPositions = (organizationIds: string[], signal?: AbortSignal) =>
+  api.post<PersonPosition[]>('/person/eligible-positions', { organizationIds }, { ...requestOptions, signal })
+
+export async function updateOrgPerson(orgId: string, id: string, positionIds: string[] | undefined, person: PersonDraft, typeIds?: string[]) {
+  const response = await api.put<void>(`${orgPath(orgId)}/${encodeURIComponent(id)}`,
+    { positionIds, person, ...(typeIds && { typeIds }) }, requestOptions)
   return !response || response.success
 }
 
@@ -162,6 +219,9 @@ export const queryVisiblePersonPositions = (signal?: AbortSignal) =>
 
 export const queryPositionPersonCounts = (positionIds: string[]) =>
   api.post<Record<string, number>>('/position/_counts', positionIds, requestOptions)
+
+export const queryOrgPersonCounts = (organizationIds: string[]) =>
+  api.post<Record<string, number>>('/organization/_counts', organizationIds, requestOptions)
 
 export async function assignPerson(id: string, scope: PersonScope) {
   if (!scope.positionId) return false
