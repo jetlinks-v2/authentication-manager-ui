@@ -1,10 +1,27 @@
 import { request } from '@jetlinks-web/core'
 
+export interface PositionRecord {
+  id: string
+  orgId: string
+  name: string
+  description?: string
+  code?: string
+  parentId?: string
+  sortIndex?: number
+  roles?: { id: string; name: string; applicationId?: string; groupId?: string }[]
+}
+
 export const save = (orgId: string, data: any) =>  request.post(`/position/${orgId}/_create`, data)
 
 export const update = (id: string, data: any) => request.patch(`/position/${id}/_save`, data)
 
-export const detail = (id: string) => request.post('/position/_query/detail/no-paging', { terms: [{
+export function updatePosition(source: string, data: Omit<PositionRecord, 'roles'> & { roles: { id: string }[] }) {
+  return source === data.orgId
+    ? update(source, [data])
+    : request.patch(`/position/${encodeURIComponent(source)}/_move`, data)
+}
+
+export const detail = (id: string): Promise<{ success: boolean; result: PositionRecord[] }> => request.post('/position/_query/detail/no-paging', { terms: [{
     "column":"id",
     "termType":"eq",
     "value": id
@@ -19,7 +36,8 @@ export const del = (id: string, options?: { hiddenError?: boolean }) =>
 
 export const getUser = (data: any) => request.post(`/user/detail/_query`, data)
 
-export const queryPage = (data: any) => request.post('/position/_query/detail', data)
+export const queryPage = (data: any, options?: { hiddenError?: boolean; signal?: AbortSignal }) =>
+  request.post('/position/_query/detail', data, options)
 
 export const queryPageNoPage = (data?: any) => request.post('/position/_query/no-paging', data)
 

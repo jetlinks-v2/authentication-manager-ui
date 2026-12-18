@@ -1,7 +1,6 @@
 <script setup>
 import { createReusableTemplate } from '@vueuse/core'
 import { isAxiosError } from 'axios'
-
 import {useI18n} from 'vue-i18n';
 import {queryPage, del, queryPositionDetailNoPage} from '@authentication-manager-ui/api/system/positions';
 import {useMenuStore} from '@jetlinks-web-core/store';
@@ -11,178 +10,60 @@ import { personPermissions } from '../person/permissions'
 import {onlyMessage} from '@jetlinks-web/utils';
 import {queryRole_api} from "@authentication-manager-ui/api/system/user";
 import {clearPositionTreeCache, getPositionTree, getSelectedPositionOptions} from "./data";
-import PageHeader from '@jetlinks-web-core/components/PageHeader';
+import AncestorPositions from './AncestorPositions.vue'
 import {filterConditionTerms, transformConditionTerms} from '@authentication-manager-ui/views/system/conditionFilterUtils';
-
+import PositionEditor from './PositionEditor.vue'
+import DepartmentToolbar from '../components/DepartmentToolbar.vue'
 defineOptions({ name: 'Positions' })
-
 const {t: $t} = useI18n();
 const menuStore = useMenuStore();
 const permission = 'system/Department'
 const auth = useAuthStore()
 const canReadPeople = computed(() => auth.hasPermission(personPermissions.view))
-
 const props = defineProps({
   parentId: {
     type: String,
     default: '',
   },
+  organizations: { type: Array, default: () => [] },
 })
-
-const emits = defineEmits(['changeTabs'])
-
+const emits = defineEmits(['changeTabs', 'changed'])
 const columns = [
   {
-    title: 'ID',
-    dataIndex: 'id',
-    key: 'id',
-    ellipsis: true,
-    search: {
-      type: 'string',
-    },
+    title: $t('Department.organization.positionName'), dataIndex: 'name', key: 'name',
+    ellipsis: true, scopedSlots: true, search: { type: 'string', first: true },
   },
+  { title: $t('Department.organization.organization'), dataIndex: 'orgName', key: 'orgName', scopedSlots: true },
   {
-    title: $t('components.EditUserDialog.939453-3-1'),
-    dataIndex: 'name',
-    key: 'name',
-    ellipsis: true,
+    title: $t('User.index.673867-13'), dataIndex: 'roles', key: 'roles', ellipsis: true, scopedSlots: true,
     search: {
-      type: 'string',
-      first: true,
-    },
-  },
-  {
-    title: $t('User.index.673867-13'),
-    dataIndex: 'roles',
-    key: 'roles',
-    ellipsis: true,
-    search: {
-      type: 'select',
-      termFilter: ['not', 'in', 'nin'],
-      options: () =>
-          new Promise((resolve) => {
-            queryRole_api({
-              paging: false,
-              sorts: [
-                {name: 'createTime', order: 'desc'},
-                {name: 'id', order: 'desc'},
-              ],
-            }).then((resp) => {
-              resolve(
-                  resp.result.map((item) => ({
-                    label: item.name,
-                    value: item.id,
-                  })),
-              );
-            });
-          }),
-    },
-    scopedSlots: true
-  },
-  {
-    title: $t('positions.index.223804-1'),
-    dataIndex: 'parentId',
-    key: 'parentId',
-    ellipsis: true,
-    scopedSlots: true,
-    search: {
-      type: 'treeSelect',
-      termFilter: ['not', 'in', 'nin'],
-      options() {
-        // const params = props.parentId ? {
-        //   terms: [{column: 'orgId', value: props.parentId}],
-        //   sorts: [{name: 'createTime', order: 'desc'}],
-        //   paging: false
-        // } : {sorts: [{name: 'createTime', order: 'desc'}], paging: false}
-        // return queryPageNoPage(params).then(resp => {
-        //   if (resp.success) {
-        //     return resp.result.map(item => {
-        //       return {
-        //         label: item.name,
-        //         value: item.id
-        //       }
-        //     })
-        //   }
-        //   return []
-        // })
-        return getPositionTree()
-      },
-      optionPanel: {
-        loadSelectedOptions: getSelectedPositionOptions,
+      type: 'select', termFilter: ['not', 'in', 'nin'],
+      async options() {
+        const resp = await queryRole_api({
+          paging: false, sorts: [{ name: 'createTime', order: 'desc' }, { name: 'id', order: 'desc' }],
+        })
+        return resp.result.map(item => ({ label: item.name, value: item.id }))
       },
     },
   },
   {
-    title: $t('Department.person.count'),
-    dataIndex: 'personCount',
-    key: 'personCount',
-    scopedSlots: true,
-  },
-  {
-    title: $t('Save.index.551010-24'),
-    dataIndex: 'description',
-    key: 'description',
-    ellipsis: true,
+    title: $t('positions.index.223804-1'), dataIndex: 'parentId', key: 'parentId', ellipsis: true, scopedSlots: true,
     search: {
-      type: 'string',
+      type: 'treeSelect', termFilter: ['not', 'in', 'nin'], options: () => getPositionTree(),
+      optionPanel: { loadSelectedOptions: getSelectedPositionOptions },
     },
   },
+  { title: $t('Department.person.count'), dataIndex: 'personCount', key: 'personCount', scopedSlots: true },
   {
-    title: $t('User.index.673867-17'),
-    dataIndex: 'action',
-    key: 'action',
-    fixed: 'right',
-    width: 130,
-    scopedSlots: true,
+    title: $t('Save.index.551010-24'), dataIndex: 'description', key: 'description',
+    ellipsis: true, search: { type: 'string' },
   },
+  { title: $t('User.index.673867-17'), dataIndex: 'action', key: 'action', fixed: 'right', width: 130, scopedSlots: true },
 ]
-
-// 搜索参数
 const queryParams = ref({})
-// 表格
-const tableRef = ref() // 表格实例
-// const _selectedRowKeys = ref([])
+const tableRef = ref()
 const searchRef = ref()
-
-
-// 刷新列表
-const refresh = () => {
-  tableRef.value?.reload()
-}
-
-//取消选择
-// const cancelSelect = () => {
-//   _selectedRowKeys.value = []
-// }
-
-// 选择
-// const onSelect = (record, selected) => {
-//   const rowSet = new Set([..._selectedRowKeys.value])
-//
-//   if (selected) {
-//     rowSet.add(record.id)
-//   } else {
-//     rowSet.delete(record.id)
-//   }
-//
-//   _selectedRowKeys.value = [...rowSet.values()]
-// }
-
-// 全选
-// const onSelectAll = (selected, _, changeRows) => {
-//   const rowSet = new Set([..._selectedRowKeys.value])
-//
-//   changeRows.forEach((item) => {
-//     if (selected) {
-//       rowSet.add(item.id)
-//     } else {
-//       rowSet.delete(item.id)
-//     }
-//   })
-//
-//   _selectedRowKeys.value = [...rowSet.values()]
-// }
-
+const refresh = () => tableRef.value?.reload()
 const handleQuery = async (params) => {
   const orgId = props.parentId
   const roleEmptyTermTypes = []
@@ -197,43 +78,37 @@ const handleQuery = async (params) => {
     if (term.column !== 'roles') {
       return term
     }
-
     // 已选角色继续使用原有关联查询；空值条件在详情数据加载后按 roles 数组筛选。
     const {termType, value, ...rest} = term
     const relationSuffix = {
       not: '$not',
       nin: '$not',
     }[termType || ''] || ''
-
     return {
       ...rest,
       column: `id$position-role$position${relationSuffix}`,
       value: Array.isArray(value) ? value : value ? [value] : [],
     }
   })
-
   const _params = {
     ...params,
     terms: [
-      ...terms,
-      {
+      ...(terms.length ? [{ terms }] : []),
+      ...(orgId ? [{
         column: 'orgId',
         termType: 'eq',
         value: orgId,
-      }
+      }] : []),
     ]
   }
-
   if (!roleEmptyTermTypes.length) {
     return withPersonCounts(await queryPage(_params), orgId)
   }
-
   // 现有职位接口不支持角色关联的空值谓词，前端在当前组织的完整职位详情中完成筛选并恢复分页结果。
   return queryPositionDetailNoPage({..._params, paging: false}).then((resp) => {
     if (!resp.success) {
       return resp
     }
-
     const data = resp.result.filter((item) => roleEmptyTermTypes.every((termType) => {
       const hasRoles = Array.isArray(item.roles) && item.roles.length > 0
       return termType === 'notnull' ? hasRoles : !hasRoles
@@ -241,7 +116,6 @@ const handleQuery = async (params) => {
     const pageIndex = Number(params.pageIndex) || 0
     const pageSize = Number(params.pageSize) || 12
     const offset = pageIndex * pageSize
-
     return withPersonCounts({
       ...resp,
       result: {
@@ -253,7 +127,6 @@ const handleQuery = async (params) => {
     }, orgId)
   })
 }
-
 async function withPersonCounts(response, orgId) {
   const rows = response.result?.data
   if (!response.success || !canReadPeople.value || !rows?.length) return response
@@ -269,36 +142,18 @@ async function withPersonCounts(response, orgId) {
   }
   return response
 }
-
-// 搜索
-const handleParams = (e) => {
-  queryParams.value = e
-}
-
+const handleParams = (e) => { queryParams.value = e }
 const onJumpPage = (record) => {
   menuStore.jumpPage('system/Department/positions/Detail', {
     params: {
       id: record.id,
     },
     query: {
-      departmentId: props.parentId,
+      departmentId: record.orgId,
       tab: 'person'
     }
   })
 }
-
-//跳转职位详情页面
-const toPositionDetail = (data) => {
-  menuStore.jumpPage('system/Department/positions/Detail', {
-    params: {
-      id: data.id
-    },
-    query: {
-      departmentId: props.parentId
-    }
-  })
-}
-
 const deletePosition = async (id) => {
   // The shared request alert uses a generic message for HTTP 409.
   const res = await del(id, { hiddenError: true }).catch((error) => ({
@@ -308,6 +163,7 @@ const deletePosition = async (id) => {
     clearPositionTreeCache()
     onlyMessage($t('Tags.index.675027-4'))
     tableRef.value?.reload()
+    emits('changed')
     return
   }
   const status = Number(res?.status)
@@ -316,19 +172,14 @@ const deletePosition = async (id) => {
     : status === 403 ? 'Department.position.deleteForbidden' : 'Department.position.deleteFailed'
   onlyMessage($t(message), 'error')
 }
-
-//新增组织
-const handleAdd = () => {
-  menuStore.jumpPage('system/Department/positions/Detail', {
-    params: {
-      id: ':id',
-    },
-    query: {
-      departmentId: props.parentId
-    }
-  })
+const editor = shallowRef()
+const handleAdd = () => { editor.value = {} }
+const handleSaved = () => {
+  editor.value = undefined
+  clearPositionTreeCache()
+  refresh()
+  emits('changed')
 }
-
 watch(
     () => props.parentId,
     () => {
@@ -336,29 +187,25 @@ watch(
       searchRef.value?.reset?.()
     },
 )
-
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
-
 <template>
-
   <DefineEmptyCreate>
     <j-permission-button
-      v-if="parentId"
       class="authentication-system-list-page__primary-action"
       hasPermission="system/Department:bind-position"
       type="primary"
       @click="handleAdd"
     >
       <AIcon type="PlusOutlined"/>
-      {{ $t('position.index.252066-2') }}
+      {{ $t('Department.organization.newPosition') }}
     </j-permission-button>
   </DefineEmptyCreate>
   <div class="authentication-system-list-page" style="overflow-y: auto;" :key="parentId">
     <j-pro-table
       ref="tableRef"
-      class="pro-table__no-padding"
-      :columns="columns"
+      class="pro-table__no-padding position-table"
+      :columns="columns.filter(column => column.key !== 'parentId' && column.key !== 'description')"
       :request="handleQuery"
       :params="queryParams"
       :defaultParams="{
@@ -373,23 +220,26 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
         </CloudEmpty>
       </template>
       <template #headerLeftRender>
-        <a-flex gap="small">
+        <DepartmentToolbar>
           <ConditionFilter
-            class="authentication-system-list-page__filter"
+            class="department-toolbar-search"
             :columns="columns"
+            :placeholder="$t('Department.organization.positionSearch')"
             noMargin
             target="category-position"
             @change="({filter}) => handleParams(filter)"
             ref="searchRef"
           />
-          <EmptyCreateButton v-if="parentId" />
-        </a-flex>
+          <template #actions><EmptyCreateButton /></template>
+        </DepartmentToolbar>
       </template>
+      <template #name="row">
+        <a-button type="link" class="position-name" @click="onJumpPage(row)">{{ row.name }}</a-button>
+        <div v-if="row.description" class="position-description">{{ row.description }}</div>
+      </template>
+      <template #orgName="row">{{ row.orgName || '-' }}</template>
       <template #roles="slotProps">
         {{ slotProps.roles?.map(item => item.name).join(',') }}
-      </template>
-      <template #parentId="slotProps">
-        {{ slotProps.parentName || $t('comm.table.empty') }}
       </template>
       <template #personCount="slotProps">
         <a v-if="canReadPeople" @click="onJumpPage(slotProps)">{{ slotProps.personCount ?? '—' }}</a>
@@ -400,7 +250,7 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
           type="link"
           :hasPermission="`${permission}:update-position`"
           :tooltip="{ title: $t('Tags.index.675027-1') }"
-          @click="toPositionDetail(slotProps)"
+          @click="editor = { record: slotProps }"
         >
           <AIcon type="EditOutlined"/>
         </j-permission-button>
@@ -418,9 +268,14 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
         </j-permission-button>
       </template>
     </j-pro-table>
+    <AncestorPositions v-if="parentId" :key="parentId" :org-id="parentId" :organizations="organizations"
+      @saved="handleSaved" />
+    <PositionEditor v-if="editor" :record="editor.record" :parent-id="parentId" :organizations="organizations"
+      @close="editor = undefined" @saved="handleSaved" />
   </div>
 </template>
-
 <style scoped lang="less">
-
+.position-table { flex: 0 1 auto; height: auto; }
+.position-name { padding: 0; height: auto; }
+.position-description { color: var(--ant-text-color-secondary); overflow-wrap: anywhere; }
 </style>

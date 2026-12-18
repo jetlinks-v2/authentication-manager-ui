@@ -42,6 +42,7 @@ export function usePersonQualificationForm(
   }))
   const uploading = computed(() => files.value.some(file => file.status === 'uploading'))
   const uploadFailed = computed(() => !uploading.value && files.value.length !== attachments.value.length)
+  const permanent = ref(false)
   const dateError = ref<string>()
   const customRequest = createFileUploadCustomRequest(false)
 
@@ -73,7 +74,11 @@ export function usePersonQualificationForm(
 
   function submit() {
     const validFrom = draft.validFrom?.valueOf()
-    const validTo = draft.validTo?.valueOf()
+    if (!record && !permanent.value && !draft.validTo) {
+      dateError.value = 'expiryRequired'
+      return
+    }
+    const validTo = record ? draft.validTo?.valueOf() : draft.validTo?.endOf('day').valueOf()
     if (validFrom != null && validTo != null && validTo < validFrom) {
       dateError.value = 'invalidPeriod'
       return
@@ -83,15 +88,14 @@ export function usePersonQualificationForm(
     // Normalize the platform's file response to references. Access URLs and access keys never enter the record.
     onSubmit({
       name: draft.name.trim(),
-      type: draft.type.trim(),
       certificateNo: draft.certificateNo.trim(),
-      issuerName: draft.issuerName.trim(),
-      description: draft.description.trim(),
-      validFrom,
-      validTo,
+      ...(record ? {
+        type: draft.type.trim(), issuerName: draft.issuerName.trim(), description: draft.description.trim(), validFrom,
+      } : {}),
+      ...(!permanent.value && validTo != null ? { validTo } : {}),
       attachments: attachments.value,
     })
   }
 
-  return { draft, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeDate, submit }
+  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeDate, submit }
 }

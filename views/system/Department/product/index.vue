@@ -2,25 +2,26 @@
 
   <DefineEmptyCreate>
     <j-permission-button
-        v-if="parentId"
-        class="authentication-system-list-page__primary-action"
+        class="ownership-primary"
         :hasPermission="`${permission}:assert`"
         type="primary"
-        @click="dialogs.addShow = true"
+        shape="round"
+        :disabled="!organizationIds?.length"
+        @click="requestAssignment(orgId => { assignmentOrgId = orgId; dialogs.addShow = true })"
     >
         <AIcon type="PlusOutlined"/>
-        {{ $t('product.index.083446-0') }}
+        {{ $t('Department.organization.allocateProduct') }}
     </j-permission-button>
   </DefineEmptyCreate>
   <div v-bind="$attrs" class="product-container">
-    <FullPage :extraHeight="24">
       <j-pro-table
           ref="tableRef"
           class="pro-table__no-padding"
           :request="table.requestFun"
           :gridColumn="2"
           :gridColumns="[1, 2, 2]"
-          modeValue="CARD"
+          mode="TABLE"
+          mode-value="TABLE"
           :params="queryParams"
           :rowSelection="{
             selectedRowKeys: tableData._selectedRowKeys,
@@ -28,32 +29,35 @@
             onSelectAll: table.onSelectAll,
             onSelectNone: table.cancelSelect
           }"
-          :columns="columns"
+          :columns="displayColumns"
       >
         <template #emptyText>
           <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-0')">
-            <EmptyCreateButton />
           </CloudEmpty>
         </template>
         <template #headerLeftRender>
-            <a-flex gap="small" wrap="wrap" style="flex-wrap: wrap; width: 100%; min-width: 0; max-width: 100%">
-
+            <DepartmentToolbar>
+                <slot name="categories" />
+                <OwnershipSegments v-model:value="status" :label="$t('Department.organization.assignmentStatus')" :options="statuses" />
                 <ConditionFilter
-                    class="authentication-system-list-page__filter"
-                    :columns="columns"
+                    class="department-toolbar-search"
+                    :columns="displayColumns"
+                    :placeholder="$t('Department.organization.productSearch')"
                     target="category-product"
                     noMargin
-                    @change="({filter})=>queryParams = {...filter}"
+                    @change="updateSearch"
                     ref="searchRef"
                 />
-                <EmptyCreateButton v-if="parentId" />
-              <a-dropdown v-if="parentId" trigger="hover">
-                  <a-button>{{ $t('product.index.083446-1') }}</a-button>
+              <template #actions>
+                <EmptyCreateButton />
+              <a-dropdown :trigger="['click']">
+                  <a-button shape="round">{{ $t('Department.organization.batch') }} <AIcon type="DownOutlined" /></a-button>
                   <template #overlay>
                     <a-menu>
                       <a-menu-item>
                         <j-permission-button
                             :hasPermission="`${permission}:bind`"
+                            :disabled="status !== 'assigned' || !batchOwner"
                             :popConfirm="{
                                                     title: $t('product.index.083446-2'),
                                                     onConfirm: () =>
@@ -69,6 +73,7 @@
                       <a-menu-item>
                         <j-permission-button
                             :hasPermission="`${permission}:assert`"
+                            :disabled="status !== 'assigned' || !batchOwner"
                             @click="() => table.clickEdit()"
                         >
                           <AIcon
@@ -80,6 +85,7 @@
                       <a-menu-item>
                         <j-permission-button
                             :hasPermission="`${permission}:assert`"
+                            :disabled="!parentId"
                             @click="batchImportVisible = true"
                         >
                           <AIcon type="ImportOutlined"/>
@@ -89,6 +95,7 @@
                       <a-menu-item>
                         <j-permission-button
                             :hasPermission="`${permission}:assert`"
+                            :disabled="!parentId || status !== 'assigned'"
                             @click="handleBatchExport"
                         >
                           <AIcon type="ExportOutlined"/>
@@ -98,135 +105,20 @@
                     </a-menu>
                   </template>
               </a-dropdown>
-            </a-flex>
+              </template>
+            </DepartmentToolbar>
         </template>
 
-        <template #card="slotProps">
-          <CardBox
-              :value="slotProps"
-              :actions="table.getActions(slotProps, 'card')"
-              v-bind="slotProps"
-              :active="
-                            tableData._selectedRowKeys.includes(slotProps.id)
-                        "
-              @click="table.onSelectChange"
-              :status="slotProps.state?.value"
-              :statusText="slotProps.state?.text"
-              :statusNames="{
-                            online: 'processing',
-                            offline: 'error',
-                        }"
-          >
-            <template #img>
-              <slot name="img">
-                <img
-                    :src="systemImg.deviceProductImg"
-                    style="cursor: pointer"
-                />
-              </slot>
-            </template>
-            <template #content>
-              <h3 class="card-item-content-title" style='margin-bottom: 1.125rem;'>
-                {{ slotProps.name }}
-              </h3>
-              <a-row>
-                <a-col :span="12">
-                  <div class="card-item-content-text">ID</div>
-                  <j-ellipsis style="width: calc(100% - 1.25rem);">
-                    <div
-                        style="cursor: pointer"
-                        class="card-item-content-value"
-                    >
-                      {{ slotProps.id }}
-                    </div>
-                  </j-ellipsis>
-                </a-col>
-                <a-col :span="12">
-                  <div class="card-item-content-text">
-                    {{ $t('product.index.083446-5') }}
-                  </div>
-                  <j-ellipsis style="width: calc(100% - 1.25rem);">
-                    <div
-                        style="cursor: pointer"
-                        class="card-item-content-value"
-                    >
-                      {{
-                        tableData.permissionList.length &&
-                        table.getPermissLabel(
-                            slotProps.permission,
-                        )
-                      }}
-                    </div>
-                  </j-ellipsis>
-                </a-col>
-              </a-row>
-            </template>
-            <template #actions="item">
-              <a-tooltip
-                  v-bind="item.tooltip"
-                  :title="item.disabled && item.tooltip.title"
-              >
-                <a-dropdown
-                    placement="bottomRight"
-                    v-if="item.key === 'others'"
-                >
-                  <a-button>
-                    <AIcon :type="item.icon"/>
-                    <span>{{ item.text }}</span>
-                  </a-button>
-                  <template #overlay>
-                    <a-menu>
-                      <a-menu-item
-                          v-for="(o, i) in item.children"
-                          :key="i"
-                      >
-                        <a-button
-                            type="link"
-                            @click="o.onClick"
-                        >
-                          <AIcon :type="o.icon"/>
-                          <span>{{ o.text }}</span>
-                        </a-button>
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
-                <j-permission-button
-                    v-else
-                    :hasPermission="item.permission"
-                    :tooltip="item.tooltip"
-                    :pop-confirm="item.popConfirm"
-                    @click="item.onClick"
-                    :disabled="item.disabled"
-                >
-                  <AIcon :type="item.icon"/>
-                  <span v-if="item.key !== 'delete'">{{
-                      item.text
-                    }}</span>
-                </j-permission-button>
-              </a-tooltip>
-            </template>
-          </CardBox>
+        <template #name="row">
+          <a-button type="link" class="ownership-name" @click="menuStore.jumpPage('device/Product/Detail', { params: { id: row.id } })">{{ row.name }}</a-button>
         </template>
-
-        <template #permission="slotProps">
-          {{
-            tableData.permissionList.length &&
-            table.getPermissLabel(slotProps.permission)
-          }}
-        </template>
-        <template #state="slotProps">
-          <j-badge-status
-              :status="slotProps.state.value"
-              :text="slotProps.state.text"
-              :statusNames="{
-                            online: 'processing',
-                            offline: 'error',
-                        }"
-          ></j-badge-status>
-        </template>
+        <template #deviceCount="row">{{ row.deviceCount ?? '-' }}</template>
+        <template #organizationLabel="row">{{ row.organizationLabel || '-' }}</template>
         <template #action="slotProps">
-          <a-space :size="16">
+          <a-popover v-if="status === 'assigned' && matchingOwner([slotProps], parentId)" trigger="click" placement="bottomRight">
+            <a-button size="small" type="text" :aria-label="$t('Department.organization.moreActions', { name: slotProps.name })"><AIcon type="EllipsisOutlined" /></a-button>
+            <template #content>
+          <a-space direction="vertical" :size="4">
             <j-permission-button
                 v-for="i in table.getActions(slotProps, 'table')"
                 :hasPermission="i.permission"
@@ -235,21 +127,22 @@
                 :tooltip="i?.tooltip"
                 :pop-confirm="i.popConfirm"
                 @click="i.onClick"
-                :disabled="i?.disabled"
             >
               <AIcon :type="i.icon"/>
+              {{ i.text }}
             </j-permission-button>
           </a-space>
+            </template>
+          </a-popover>
         </template>
       </j-pro-table>
-    </FullPage>
 
     <div class="dialogs">
       <Assign
           v-if="dialogs.addShow"
           v-model:visible="dialogs.addShow"
           :query-columns="columns"
-          :parent-id="parentId"
+          :parent-id="assignmentOrgId"
           :all-permission="tableData.permissionList"
           asset-type="product"
           @confirm="table.addConfirm"
@@ -260,7 +153,7 @@
           v-model:visible="dialogs.editShow"
           :ids="dialogs.selectIds"
           :permission-list="dialogs.permissList"
-          :parent-id="parentId"
+          :parent-id="dialogs.editOrgId"
           :all-permission="tableData.permissionList"
           asset-type="product"
           :defaultPermission="tableData.defaultPermission"
@@ -284,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import type { ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
 import { createReusableTemplate } from '@vueuse/core'
 
@@ -293,8 +186,7 @@ import EditPermissionDialog from '../components/EditPermissionDialog.vue';
 import NextDialog from '../components/NextDialog.vue';
 import {onlyMessage} from '@jetlinks-web-core/utils/comm';
 import {
-  getDeviceOrProductList_api,
-  getPermission_api,
+  getProductOwnershipList,
   getPermissionDict_api,
   unBindDeviceOrProduct_api,
   getBindingsPermission,
@@ -304,12 +196,14 @@ import {
 } from '@authentication-manager-ui/api/system/department';
 import {intersection} from 'lodash-es';
 import {useDepartmentStore} from '@jetlinks-web-core/store/department';
-import {systemImg} from "@authentication-manager-ui/assets";
 import {useI18n} from 'vue-i18n';
 import {downloadFileByUrl} from '@jetlinks-web/utils';
 import {useMenuStore} from "@jetlinks-web-core/store";
-import PageHeader from '@jetlinks-web-core/components/PageHeader';
-import { localizeAssetPermission } from '../util';
+import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
+import DepartmentToolbar from '../components/DepartmentToolbar.vue'
+import OwnershipSegments from '../property/components/OwnershipSegments.vue'
+import { ownershipAssetTerm, useAssetAssignment, type RequestAssignment } from '../property/components/useAssetAssignment'
+import { annotateOwnershipRows, matchingOwner, readOrganizationPermissions } from '../property/components/ownershipLabels'
 
 defineOptions({ name: 'product' })
 
@@ -321,7 +215,13 @@ const departmentStore = useDepartmentStore();
 const emits = defineEmits(['openDeviceBind', 'refresh']);
 const props = defineProps<{
   parentId: string;
+  organizationIds?: string[];
+  organizations: PersonOrganization[];
+  assignedCount?: number;
+  requestAssignment: RequestAssignment;
 }>();
+const { status, statuses, refreshUnassigned } = useAssetAssignment('product', props)
+const assignmentOrgId = ref('')
 
 const columns = [
   {
@@ -392,7 +292,16 @@ const columns = [
     scopedSlots: true,
   },
 ];
+const displayColumns = [
+  { ...columns[1], title: $t('Department.index.945805-0'), scopedSlots: true },
+  { title: $t('Department.index.945805-1'), key: 'deviceCount', scopedSlots: true, width: 120 },
+  { title: $t('Department.organization.ownerOrg'), key: 'organizationLabel', scopedSlots: true, ellipsis: true },
+  { ...columns.at(-1), width: 68, fixed: undefined },
+]
 const queryParams = ref<{ terms?: ConditionTerm[] }>({});
+function updateSearch({ filter }: ConditionFilterChangePayload) {
+  queryParams.value = { ...filter }
+}
 const menuStore = useMenuStore();
 const batchImportVisible = ref(false);
 const tableRef = ref();
@@ -425,6 +334,7 @@ const table = {
       return [
         {
           permission: `${permission}:assert`,
+          text: $t('product.index.083446-12'),
           key: 'edit',
           tooltip: {title: $t('product.index.083446-12')},
           icon: 'EditOutlined',
@@ -432,6 +342,7 @@ const table = {
         },
         {
           permission: `${permission}:bind`,
+          text: $t('product.index.083446-13'),
           key: 'unbind',
           tooltip: {title: $t('product.index.083446-13')},
           popConfirm: {
@@ -448,28 +359,6 @@ const table = {
     getPermissionDict_api().then((resp: any) => {
       tableData.permissionList = resp.result;
     });
-  },
-  // 获取权限名称
-  getPermissLabel: (values: string[]) => {
-    const permissionList = tableData.permissionList;
-    if (permissionList.length < 1 || values.length < 1) return '';
-    const result = values.map((key) => {
-      const found = permissionList.find((item: any) => item.id === key);
-      return localizeAssetPermission(key, found?.name);
-    });
-    return result.filter(Boolean).join(', ');
-  },
-  // 选中
-  onSelectChange: (row: any) => {
-    const index = tableData._selectedRowKeys.indexOf(row.id);
-
-    if (index === -1) {
-      tableData._selectedRowKeys.push(row.id);
-      tableData.selectedRows.push(row);
-    } else {
-      tableData._selectedRowKeys.splice(index, 1);
-      tableData.selectedRows.splice(index, 1);
-    }
   },
   // 取消全选
   cancelSelect: () => {
@@ -514,99 +403,16 @@ const table = {
     }
   },
   // 获取并整理数据
-  getData: (params: object, parentId: string) =>
-      new Promise((resolve) => {
-        getDeviceOrProductList_api(params).then((resp) => {
-          type resultType = {
-            data: any[];
-            total: number;
-            pageSize: number;
-            pageIndex: number;
-          };
-          const {pageIndex, pageSize, total, data} =
-              resp.result as resultType;
-          const ids = data.map((item) => item.id);
-          getPermission_api('product', ids, parentId).then(
-              (perResp: any) => {
-                const permissionObj = {};
-                perResp.result.forEach((item: any) => {
-                  permissionObj[item.assetId] =
-                      item.grantedPermissions;
-                });
-                data.forEach((item) => {
-                  item.permission = permissionObj[item.id];
-                  item.state = {
-                    value:
-                        item.state === 1
-                            ? 'online'
-                            : item.state === 0
-                                ? 'offline'
-                                : '',
-                    text:
-                        item.state === 1
-                            ? $t('product.index.083446-9')
-                            : item.state === 0
-                                ? $t('product.index.083446-10')
-                                : '',
-                  };
-                });
-
-                resolve({
-                  code: 200,
-                  result: {
-                    data: data,
-                    pageIndex,
-                    pageSize,
-                    total,
-                  },
-                  status: 200,
-                });
-              },
-          );
-        });
-      }),
-  // 整理参数并获取数据
   requestFun: async (oParams: any) => {
-    if (props.parentId) {
-      const params = {
-        ...oParams,
-        sorts: [{name: 'createTime', order: 'desc'}],
-        terms: [
-          ...oParams.terms,
-          {
-            column: 'id',
-            termType: 'dim-assets',
-            value: {
-              assetType: 'product',
-              targets: [
-                {
-                  type: 'org',
-                  id: props.parentId,
-                },
-              ],
-            },
-          },
-        ],
-      };
-      const resp: any = await table.getData(params, props.parentId);
-      return {
-        code: resp.status,
-        result: resp.result,
-        status: resp.status,
-        success: true
-      };
-    } else {
-      return {
-        code: 200,
-        result: {
-          data: [],
-          pageIndex: 0,
-          pageSize: 0,
-          total: 0,
-        },
-        status: 200,
-      };
-    }
+    const currentStatus = status.value
+    const ids = props.organizationIds ?? []
+    const orgs = props.organizations
+    const orgId = props.parentId
+    if (currentStatus === 'assigned' && !ids.length) return { success: true, result: { data: [], total: 0 } }
+    const response = await getProductOwnershipList({ ...oParams, terms: [
+      ...(oParams.terms?.length ? [{ terms: oParams.terms }] : []), ownershipAssetTerm('product', ids, currentStatus),
+    ] })
+    return currentStatus === 'assigned' ? annotateOwnershipRows(response, 'product', orgs, orgId) : response
   },
   queryPermissionList: async (ids: string[]) => {
     const resp: any = await getBindingsPermission('product', ids)
@@ -620,22 +426,25 @@ const table = {
   },
   clickEdit: async (row?: any) => {
     const ids = row ? [row.id] : [...tableData._selectedRowKeys];
-    if (ids.length < 1) return onlyMessage($t('product.index.083446-15'), 'warning');
-    tableData.defaultPermission = row ? row?.permission : intersection(...tableData.selectedRows.map(
-        (item) => item.permission,
-    )) as string[]
+    const orgId = matchingOwner(row ? [row] : tableData.selectedRows, props.parentId)
+    if (!orgId || ids.length < 1) return onlyMessage($t('product.index.083446-15'), 'warning');
+    const permissions = await readOrganizationPermissions('product', ids, orgId)
+    if (!ids.every(id => permissions.get(id)?.length)) return
+    tableData.defaultPermission = intersection(...ids.map(id => permissions.get(id) ?? []))
     const _result = await table.queryPermissionList(ids)
     dialogs.selectIds = ids;
+    dialogs.editOrgId = orgId
     dialogs.permissList = _result as string[];
     dialogs.editShow = true;
   },
   clickUnBind: (row?: any) => {
     const ids = row ? [row.id] : [...tableData._selectedRowKeys];
-    if (ids.length < 1) return onlyMessage($t('product.index.083446-16'), 'warning');
+    const orgId = matchingOwner(row ? [row] : tableData.selectedRows, props.parentId)
+    if (!orgId || ids.length < 1) return onlyMessage($t('product.index.083446-16'), 'warning');
     const params = [
       {
         targetType: 'org',
-        targetId: props.parentId,
+        targetId: orgId,
         assetType: 'product',
         assetIdList: ids,
       },
@@ -656,7 +465,7 @@ const table = {
   },
   addConfirm: () => {
     onRefresh()
-    if (menuStore.hasMenu(deviceMenuCode)) {
+    if (props.parentId && menuStore.hasMenu(deviceMenuCode)) {
       dialogs.nextShow = true;
     }
   },
@@ -664,13 +473,17 @@ const table = {
 
 const onRefresh = () => {
   emits('refresh', true);
+  refreshUnassigned()
   table.refresh()
 }
+const batchOwner = computed(() => matchingOwner(tableData.selectedRows, props.parentId))
 
 table.init();
+watch(status, table.refresh)
 
 const dialogs = reactive({
   selectIds: [] as string[],
+  editOrgId: '',
   permissList: [] as string[],
   addShow: false,
   editShow: false,
@@ -738,42 +551,6 @@ const nextConfirm = () => {
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
-<style lang="less" scoped>
-.product-container {
-  :deep(.authentication-system-list-page__filter) {
-    flex: 1 1 200px;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  :deep(.ant-table td) {
-    white-space: nowrap;
-  }
-
-  :deep(.ant-table-tbody) {
-    .ant-table-cell {
-      .ant-space-item {
-        .ant-btn-link {
-          padding: 0;
-        }
-      }
-    }
-  }
-
-  .card {
-    .card-warp {
-      &.active {
-        .card-item-content-value {
-          color: #2f54eb;
-        }
-      }
-    }
-
-    .card-tools {
-      span {
-        color: #252525;
-      }
-    }
-  }
-}
+<style scoped>
+.ownership-name { padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 </style>

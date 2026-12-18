@@ -66,6 +66,16 @@ test('the six prototype steps use their business actions and the confirmed menu 
   assert.ok(subscriptions.every(item => item.polling === polling))
 })
 
+test('space quick guide step navigates to space/Situation when AreaManagement is absent', t => {
+  const { jumps, useQuickGuideSteps } = fixture(t)
+  globalThis.quickGuideFixture.menu.menuResultCache = [{ code: 'root', children: [{ code: 'space/Situation' }] }]
+  const guide = useQuickGuideSteps(() => false)
+  const space = guide.steps.value.find(step => step.key === 'space')
+  assert.ok(space)
+  guide.handleAction(space)
+  assert.deepEqual(jumps, [['space/Situation', { params: undefined, query: { action: 'create' } }]])
+})
+
 test('authorized steps cannot navigate when their routes are unavailable or in editor preview', t => {
   const { jumps, useQuickGuideSteps } = fixture(t, false)
   const guide = useQuickGuideSteps(() => false)
@@ -109,6 +119,16 @@ test('guide completion ignores removed gateway, algorithm and alarm steps', t =>
   const guide = useQuickGuideSteps(() => false)
   assert.deepEqual(guide.steps.value.map(step => step.key), ['space','device','application'])
   assert.equal(guide.showGuide.value, false)
+})
+
+test('alarm step remains available for IoT-only projects when deviceAlarm menu is granted', t => {
+  const { modules, jumps, useQuickGuideSteps } = fixture(t)
+  modules.value = { ...modules.value, edge: false, vision: false }
+  globalThis.quickGuideFixture.menu.menuResultCache = [{ code: 'root', children: [{ code: 'iot-user/device/alarm' }] }]
+  const guide = useQuickGuideSteps(() => false)
+  assert.deepEqual(guide.steps.value.map(step => step.key), ['alarm'])
+  guide.handleAction(guide.steps.value[0])
+  assert.deepEqual(jumps, [['iot-user/device/alarm', { params: undefined, query: undefined }]])
 })
 
 test('private deployment never exposes the guide or creates subscriptions, including editor previews', t => {

@@ -20,18 +20,43 @@ async function loadSpaceBindings(): Promise<number> {
   }, { hiddenError: true }))
 }
 
-/** 配置告警按视觉触发任务判断，不以是否产生过告警作为完成条件。 */
-export async function loadQuickGuideRows(): Promise<HomeRow[]> {
-  const menus = getSaasGrantedMenus()
-  const loaders: [string, HomeTarget, () => Promise<number>][] = [
-    ['space', HOME_TARGETS.space, loadSpaceBindings],
-    ['alarm', HOME_TARGETS.visionAlarm, async () => countOf(await request.post('/ai/trigger/tasks/_query', {
+/** 告警配置按已授权来源（物联告警配置 / 视觉触发任务）取并集，与项目工作台保持一致。 */
+async function loadAlarmConfigurationCount(hasDeviceAlarm: boolean, hasVisionAlarm: boolean): Promise<number> {
+  const tasks: Promise<number>[] = []
+  if (hasDeviceAlarm) {
+    tasks.push(request.post('/alarm/config/_count', { terms: [] }, { hiddenError: true }).then(countOf))
+  }
+  if (hasVisionAlarm) {
+    tasks.push(request.post('/ai/trigger/tasks/_query', {
       paging: true, pageIndex: 0, pageSize: 1,
       terms: [{ column: 'type', termType: 'eq', value: 'visualAlarm' }],
-    }, { hiddenError: true }))],
+    }, { hiddenError: true }).then(countOf))
+  }
+  const results = await Promise.allSettled(tasks)
+  let total = 0
+  let hasRejected = false
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      total += result.value
+      if (result.value > 0) return total
+    } else {
+      hasRejected = true
+    }
+  }
+  if (hasRejected) throw new Error('Alarm configuration unavailable')
+  return total
+}
+
+/** 单项失败只影响对应步骤，不能清空另一项已查到的配置状态。 */
+export async function loadQuickGuideRows(): Promise<HomeRow[]> {
+  const menus = getSaasGrantedMenus()
+  const hasDeviceAlarm = hasSaasTarget(menus, HOME_TARGETS.deviceAlarm)
+  const hasVisionAlarm = resourceRowAvailable({ id: 'alarm' }) && hasSaasTarget(menus, HOME_TARGETS.visionAlarm)
+  const loaders: Array<{ id: string; enabled: boolean; target?: HomeTarget; load: () => Promise<number> }> = [
+    { id: 'space', enabled: resourceRowAvailable({ id: 'space' }) && hasSaasTarget(menus, HOME_TARGETS.space), load: loadSpaceBindings },
+    { id: 'alarm', enabled: hasDeviceAlarm || hasVisionAlarm, load: () => loadAlarmConfigurationCount(hasDeviceAlarm, hasVisionAlarm) },
   ]
-  // 单项失败只影响对应步骤，不能清空另一项已查到的配置状态。
-  return Promise.all(loaders.filter(([id, target]) => resourceRowAvailable({ id }) && hasSaasTarget(menus, target)).map(async ([id, _target, load]) => {
+  return Promise.all(loaders.filter(item => item.enabled).map(async ({ id, load }) => {
     try { return { id, value: await load() } } catch { return { id, failed: true } }
   }))
 }
