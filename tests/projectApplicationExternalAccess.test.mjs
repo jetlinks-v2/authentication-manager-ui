@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { coreI18nPlugin } from '../../../jetlinks-web-core/tests/helpers/coreI18nPlugin.mjs'
 import { buildApplicationConfiguration, buildInitialApplicationConfiguration } from '../views/application-center/ProjectApplication/applicationConfiguration.ts'
+
 const scopeBuild = await build({
   entryPoints: [fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/application-scope.ts', import.meta.url))],
   bundle: true, write: false, format: 'esm',
@@ -164,6 +165,9 @@ test('uses GET _redirect and does not expose instance open-mode or external-url 
 test('copies the displayed application URL using the same HTTP-compatible helper as device details', async () => {
   const settings = await readFile(new URL('../views/application-center/ProjectApplication/Detail/components/ApplicationSettings.vue', import.meta.url), 'utf8')
   assert.match(settings, /import useClipboard from 'vue-clipboard3'/)
+  assert.match(settings, /<code>{{ domainDisplayValue }}<\/code>/)
+  assert.match(settings, /createApplicationAccessDisplayUrl\(application\.value\.id\)/)
+  assert.match(settings, /provider === 'third-party'\s*\? fallbackDomainUrl\.value\s*: application\.value\.domain \|\| fallbackDomainUrl\.value/)
   assert.match(settings, /await toClipboard\(domainDisplayValue\.value\)/)
 })
 
