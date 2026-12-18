@@ -59,6 +59,10 @@
         <a-select v-model:value="selectedTypeIds" mode="multiple" :options="typeOptions" :loading="typesLoading" allow-clear
           :disabled="saving || typesLoading || !types" show-search option-filter-prop="label"
           :placeholder="t('Department.person.typesPlaceholder')" />
+        <div v-if="historicalTypes.length" class="person-form__history">
+          {{ t('Department.person.historicalTypes') }}
+          <a-tag v-for="type in historicalTypes" :key="type.id">{{ type.name }}</a-tag>
+        </div>
       </a-form-item>
       <template v-if="!person">
         <a-form-item class="person-form__account" :label="t('Department.organization.loginAccount')">
@@ -107,7 +111,7 @@ const emit = defineEmits<{ close: []; saved: []; positionCreated: [] }>()
 const positionOpen = ref(false)
 const { t, form, saving, saveError, canBind, draft, trim, confirm, submit, findUsers,
   positionOptions, loadingPositions, positionLoadFailed, organizationLoading, organizationLoadFailed,
-  removedPositions, canCreateAccount, accountMode, account, canCreatePosition, organizationTree, createdPosition, selectedTypeIds } =
+  removedPositions, canCreateAccount, accountMode, account, canCreatePosition, organizationTree, createdPosition, selectedTypeIds, historicalTypes } =
   usePersonForm(props.person, props.context, () => emit('saved'), () => props.types)
 const expandedOrganizations = ref<(string | number)[]>([])
 const organizationPickerTree = computed(() => toPickerTree(organizationTree.value))
@@ -135,6 +139,15 @@ function onPositionSaved(id?: string) {
 </script>
 
 <style scoped>
+.person-form__history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--ant-color-text-secondary, #666);
+  font-size: 12px;
+}
+.person-form__history :deep(.ant-tag) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .person-form { margin-top: .75rem; }
 .person-form :deep(.ant-form-item) { margin-bottom: .875rem; }
 .person-form :deep(.ant-form-item-label) { padding-bottom: .375rem; }

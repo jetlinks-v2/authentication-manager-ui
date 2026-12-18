@@ -303,14 +303,40 @@ test('editing profile labels only shows available IDs and distinguishes unchange
     assert.deepEqual(form.selectedTypeIds.value, [])
     types.value = [customer, manager]
     assert.deepEqual(form.selectedTypeIds.value, [customer.id])
+    assert.deepEqual(form.historicalTypes.value.map(type => type.id), ['builtin:owner'])
     await form.submit()
     assert.equal(writes[0][4], undefined)
+    assert.equal(writes[0][5], undefined)
     form.selectedTypeIds.value = [manager.id]
     await form.submit()
     assert.deepEqual(writes[1][4], [manager.id])
+    assert.deepEqual(writes[1][5], [customer.id])
     form.selectedTypeIds.value = []
     await form.submit()
     assert.deepEqual(writes[2][4], [])
+    assert.deepEqual(writes[2][5], [customer.id])
+  } finally {
+    scope.stop()
+  }
+})
+
+test('stale classification changes keep the editor open and preserve the submitted selection', async () => {
+  let saved = false
+  const usePersonForm = loadPersonnelHook('usePersonForm', {
+    updatePersonProfile: async () => 'conflict',
+  })
+  const scope = vue.effectScope()
+  try {
+    const history = { id: 'retired', name: 'Retired', writable: false }
+    const person = { id: 'p', name: 'Ada', types: [history] }
+    const form = scope.run(() => usePersonForm(person, { orgId: '', positions: [] },
+      () => { saved = true }, () => [{ id: 'employee', name: 'Employee' }]))
+    form.selectedTypeIds.value = ['employee']
+    await form.submit()
+    assert.equal(saved, false)
+    assert.equal(form.saveError.value, 'Department.person.profileConflict')
+    assert.deepEqual(form.selectedTypeIds.value, ['employee'])
+    assert.deepEqual(form.historicalTypes.value, [history])
   } finally {
     scope.stop()
   }

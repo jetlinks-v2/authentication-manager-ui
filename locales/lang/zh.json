@@ -1,4 +1,6 @@
 {
+  "Department.person.historicalTypes": "历史标签（只读）",
+  "Department.person.profileConflict": "档案或标签已变更，请刷新后重新编辑",
   "Department.sheet.choose": "选择文件",
   "Department.sheet.limits": "CSV / XLSX，最多 5 MB、5000 行。保留“示例”标记的行会跳过，正式导入前请清除对应标记。",
   "Department.sheet.organizationRules": "组织 ID 可留空，由系统自动生成。组织路径以 / 分级，最多 8 级。缺少的上级自动补齐，已有组织不覆盖。",

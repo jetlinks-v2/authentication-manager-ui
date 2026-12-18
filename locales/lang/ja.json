@@ -1,4 +1,6 @@
 {
+  "Department.person.historicalTypes": "過去のタグ（読み取り専用）",
+  "Department.person.profileConflict": "プロフィールまたはタグが変更されました。更新して再編集してください。",
   "Department.sheet.choose": "ファイルを選択",
   "Department.sheet.limits": "CSV / XLSX、5 MB・5,000 行まで。「示例」の行はスキップします。登録する行はマークを消してください。",
   "Department.sheet.organizationRules": "組織 ID は空欄なら自動生成します。組織パスは / 区切りで最大 8 階層です。親組織がなければ作成し、既存の組織は変更しません。",

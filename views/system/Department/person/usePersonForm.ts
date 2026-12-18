@@ -27,7 +27,8 @@ export function usePersonForm(
   const accountMode = ref<'none' | 'new' | 'existing'>('none')
   const account = reactive({ username: '', password: '' })
   const initialPositionIds = person ? personPositionIds(person) : scope.positionId ? [scope.positionId] : []
-  const initialTypeIds = person?.types?.map(type => type.id) ?? []
+  const initialTypes = [...(person?.types ?? [])]
+  const initialTypeIds = initialTypes.filter(type => type.writable !== false).map(type => type.id)
   const initialOrgIds = person ? (person.organizations ?? []).map(org => org.id) : scope.orgId ? [scope.orgId] : []
   const draft = reactive<PersonDraft & { organizationIds: string[]; positionIds: string[]; userIds: string[]; typeIds: string[] }>({
     name: person?.name ?? '',
@@ -40,6 +41,8 @@ export function usePersonForm(
     typeIds: [...initialTypeIds],
   })
   const availableTypeIds = computed(() => new Set(getTypes()?.map(type => type.id)))
+  const historicalTypes = computed(() => initialTypes.filter(type => type.writable === false ||
+    (type.writable === undefined && getTypes() && !availableTypeIds.value.has(type.id))))
   const selectedTypeIds = computed({
     get: () => draft.typeIds.filter(id => availableTypeIds.value.has(id)),
     set: (ids: string[]) => { draft.typeIds = ids },
@@ -176,14 +179,23 @@ export function usePersonForm(
       const positionIds = [...draft.positionIds]
       const changed = initialPositionIds.length !== positionIds.length || initialPositionIds.some(id => !positionIds.includes(id))
       const orgChanged = initialOrgIds.length !== draft.organizationIds.length || initialOrgIds.some(id => !draft.organizationIds.includes(id))
-      const typesChanged = initialTypeIds.length !== draft.typeIds.length || initialTypeIds.some(id => !draft.typeIds.includes(id))
-      const typeIds = typesChanged ? [...draft.typeIds] : undefined
+      const original = initialTypeIds.filter(id => availableTypeIds.value.has(id))
+      const selected = selectedTypeIds.value
+      const typesChanged = original.length !== selected.length || original.some(id => !selected.includes(id))
+      const typeIds = typesChanged ? [...selected] : undefined
+      // Prefer the server snapshot, even if a provider was withdrawn while the editor was open.
+      const expectedTypeIds = typesChanged && person ? initialTypes
+        .filter(type => type.writable ?? availableTypeIds.value.has(type.id)).map(type => type.id) : undefined
       const response = person
         ? { success: await updatePersonProfile(person.id, data, orgChanged ? [...draft.organizationIds] : undefined,
-            changed ? positionIds : undefined, typeIds), result: undefined, status: undefined }
+            changed ? positionIds : undefined, typeIds, expectedTypeIds), result: undefined, status: undefined }
         : await createPerson(positionIds, data, canBind.value && accountMode.value === 'existing' ? [...draft.userIds] : [], typeIds,
             [...draft.organizationIds], accountMode.value === 'new' ? { username: account.username.trim(), password: account.password } : undefined)
       if (disposed) return
+      if (response?.success === 'conflict') {
+        saveError.value = 'Department.person.profileConflict'
+        return
+      }
       if (!response?.success) {
         saveError.value = !person && Number(response?.status) === 409
           ? 'Department.person.createUserConflict' : 'Department.person.saveFailed'
@@ -192,8 +204,9 @@ export function usePersonForm(
       onlyMessage(t('Department.person.saved', { name: data.name }))
       onSaved()
     } catch (error) {
-      if (!disposed) saveError.value = !person && isPersonUserConflict(error)
-        ? 'Department.person.createUserConflict' : 'Department.person.saveFailed'
+      if (!disposed) saveError.value = isPersonUserConflict(error)
+        ? person ? 'Department.person.profileConflict' : 'Department.person.createUserConflict'
+        : 'Department.person.saveFailed'
     } finally {
       saving.value = false
     }
@@ -202,6 +215,6 @@ export function usePersonForm(
   return {
     t, form, saving, saveError, canBind, draft, trim, confirm, submit, findUsers,
     positionOptions, loadingPositions, positionLoadFailed, organizationLoading, organizationLoadFailed, removedPositions,
-    canCreateAccount, canCreatePosition, accountMode, account, organizationTree, createdPosition, selectedTypeIds,
+    canCreateAccount, canCreatePosition, accountMode, account, organizationTree, createdPosition, selectedTypeIds, historicalTypes,
   }
 }

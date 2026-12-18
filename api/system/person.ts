@@ -28,7 +28,7 @@ export interface PersonRecord extends Partial<PersonDraft> {
 export interface PersonOrganization { id: string; name: string; parentId?: string; children?: PersonOrganization[] }
 export interface NewPersonAccount { username: string; password: string }
 
-export interface PersonType { id: string; name: string }
+export interface PersonType { id: string; name: string; writable?: boolean }
 
 export interface PersonDetail extends Omit<PersonRecord, 'positionId' | 'positionIds'> {
   avatar?: string
@@ -183,9 +183,11 @@ export const createPerson = (positionIds: string[], person: PersonDraft, userIds
     positionIds, person, userIds, ...(typeIds && { typeIds }), ...(organizationIds && { organizationIds }), ...(account && { account }),
   }, requestOptions)
 
-export async function updatePersonProfile(id: string, person: PersonDraft, organizationIds?: string[], positionIds?: string[], typeIds?: string[]) {
+export async function updatePersonProfile(id: string, person: PersonDraft, organizationIds?: string[], positionIds?: string[],
+  typeIds?: string[], expectedTypeIds?: string[]) {
   const response = await api.put<void>(`/person/${encodeURIComponent(id)}/profile`,
-    { person, organizationIds, positionIds, typeIds }, requestOptions)
+    { person, organizationIds, positionIds, typeIds, expectedTypeIds }, requestOptions)
+  if (response && Number(response.status) === 409) return 'conflict'
   return !response || response.success
 }
 

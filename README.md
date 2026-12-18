@@ -12,6 +12,8 @@
 
 ### 组织管理原型对齐
 
+- 人员分类对接统一目录：`person/usePersonForm.ts` 编辑时只在标签变更后提交可写选项及原始选择 `expectedTypeIds`，历史项只读。409 冲突保留输入，提示重新加载。60 项定向测试和 2 项 Chrome 组件测试通过，生产构建通过；vue-tsc 仍报 455 条既有诊断，未命中本次修改文件。未连接真实登录环境。
+
 - `views/system/Department/components/LeftTree.vue` 的组织导出与导入共用后端表头；`DirectoryImportDialog.vue`、`api/system/directoryImport.ts` 提供组织和人员 CSV/XLSX 模板下载、文件校验、逐行预览、错误明细下载和确认结果。提交成功刷新对应范围的列表及计数。59 项定向测试和 `CHROME_CHANNEL=chrome node --test tests/directoryImport.browser.mjs` 通过（真实组件、模拟接口）。`pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；无独立 lint，`pnpm exec vue-tsc --noEmit --pretty false` 仍有 455 条既有诊断，本轮文件无命中。真实登录环境尚待联调。
 - 组织表格使用组织 ID，留空自动生成，不使用组织编码。成员工具栏的 `person/PersonExportButton.vue` 复用列表的 `buildPersonQuery`，通过 `POST /person/export.{format}` 导出当前筛选结果或其中跨页勾选的人员。保留人员 ID 可直接回导更新原档案，名称参考列不参与导入。两种模板各含两条示例，保留“示例”标记会自动跳过，仅示例时不可确认。导入上限为 5 MB、5000 行。上述 Chrome 测试已覆盖筛选、选中 ID、两种下载格式和示例跳过；后端往返测试见认证模块 `docs/plans/person-management.md`。
 
