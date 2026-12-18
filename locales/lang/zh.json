@@ -2,7 +2,7 @@
   "Department.person.historicalTypes": "历史标签（只读）",
   "Department.person.profileConflict": "档案或标签已变更，请刷新后重新编辑",
   "Department.sheet.choose": "选择文件",
-  "Department.sheet.limits": "CSV / XLSX，最多 5 MB、5000 行。保留“示例”标记的行会跳过，正式导入前请清除对应标记。",
+  "Department.sheet.limits": "CSV / XLSX，最多 5 MB、5000 行。",
   "Department.sheet.organizationRules": "组织 ID 可留空，由系统自动生成。组织路径以 / 分级，最多 8 级。缺少的上级自动补齐，已有组织不覆盖。",
   "Department.sheet.personRules": "回导时保留人员 ID 更新原档案，名称参考列不参与导入。新增时人员 ID 留空，姓名和组织必填，已有账号将关联或更新档案。组织填路径或 ID，岗位和标签填唯一名称或 ID，多值用分号分隔。填写的组织会替换原归属。新开账号需填“是”和初始密码。",
   "Department.sheet.errors": "下载错误明细",

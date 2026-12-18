@@ -2,7 +2,7 @@
   "Department.person.historicalTypes": "Previous tags (read only)",
   "Department.person.profileConflict": "The profile or its tags changed. Refresh and edit again.",
   "Department.sheet.choose": "Choose file",
-  "Department.sheet.limits": "CSV / XLSX, up to 5 MB and 5,000 rows. Rows marked 示例 are skipped. Clear the marker to import a row.",
+  "Department.sheet.limits": "CSV / XLSX, up to 5 MB and 5,000 rows.",
   "Department.sheet.organizationRules": "Leave the organization ID blank to generate one. Separate up to 8 levels with /. Missing parents are created. Existing organizations are skipped.",
   "Department.sheet.personRules": "Keep person IDs to update profiles. Reference columns are ignored. For new profiles leave the ID blank and enter name and organization. Existing logins link or update profiles. Use paths or IDs for organizations, unique names or IDs for positions and tags, separated by semicolons. Entered organizations replace memberships. New logins require yes and an initial password.",
   "Department.sheet.errors": "Download errors",
