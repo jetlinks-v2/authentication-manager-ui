@@ -5,6 +5,7 @@ import {exportPermission_api} from "@authentication-manager-ui/api/system/permis
 import { ownershipDimensionFilters } from './views/application-center/ProjectApplication/ownershipSelectors'
 import objectPresentations from './objectPresentations'
 import { assetRelationMaintainer } from '@jetlinks-web-core/components/AssetRelationEditor'
+import { useSaasRecent } from './visDashboard/Base/Saas/useSaasRecent'
 
 export default {
   objectPresentations,
@@ -14,6 +15,9 @@ export default {
     runtimeMonitor,
     getTreeData_api,
     exportPermission_api
+  },
+  hooks: {
+    useSaasRecent
   },
   components: {
     // 概览与告警仪表盘共用同一处理流程，通过公开注册入口复用。
