@@ -27,7 +27,7 @@
           {{ $t('components.AddDeviceOrProductDialog.314014-1') }}
         </div>
       </div>
-      <Customize v-if="activeKey === 'customize'" ref="typeRef" v-bind="props" :productIds="productIds" :bulkBool="bulkBool" :bulkList="bulkList" />
+      <Customize v-if="activeKey === 'customize'" ref="typeRef" v-bind="props" :productIds="productIds ?? []" :bulkBool="bulkBool" :bulkList="bulkList" />
       <All v-else-if="activeKey === 'all'" ref="typeRef" v-bind="props" :bulkBool="bulkBool" :bulkList="bulkList" :request="bindAssetsApi"/>
       <Org v-else-if="activeKey === 'org'" ref="typeRef" v-bind="props" :bulkBool="bulkBool" :bulkList="bulkList" :request="bindAssetsApi"/>
   </a-modal>
@@ -61,7 +61,7 @@ const props = defineProps<{
   parentId: string;
   allPermission: dictType;
   assetType: 'product' | 'device';
-  productIds: array
+  productIds?: string[]
 }>();
 // 弹窗相关
 const loading = ref(false);

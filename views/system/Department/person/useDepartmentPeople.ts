@@ -6,12 +6,13 @@ import type { ConditionFilterChangePayload } from '@jetlinks-web-core/components
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import {
   changePersonUsers, queryPersons as requestPersons, queryPersonUserCandidates, queryPersonUsers,
-  deletePerson, getPersonDetail, isPersonUserConflict, queryPersonPositions, personPositionIds,
-  type PersonPosition, type PersonQuery, type PersonRecord, type PersonScope, type PersonUser,
+  deletePerson, getPersonDetail, isPersonUserConflict, queryPersonPositions, queryPersonTypes, setPersonDeparted,
+  type PersonPosition, type PersonQuery, type PersonRecord, type PersonScope, type PersonType, type PersonUser,
 } from '@authentication-manager-ui/api/system/person'
 import { personPermissions } from './permissions'
+import type { EmploymentFilter } from './personDetailNavigation'
 
-export function useDepartmentPeople(scope: PersonScope) {
+export function useDepartmentPeople(scope: PersonScope, onChanged?: () => void, initialEmployment: EmploymentFilter = 'active') {
   const { t } = useI18n()
   const auth = useAuthStore()
   const viewUserPermissions = [personPermissions.viewUsers, personPermissions.bindUser]
@@ -21,12 +22,18 @@ export function useDepartmentPeople(scope: PersonScope) {
   const canViewUsers = computed(() => auth.hasPermission(viewUserPermissions))
   const editor = ref<{ person?: PersonRecord }>()
   const userTarget = ref<PersonRecord>()
-  const qualificationTarget = ref<PersonRecord>()
   const table = ref<{ reload: () => void }>()
+  const employment = ref<EmploymentFilter>(initialEmployment)
+  const hiddenColumns = ref<string[]>([])
+  const selectedIds = ref<string[]>([])
   const params = ref<PersonQuery>({})
   const loadFailed = ref(false)
   const positions = ref<PersonPosition[]>([])
   const positionsFailed = ref(false)
+  const personTypes = ref<PersonType[]>()
+  const typesFailed = ref(false)
+  const typesLoading = ref(false)
+  let typesRequest: AbortController | undefined
   const deletingId = ref<string>()
   const loadingEditorId = ref<string>()
   let editorRequest: AbortController | undefined
@@ -34,22 +41,65 @@ export function useDepartmentPeople(scope: PersonScope) {
   onScopeDispose(() => {
     disposed = true
     editorRequest?.abort()
+    typesRequest?.abort()
   })
   const defaultQuery: PersonQuery = { sorts: [{ name: 'createTime', order: 'desc' }, { name: 'id', order: 'asc' }] }
 
   const columns = computed(() => [
-    { title: t('Department.person.name'), dataIndex: 'name', key: 'name', ellipsis: true, search: { type: 'string' } },
-    ...(!scope.positionId ? [{ title: t('Department.person.position'), dataIndex: 'positionId', key: 'positionId', scopedSlots: true }] : []),
-    { title: t('Department.person.telephone'), dataIndex: 'telephone', key: 'telephone', ellipsis: true, search: { type: 'string' } },
-    { title: t('Department.person.email'), dataIndex: 'email', key: 'email', ellipsis: true, search: { type: 'string' } },
-    { title: t('Department.person.description'), dataIndex: 'description', key: 'description', ellipsis: true },
+    { title: t('Department.person.name'), dataIndex: 'name', key: 'name', scopedSlots: true, search: { type: 'string' } },
+    { title: t('Department.organization.organization'), dataIndex: 'organizations', key: 'organizations', scopedSlots: true },
+    {
+      title: t('Department.person.types'), dataIndex: 'types', key: 'types', scopedSlots: true,
+      search: {
+        type: 'select', defaultTermType: 'in',
+        options: personTypes.value?.map(type => ({ value: type.id, label: type.name })) ?? [],
+        optionPanel: { multiple: true },
+        termOptions: [
+          { value: 'in', label: t('Department.person.typesAny'), isArray: true },
+          { value: 'all', label: t('Department.person.typesAll'), isArray: true },
+          { value: 'isnull', label: t('Department.person.typesNone'), isNullary: true },
+        ],
+        isBtw: ['all'],
+      },
+    },
+    ...(!scope.positionId ? [{ title: t('Department.organization.positions'), dataIndex: 'positionId', key: 'positionId', scopedSlots: true }] : []),
+    { title: t('Department.organization.qualifications'), dataIndex: 'qualificationCount', key: 'qualificationCount', scopedSlots: true },
+    { title: t('Department.organization.loginAccount'), dataIndex: 'accounts', key: 'accounts', scopedSlots: true },
     { title: t('Department.person.actions'), dataIndex: 'action', key: 'action', scopedSlots: true, width: '11rem' },
   ])
 
   function queryPersons(query: PersonQuery, options?: { signal?: AbortSignal }) {
     loadFailed.value = false
-    return requestPersons(scope, query, options)
+    return requestPersons({ ...scope, departed: employment.value === 'departed' }, query, options)
   }
+
+  async function loadTypes() {
+    if (!canView.value || disposed) return
+    typesRequest?.abort()
+    const controller = new AbortController()
+    typesRequest = controller
+    typesLoading.value = true
+    typesFailed.value = false
+    try {
+      const response = await queryPersonTypes(controller.signal)
+      if (controller.signal.aborted) return
+      if (!response?.success || !Array.isArray(response.result)) throw new Error('Failed to load person types')
+      personTypes.value = response.result
+    } catch {
+      if (!controller.signal.aborted) typesFailed.value = true
+    } finally {
+      if (typesRequest === controller) typesLoading.value = false
+    }
+  }
+
+  watch(canView, allowed => {
+    if (allowed) void loadTypes()
+    else {
+      typesRequest?.abort()
+      personTypes.value = undefined
+      typesFailed.value = false
+    }
+  }, { immediate: true })
 
   watch([() => scope.orgId, canView], async ([orgId, allowed], _, onCleanup) => {
     if (!orgId || !allowed) return
@@ -66,8 +116,18 @@ export function useDepartmentPeople(scope: PersonScope) {
   }, { immediate: true })
 
   function search({ filter }: ConditionFilterChangePayload) {
+    selectedIds.value = []
     params.value = { terms: filter.terms }
   }
+
+  function changeEmployment() {
+    selectedIds.value = []
+    refresh()
+  }
+
+  watch([() => scope.orgId, () => scope.positionId, () => scope.unassigned], () => {
+    selectedIds.value = []
+  })
 
   function refresh() {
     table.value?.reload()
@@ -94,14 +154,23 @@ export function useDepartmentPeople(scope: PersonScope) {
       if (request.signal.aborted) return
       if (!response.success || !response.result) throw new Error('Failed to load person detail')
       const detail = response.result
-      // Editing from an organization changes that organization's assignments only.
-      editor.value = { person: { ...detail, positionIds: detail.positions
-        .filter(position => (position.orgId ?? detail.organization?.id) === scope.orgId)
-        .map(position => position.id) } }
+      editor.value = { person: detail }
     } catch {
       if (!request.signal.aborted) onlyMessage(t('Department.person.detailFailed'), 'error')
     } finally {
       if (editorRequest === request) loadingEditorId.value = undefined
+    }
+  }
+
+  async function updateEmployment(person: PersonRecord, departed: boolean) {
+    if (!canSave.value) return
+    try {
+      const response = await setPersonDeparted(person.id, departed)
+      if (response && !response.success) throw new Error('Employment update failed')
+      refresh()
+      onChanged?.()
+    } catch {
+      onlyMessage(t('Department.person.saveFailed'), 'error')
     }
   }
 
@@ -119,9 +188,9 @@ export function useDepartmentPeople(scope: PersonScope) {
       }
       if (editor.value?.person?.id === person.id) editor.value = undefined
       if (userTarget.value?.id === person.id) userTarget.value = undefined
-      if (qualificationTarget.value?.id === person.id) qualificationTarget.value = undefined
       onlyMessage(t('Department.person.deleted', { name }))
       refresh()
+      onChanged?.()
     } catch (error) {
       if (disposed) return
       const message = isAxiosError(error) && error.response?.status === 403
@@ -138,18 +207,18 @@ export function useDepartmentPeople(scope: PersonScope) {
       editor.value = undefined
     }
     if (!view || !viewUsers) userTarget.value = undefined
-    if (!view) qualificationTarget.value = undefined
   })
   watch([() => scope.orgId, () => scope.positionId], () => {
     editorRequest?.abort()
     editor.value = undefined
-    qualificationTarget.value = undefined
   })
 
   return {
-    t, viewUserPermissions, canView, canSave, canDelete, canViewUsers, editor, userTarget, qualificationTarget,
+    t, viewUserPermissions, canView, canSave, canDelete, canViewUsers, editor, userTarget,
     deletingId, loadingEditorId, newPerson, editPerson, removePerson,
     table, params, loadFailed, defaultQuery, columns, positions, positionsFailed, queryPersons, search, refresh, onSaved,
+    personTypes, typesFailed, typesLoading, loadTypes, employment, updateEmployment,
+    hiddenColumns, selectedIds, changeEmployment,
   }
 }
 
@@ -157,8 +226,7 @@ export function usePersonUsers(person: PersonRecord) {
   const { t } = useI18n()
   const auth = useAuthStore()
   const canUnbind = computed(() => auth.hasPermission(personPermissions.bindUser))
-  const positionId = computed(() => personPositionIds(person)[0])
-  const canBind = computed(() => Boolean(positionId.value) && canUnbind.value)
+  const canBind = computed(() => !person.departed && canUnbind.value)
   const showCandidates = ref(false)
   const loadFailed = ref(false)
   const saving = ref(false)

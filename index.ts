@@ -89,7 +89,13 @@ const getExtraRoutesMap = () => {
         code: 'positions/Detail',
         url: '/positions/Detail/:id',
         name: '职位详情'
-      }
+      },
+      {
+        code: 'person/Detail',
+        url: '/person/Detail/:id',
+        name: i18n.global.t('Department.person.detail.title'),
+        component: () => import('./views/system/Department/person/Detail/index.vue')
+      },
     ],
     'application-center/ProjectApplication': [
       {

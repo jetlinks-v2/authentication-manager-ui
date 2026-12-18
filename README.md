@@ -15,13 +15,61 @@
 
 可在模块目录执行 `node --experimental-webstorage --localstorage-file=<临时文件> --test tests/departmentUserPermissions.test.mjs tests/departmentPositionCondition.test.mjs tests/personQualificationForm.test.mjs tests/userRoleSelection.test.mjs tests/menuSettingOwners.test.mjs`。在目标环境使用受限账号复核跨组织任职、账号关联及资质文件。
 
+### 组织管理原型对齐
+
+- 组织与人员导入的 `DirectoryImportDialog.vue` 使用 `api/system/directoryImport.ts` 的 NDJSON 接口消费校验、写入及最终结果。表单保留预览确认流程，只有收到完整的 `complete` 和全部行结果后才确认成功，连接中断后重新核对数据。与认证后端 #433 配套发布。Chrome 组件及人员详情 6 项测试通过，覆盖未完成校验禁用确认、断流后不触发成功和正常刷新；Core `63a893d6` 隔离生产构建通过。本地旧 Core 类型检查仍有 456 项诊断，未命中本次导入 API 或弹窗。
+
+- 人员分类对接统一目录：`person/usePersonForm.ts` 编辑时只在标签变更后提交可写选项及原始选择 `expectedTypeIds`，历史项只读。409 冲突保留输入，提示重新加载。60 项定向测试和 2 项 Chrome 组件测试通过，生产构建通过；vue-tsc 仍报 455 条既有诊断，未命中本次修改文件。未连接真实登录环境。
+
+- `views/system/Department/components/LeftTree.vue` 的组织导出与导入共用后端表头；`DirectoryImportDialog.vue`、`api/system/directoryImport.ts` 提供组织和人员 CSV/XLSX 模板下载、文件校验、逐行预览、错误明细下载和确认结果。提交成功刷新对应范围的列表及计数。59 项定向测试和 `CHROME_CHANNEL=chrome node --test tests/directoryImport.browser.mjs` 通过（真实组件、模拟接口）。`pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过；无独立 lint，`pnpm exec vue-tsc --noEmit --pretty false` 仍有 455 条既有诊断，本轮文件无命中。真实登录环境尚待联调。
+- 组织表格使用组织 ID，留空自动生成，不使用组织编码。成员工具栏的 `person/PersonExportButton.vue` 复用列表的 `buildPersonQuery`，通过 `POST /person/export.{format}` 导出当前筛选结果或其中跨页勾选的人员。保留人员 ID 可直接回导更新原档案，名称参考列不参与导入。两种模板各含两条示例，保留“示例”标记会自动跳过，仅示例时不可确认。导入上限为 5 MB、5000 行。上述 Chrome 测试已覆盖筛选、选中 ID、两种下载格式和示例跳过；后端往返测试见认证模块 `docs/plans/person-management.md`。
+
+- 岗位绑定角色由 `views/system/Department/positions/PositionEditor.vue` 和 `Detail/index.vue` 通过 `PositionRoleSelector.vue` 复用用户管理角色树。全局角色按分组展示，应用角色按应用展示，已选应用角色显示应用名前缀。仍按角色 ID 多选和保存，保留已绑定但不在当前候选中的角色，不修改共享表单组件或后端权限。
+- 岗位角色验证通过 48 项定向测试及认证模块生产构建。隔离浏览器用模拟数据验证新增、编辑回显、跨分支同名角色选择、受限角色保留及提交 ID。模块无独立 lint 脚本，`pnpm exec vue-tsc --noEmit --pretty false` 仍有 468 条诊断，包括原岗位详情页的类型问题。真实账号的角色目录与保存授权待联调。
+
+- 上级岗位在 `views/system/Department/positions/index.vue` 的当前组织岗位表下方单列「上级组织已创建的岗位」。沿组织树从直属上级到根组织，复用 `api/system/positions.ts` 查询可见岗位，按岗位 ID 去重，同名提示来源组织。仅按实际组织归属展示，移除列表的「全公司通用」标签及 `PositionEditor.vue` 中对应的勾选项，不改后端字段或迁移历史数据。当前组织无岗位也显示有结果的补充区，切换组织清除旧结果，保持主表搜索、分页、计数和原详情入口不变。
+- 点击上级岗位名打开右侧抽屉，展示名称、创建时间、说明、所属组织、绑定角色。按岗位 ID 通过 `api/system/person.ts` 分页读取有权查看的任职人员，展示总数、姓名、组织和状态。当前账号能直接查看该岗位所属组织且具备原有 `system/Department:update-position` 权限时，允许编辑岗位和增删绑定角色，通过岗位弹窗保存并刷新。其余情况仅展示获准读取的内容，不扩大查询和写入权限。通过 AncestorPositions.vue 和 AncestorPositionDrawer.vue 展示，useAncestorPositions.ts 处理组织路径、岗位去重、过期响应和人员分页。创建时间从 /position/_query/no-paging 按岗位 ID 补查。
+- 上级岗位验证通过 32 项定向测试（含 tests/ancestorPositions.test.mjs）及运行端认证模块生产构建。隔离浏览器用模拟接口验证同名来源、抽屉、编辑保存归属、刷新、只读、关闭和 375px 宽度。模块无独立 lint 脚本，pnpm exec vue-tsc --noEmit --pretty false 仍有 470 条其他文件诊断，本次改动文件无诊断。真实账号的组织可见范围、角色选择和保存授权、主表空态布局仍待联调。
+
+- 方案：沿用 `views/system/Department/` 左树右表的主从工作区。左树默认展开，用小箭头折叠，展示各组织及下级的在职人数；行悬停或键盘聚焦才显示更多操作，沿用现有编辑、新建子组织和删除权限。树区域填满可用高度、内部滚动，「新建组织」贴底，使用原型的无灰底虚线按钮。
+- 左树工具栏：`components/LeftTree.vue` 的搜索框右侧使用等宽浅灰圆形按钮区分组织导入和导出，悬停或键盘聚焦时显示操作名称；导入保留新增权限校验，组织树为空时禁用导出。按钮权限及组织管理定向测试通过，模板和 LESS 编译通过，类型检查未报左树诊断。未单独重跑模块生产构建，登录后外观待复核。
+- 右侧：仅保留「成员 / 岗位 / 数据归属」三个计数页签，使用紧凑分段样式和清晰的表格分隔线。组织资料仍通过具体组织的更多操作查看或编辑，保留原有资料授权与保存能力。成员、岗位复用 `ConditionFilter`，收窄搜索区，新增按钮靠右；窄屏时工具行换行。
+- 数量：左树复用 `/organization/_counts`，成员页签与在职计数一致，已离职单独统计。岗位数量按岗位表查询范围统计，数据归属合计使用空间、设备、产品各自的可见记录数；不受当前分页和临时搜索影响，切换组织或相应增删后更新。查询失败或无权限不显示为 0，禁止复制原型示例数字。
+- 弹窗：`person/PersonForm.vue` 按原型重排姓名、联系方式、组织与岗位、人员标签、登录账号；复用可搜索的默认展开组织树，组织独立多选、不联动勾选下级，先选组织再开放现有上下级岗位候选。`positions/PositionEditor.vue` 和右侧新增、分配相关弹窗补齐空字段占位，保留岗位多角色及现有字段校验。
+- 人员表单：新增和编辑在 `views/system/Department/person/PersonForm.vue` 共用「添加组织」树和可移除的组织标签，人员标签改用与岗位一致的可搜索、可清空多选下拉框。统一隐藏说明并保留已有值，开通和关联账号仅在新增时提供。新增时从具体组织进入默认选中该组织，从全部组织进入不预选。编辑沿用原组织校验、岗位联动和保存范围。30 项定向测试与模块生产构建通过，隔离浏览器用模拟数据验证新增和编辑的标签搜索、多选、回显、移除与清空。无独立 lint 脚本，pnpm exec vue-tsc --noEmit --pretty false 仍有 468 条其他文件诊断，人员表单无诊断。未在真实环境保存。
+- 岗位新建、编辑弹窗与详情基本信息通过 `positions/PositionTreeField.vue` 复用 `person/PersonSelectionField.vue` 的标签和添加按钮。组织树单选必填，角色多选，保留角色分组及不可编辑的已绑定角色。详情编辑原本没有编码的岗位无需补填编码。未换组织仍走 `_save`；换组织时 `api/system/positions.ts` 调用 `PATCH /position/{原组织ID}/_move`，目标组织使用请求体的 `orgId`。依赖认证服务同步更新。人员页签以已保存组织为准。
+- 岗位选择验证：59 项定向测试及 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过。用已安装的 Chrome 设置 `CHROME_CHANNEL=chrome` 后执行 `node --test tests/positionEditor.browser.mjs`，真实弹窗配模拟接口验证了组织默认值、必填、换组、角色搜索与移除、保存请求、冲突保留和重试。模块没有独立 lint 脚本。`pnpm exec vue-tsc --noEmit --pretty false` 仍有 455 条其他文件诊断，改动文件无诊断。真实登录环境的详情页、列表刷新及权限联调待验。
+- 数据归属：`property/index.vue` 将空间、设备、产品分段切换与当前分类的筛选同排，分配和批量操作放右侧。设备、产品用现有 `dim-assets` 查询区分已分配与未分配：已分配限制在当前组织或可见组织集合；未分配指没有组织绑定的可读资产，不把其他组织的已分配资产算进去。设备、产品在「全部组织」下先选目标组织，再打开原有分配弹窗；批量解绑或编辑权限须能确定共同的现有归属。设备的空间路径、所属组织和产品的设备数分别使用可读关系与产品详情数据；关系不可读时不推断归属。未新增会先绑定再解除原归属的非原子迁移操作。
+- 边界与验证：只改运行端认证模块，不调整全局导航、运营端、后端接口或登录授权。45 项专项测试和模块生产构建通过；模块类型检查仍有其他文件的诊断，本节涉及的组织管理文件没有诊断。已登录运行端验证组织树高度、三页签计数、更多菜单、资料入口和人员弹窗初始状态；后续运行端连接中断，最终的数据归属、岗位工具栏及跨组织多选需在服务恢复后做页面复验，不提交真实数据。
+
+#### 分配空间
+
+- 入口：在 `views/system/Department/property/index.vue` 中仅让设备、产品沿用前置组织弹窗。`property/components/Spaces.vue` 的工具栏和行操作共用一个分配弹窗。全部组织下，上方单选组织，下方选空间，选定组织后才开放空间树；已有具体组织时直接展示空间树。
+- 选择与提交：`property/components/useSpaceOwnership.ts` 复用现有空间树，支持搜索和跨层多选，父子独立勾选。已直接分配的节点禁选，保留层级及可选子节点。切换目标组织清空旧选择，行操作首次确定组织时预选可分配的当前空间。沿用现有绑定接口、权限与继承规则。
+- 验证：组织管理及按钮权限等 29 项测试通过，覆盖切换组织、行预选、搜索后保留勾选、提交 ID 与成功刷新。运行端根目录执行 `pnpm build:modules authentication-manager-ui` 通过。Chrome 隔离加载实际 Spaces 组件和模拟数据，验证单弹窗、禁选父节点、跨层多选提交及固定组织直接展示树。模块 `vue-tsc --noEmit -p tsconfig.json` 仍有 All.vue、Customize.vue 等其他文件报错，本次修改的源码无诊断。模块和宿主未提供 lint 脚本，未执行独立 lint。登录环境的真实绑定和列表刷新待复验。
+
+#### 人员详情维护证书
+
+- 目标与范围：运行端认证模块 `views/system/Department/person/`。在 `index.vue` 将盾牌及证书数量链接指向同一人员详情的资质页签，姓名仍进概况。`Detail/index.vue` 支持刷新定位及原路径返回，沿用查、改、删权限。
+- 布局：沿用人员摘要和页签，在 `PersonQualificationPanel.vue` 中展示「证书」卡片、记录或「还没有证书」、通栏虚线「＋ 添加证书」。点击后原位展开，右下角取消或添加。保留记录查看、编辑、删除和附件下载。
+- 新增：`PersonQualificationForm.vue` 仅展示证书、有效期至（可勾长期有效）、编号和证书照片，后两项选填。证书可从当前人员已有的可读证书名称中选择，也能输入新名称。长期有效不传 validTo，指定日期按当天结束保存。保留原编辑字段和历史数据。暂未定位独立资质类型目录，不新增菜单、后端接口、派单规则或提醒承诺。
+- 验证：人员、组织、岗位和按钮权限定向测试 37 项通过，覆盖日期、上传失败、路由和历史编辑。运行端根目录 `pnpm build:modules authentication-manager-ui` 通过。Chrome 隔离加载实际人员详情、Vue Router 和模拟接口，验证资质直达、页签切换保留组织、空态、四项表单、长期有效、保存刷新计数、名称选择及只读权限。模块 `vue-tsc --noEmit -p tsconfig.json` 仍有共享 Core 等文件诊断，人员目录未报错。模块及宿主无独立 lint 脚本。登录环境中列表点击、实际上传、保存及返回刷新待复验。
+
+#### 人员详情入口与未分配组织位置
+
+- 组织树：在 `views/system/Department/components/LeftTree.vue` 中把「未分配组织」作为可见树列表最后一行，与节点一起滚动；仅「新建组织」固定在底部。未分配仍沿用原有统计和筛选，不参与组织总数、组织数据和导出；不改变默认展开、搜索和节点菜单。
+- 人员详情：姓名链接通过 `index.ts` 的 `system/Department` 扩展路由打开 `views/system/Department/person/Detail/index.vue`，不另加全局菜单。扩展路由显式懒加载详情组件，避免运行端自动扫描缺少该页面时只显示标题。概况展示人员标签、所属组织、岗位、账号与联系方式，已分配但不可见的组织不会被标为未分配。列表盾牌和证书数量链接均以 `tab=qualifications` 直达详情资质页签，按权限维护证书。返回恢复组织与在职/离职筛选；从岗位详情进入时返回该岗位的人员页签。列表铅笔仍打开原有编辑弹窗，保存行为不变。
+- 数据与权限：概况复用 `GET /person/{personId}/detail`，资质复用按人查询；详情按既有人员查看权限和后端数据范围控制，直接进入链接不绕过鉴权。工号、入职日期、合同到期、主兼职组织、直属上级及「手上的事」不使用原型样例、备注推断或假数量；只在有明确配置或业务来源时接入，本次不改后端、任务模块或审批逻辑。
+- 验证：`tests/personDetail.test.mjs` 与组织、资质及权限相关测试共 65 项通过，覆盖隐藏路由、直达与返回、过期请求、详情只读权限和列表编辑入口。目标模块 Vite 构建通过（本次进程临时跳过缺少 `@assistant-ui/tap/standalone-shim` 的无关 AI 插件，未修改 Vite 配置）；模块 `vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json` 仍有其他代码的类型诊断，详情、成员、左树和路由入口无诊断，无独立 lint 脚本。运行端未登录，短树/长树实屏、铅笔弹窗及受限账号回归待登录复核。
+- 白屏修复复验：30 项人员详情、组织及权限相关测试通过。缺少自动扫描入口时，使用真实注册配置装配路由并渲染详情正文；本地 Vite 已返回修复后的路由和详情组件，入口文件没有类型诊断。文档中心页头顺序测试在分支原版入口上也失败，不属于此改动。未重跑生产构建，登录后的真实人员数据待复核。
+
 ## 组织资料扩展
 
 contracts/organization.ts 公开语义点位 entity:org:information。业务模块按 core 的 entityFormExtensions/fieldRenderers 契约贡献字段组，无需修改组织页面；后端授权元数据决定可读字段与可写能力。接入方式见 [实体表单扩展](../../jetlinks-web-core/src/entity-form/README.md)。
 
 views/system/Department/information/ 统一展示基础资料、声明式依附表和动态 schema。身份模型 entityEdit 是唯一资料保存委托，逐字段 edit 必须与它匹配且指向可用动作；其他委托字段仅展示，不推导第二个保存入口。对象类型为 org，资产权限类型为 organization，菜单为 system/Department。parentId/sortIndex 仍在原组织弹窗维护；创建与结构修改沿原组织 API，一次合并已授权创建值或扩展补丁。已有组织未修改扩展草稿时，扩展元数据加载或失败可省略扩展内容，继续原结构修改；创建与待提交扩展草稿仍需有效元数据。实例 sourceOperations 决定依附组的 create/update 阶段，空字段不表示不存在。
 
-人员为默认页签，社区版提供人员和资料，其他版本按注册结果展示职位与属性。切换组织、页签或离开路由时检查未保存的资料。菜单 view/add/update 增加 relation 传输权限，部署时应同步菜单权限定义；原组织 owner 和 schema 授权仍独立校验，不自动授予真实用户数据权限。
+人员为默认页签，其他页签按版本和注册结果展示；各版本通过组织节点的更多操作打开资料。关闭资料弹窗或离开路由时检查未保存的草稿。菜单 view/add/update 增加 relation 传输权限，部署时应同步菜单权限定义；原组织 owner 和 schema 授权仍独立校验，不自动授予真实用户数据权限。
 
 ## 应用列表卡片英文文案精简与状态防换行
 

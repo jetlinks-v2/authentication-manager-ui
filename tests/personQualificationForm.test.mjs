@@ -17,6 +17,7 @@ const { usePersonQualificationForm } = module.exports
 test('parallel upload events preserve each result and save just the file references', () => {
   const uploads = []
   const form = usePersonQualificationForm(undefined, draft => uploads.push(draft))
+  form.permanent.value = true
   form.draft.name = ' Electrician '
   const pending = (uid, name) => ({ uid, name, status: 'uploading' })
   const first = pending('one', 'first.pdf')
@@ -60,4 +61,21 @@ test('the date form validates the period and retains a stored date on a clear ev
   form.changeDate('validTo', dayjs(2000))
   form.submit()
   assert.deepEqual([dates[0].validFrom, dates[0].validTo], [1000, 2000])
+})
+
+test('new certificates require an expiry choice and never submit hidden legacy fields', () => {
+  const saved = []
+  const form = usePersonQualificationForm(undefined, draft => saved.push(draft))
+  form.draft.name = 'Certificate'
+  form.submit()
+  assert.equal(form.dateError.value, 'expiryRequired')
+  assert.equal(saved.length, 0)
+  const day = require('dayjs')('2027-01-05')
+  form.changeDate('validTo', day)
+  form.submit()
+  const expected = { name: 'Certificate', certificateNo: '', attachments: [] }
+  assert.deepEqual(saved[0], { ...expected, validTo: day.endOf('day').valueOf() })
+  form.permanent.value = true
+  form.submit()
+  assert.deepEqual(saved[1], expected)
 })
