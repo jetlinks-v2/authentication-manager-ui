@@ -2,7 +2,7 @@
   "Department.person.historicalTypes": "過去のタグ（読み取り専用）",
   "Department.person.profileConflict": "プロフィールまたはタグが変更されました。更新して再編集してください。",
   "Department.sheet.choose": "ファイルを選択",
-  "Department.sheet.limits": "CSV / XLSX、5 MB・5,000 行まで。「示例」の行はスキップします。登録する行はマークを消してください。",
+  "Department.sheet.limits": "CSV / XLSX、5 MB・5,000 行まで。",
   "Department.sheet.organizationRules": "組織 ID は空欄なら自動生成します。組織パスは / 区切りで最大 8 階層です。親組織がなければ作成し、既存の組織は変更しません。",
   "Department.sheet.personRules": "再取込時は人物 ID で更新し、参考列は無視します。新規は ID を空欄にし、氏名と組織を入力してください。既存アカウントは関連付けまたは更新します。組織はパスか ID、役職とタグは一意の名称か ID を ; で区切ります。指定した組織で所属を置き換えます。新規アカウントには yes と初期パスワードが必要です。",
   "Department.sheet.errors": "エラーをダウンロード",
