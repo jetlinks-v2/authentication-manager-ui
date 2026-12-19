@@ -10,7 +10,7 @@ import { useSaasRecent } from './visDashboard/Base/Saas/useSaasRecent'
 export default {
   objectPresentations,
   assetDimensionFilters: ownershipDimensionFilters,
-  objectRelationMaintainers: { 'asset:org': assetRelationMaintainer },
+  objectRelationMaintainers: { 'asset:org': assetRelationMaintainer, 'asset:user': assetRelationMaintainer, 'asset:role': assetRelationMaintainer },
   apis: {
     runtimeMonitor,
     getTreeData_api,
