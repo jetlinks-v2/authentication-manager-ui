@@ -31,7 +31,7 @@ function fixture(initialGrants = [], action) {
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: key => grants.value.includes(key) }) },
     '@jetlinks-web-core/store/user': { useUserStore: () => ({ userInfo: { id: 'user' } }) },
     '@jetlinks-web-core/components/AssetOwnershipCondition': { createAssetOwnershipField: () => ({}) },
-    '../../../components/AssetOwnership': { createOwnershipCreatorSelector() {} },
+    './ownershipSelectors': { createOwnershipCreatorSelector() {} },
     './applicationModel': { getApplicationProviderOptions: () => [] },
     './useApplicationDeletion': { useApplicationDeletion: () => ({ deletingApplicationIds: new Set(), deleteApplication: async ({ id }) => { actionsCalled.push(['remove', id]); return true } }) },
     './useApplicationOpenGuard': { useApplicationOpenGuard: () => ({ openingApplicationIds: ref([]), openApplication() {} }) },

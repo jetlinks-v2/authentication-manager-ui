@@ -12,7 +12,7 @@ import { useProjectApplication } from './useProjectApplication'
 import type { ProjectApplication } from './types'
 import { createAssetOwnershipField } from '@jetlinks-web-core/components/AssetOwnershipCondition'
 import { useUserStore } from '@jetlinks-web-core/store/user'
-import { createOwnershipCreatorSelector } from '../../../components/AssetOwnership'
+import { createOwnershipCreatorSelector } from './ownershipSelectors'
 import { getApplicationProviderOptions } from './applicationModel'
 
 /** 编排应用列表、筛选和创建后的刷新，复用现有应用服务及访问检查。 */

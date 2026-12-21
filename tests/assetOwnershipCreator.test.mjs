@@ -14,11 +14,10 @@ const fixture = (options = {}) => {
   const messages = Object.fromEntries(['zh','en','ja'].map(language => [language,
     JSON.parse(readFileSync(resolve(root, `locales/lang/${language}.json`),'utf8'))]))
   const calls = []
-  const roleCalls = []
   const organizationCalls = []
   const module = { exports: {} }
   const { code } = transformSync(readFileSync(resolve(root,
-    'components/AssetOwnership/ownershipSelectors.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })
+    'views/application-center/ProjectApplication/ownershipSelectors.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })
   new Function('require', 'exports', 'module', code)(id => {
     if (id === '@jetlinks-web-core/locales') return {__esModule:true,default:{global:{t:key=>messages[locale.value][key] || key}}}
     if (id.endsWith('/system/user')) return { getUserList_api: async params => {
@@ -31,10 +30,6 @@ const fixture = (options = {}) => {
         { id: 'root', name: '华东', children: [{ id: 'child', name: '研发' }] },
       ] }
     } }
-    if (id.endsWith('/system/role')) return { getRoleList_api: async params => {
-      roleCalls.push(params)
-      return { success: options.success !== false, result: { data: [{ id: 'viewer', name: '查看人员' }] } }
-    } }
     if (id.endsWith('.vue')) return {}
     throw new Error(`Unexpected import: ${id}`)
   }, module.exports, module)
@@ -42,7 +37,7 @@ const fixture = (options = {}) => {
   const registrationCode = transformSync(readFileSync(resolve(root, 'register.ts'), 'utf8'), { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'exports', 'module', registrationCode)(id => {
     if (id === 'vue') return vue
-    if (id === './components/AssetOwnership') return module.exports
+    if (id.endsWith('/ownershipSelectors')) return module.exports
     if (id === './runtimeMonitor') return {}
     if (id === './objectPresentations') return {__esModule:true,default:{}}
     if (id === '@jetlinks-web-core/components/AssetRelationEditor') return {assetRelationMaintainer:{}}
@@ -52,7 +47,6 @@ const fixture = (options = {}) => {
   }, registration.exports, registration)
   return { locale, api: module.exports.createOwnershipCreatorSelector().optionPanel, calls,
     organizationApi: module.exports.createOwnershipOrganizationSelector().optionPanel, organizationCalls,
-    roleApi: module.exports.ownershipDimensionFilters.role.createSelector().optionPanel, roleCalls,
     resources: registration.exports.default }
 }
 
@@ -82,23 +76,6 @@ test('creator directory is lazy and uses server search with the requested page',
     { column: 'name', termType: 'like', value: '%张%' },
     { column: 'username', termType: 'like', value: '%张%', type: 'or' },
   ])
-})
-
-test('user and role assignment reuse lazy dimension selectors and preserve server paging and restoration', async () => {
-  const { resources, roleApi, roleCalls } = fixture()
-  assert.ok(resources.objectRelationMaintainers['asset:user'])
-  assert.ok(resources.objectRelationMaintainers['asset:role'])
-  assert.equal(roleCalls.length, 0)
-  assert.deepEqual(await roleApi.loadOptions('查看', { pageIndex: 3, pageSize: 10 }), [{ value: 'viewer', label: '查看人员' }])
-  assert.equal(roleCalls[0].pageIndex, 3)
-  assert.equal(roleCalls[0].pageSize, 10)
-  assert.deepEqual(roleCalls[0].terms, [{ column: 'name', termType: 'like', value: '%查看%' }])
-  await roleApi.loadSelectedOptions(['viewer'])
-  assert.equal(roleCalls[1].paging, false)
-  assert.deepEqual(roleCalls[1].terms, [{ column: 'id', termType: 'in', value: ['viewer'] }])
-  await roleApi.loadSelectedOptions([])
-  assert.equal(roleCalls.length, 2)
-  await assert.rejects(fixture({ success: false }).roleApi.loadOptions('x'), /Role query failed/)
 })
 
 test('creator names are queried only by explicit IDs and an empty selection makes no request', async () => {

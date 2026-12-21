@@ -12,7 +12,7 @@ const { transformSync } = require('esbuild')
 const module = { exports: {} }
 const { code } = transformSync(
   readFileSync(
-    resolve(import.meta.dirname, '../components/AssetOwnership/useOwnershipOrganizationTree.ts'),
+    resolve(import.meta.dirname, '../views/application-center/ProjectApplication/useOwnershipOrganizationTree.ts'),
     'utf8'
   ),
   { loader: 'ts', format: 'cjs' }
@@ -22,7 +22,7 @@ const { useOwnershipOrganizationTree } = module.exports
 const overflowModule = { exports: {} }
 const overflowCode = transformSync(
   readFileSync(
-    resolve(import.meta.dirname, '../components/AssetOwnership/useSelectedTagOverflow.ts'),
+    resolve(import.meta.dirname, '../views/application-center/ProjectApplication/useSelectedTagOverflow.ts'),
     'utf8'
   ),
   { loader: 'ts', format: 'cjs' }
@@ -45,7 +45,7 @@ test('long labels and changing available width change the visible prefix without
 test('organization selector compiles through the actual development setup-name plugin', async () => {
   const filename = resolve(
     import.meta.dirname,
-    '../components/AssetOwnership/OwnershipOrganizationTree.vue'
+    '../views/application-center/ProjectApplication/OwnershipOrganizationTree.vue'
   )
   const source = readFileSync(filename, 'utf8')
   const transformed = setupNamePlugin().transform(source, filename)
@@ -58,7 +58,7 @@ test('organization selector compiles through the actual development setup-name p
 test('embedded organization selection delegates its summary to the host and keeps single/multiple tree behavior', async (t) => {
   const filename = resolve(
     import.meta.dirname,
-    '../components/AssetOwnership/OwnershipOrganizationTree.vue'
+    '../views/application-center/ProjectApplication/OwnershipOrganizationTree.vue'
   )
   const descriptor = parse(readFileSync(filename, 'utf8'), { filename }).descriptor
   const script = compileScript(descriptor, { id: 'organization-tree', inlineTemplate: true })

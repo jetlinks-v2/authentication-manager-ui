@@ -25,7 +25,7 @@ const fixtures = {
   '@jetlinks-web-core/store/user': "export const useUserStore = () => ({ userInfo: { id: 'user' } });",
   '@jetlinks-web-core/components/AssetOwnershipCondition': "export const createAssetOwnershipField = () => ({ dataIndex: 'id' });",
   'vue-router': 'export const useRoute = () => ({ query: {} }); export const useRouter = () => ({ replace() {} });',
-  '../../../components/AssetOwnership': 'export const createOwnershipCreatorSelector = () => {};',
+  './ownershipSelectors': 'export const createOwnershipCreatorSelector = () => {};',
   './useApplicationOpenGuard': "import { ref } from 'vue'; export const useApplicationOpenGuard = () => ({ openingApplicationIds: ref([]), openApplication() {} });",
   './applicationUserService': 'export const bindProjectUsersToBusinessApplication = () => {}; export const loadBusinessApplicationUsers = () => []; export const unbindProjectUsersFromBusinessApplication = () => {}; export const updateBoundBusinessApplicationUser = () => {};',
   './applicationRoleService': 'export const deleteBusinessApplicationRoleEntity = () => {}; export const loadBusinessApplicationRoles = () => []; export const saveBusinessApplicationRole = () => {};',

@@ -3698,9 +3698,5 @@
   "resourceDashboard.tenantDomain.uploaded": "Certificate uploaded",
   "resourceDashboard.tenantDomain.validateCname": "Verify DNS",
   "packages.ProjectHome.bandwidthLimit": "Rate limit",
-  "packages.ProjectHome.unlimitedBandwidth": "No rate limit",
-  "OwnershipDimensions": {
-    "user": "Users",
-    "role": "Roles"
-  }
+  "packages.ProjectHome.unlimitedBandwidth": "No rate limit"
 }

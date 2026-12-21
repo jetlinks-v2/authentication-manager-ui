@@ -3710,9 +3710,5 @@
   "packages.ProjectHome.saasBillingNextExpiry": "更新後の有効期限（予定）：{date}",
   "packages.ProjectHome.saasBillingQuota": "利用枠",
   "packages.ProjectHome.saasBillingEnterprisePreview": "エンタープライズ版の利用枠の例",
-  "packages.ProjectHome.saasBillingUnlimited": "無制限",
-  "OwnershipDimensions": {
-    "user": "ユーザー",
-    "role": "ロール"
-  }
+  "packages.ProjectHome.saasBillingUnlimited": "無制限"
 }
