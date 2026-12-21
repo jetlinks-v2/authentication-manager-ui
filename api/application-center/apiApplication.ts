@@ -31,6 +31,7 @@ export interface ApiApplication {
   provider?: string
   integrationModes?: Array<string | EnumValue>
   apiServer?: ApiServerConfig
+  configurations?: Record<string, unknown>
   state?: string | EnumValue
   createTime?: number
   creatorId?: string
@@ -115,6 +116,7 @@ export interface AccessLog {
 }
 
 export interface QueryPayload {
+  includes?: string[]
   paging?: boolean
   pageIndex?: number
   pageSize?: number

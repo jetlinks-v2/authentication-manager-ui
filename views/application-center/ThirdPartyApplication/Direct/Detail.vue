@@ -46,6 +46,10 @@
               <TextFeedback field="name" />
             </template>
             <template v-if="application" #actions>
+              <a-button :disabled="saving" @click="showPlatforms = true">
+                <template #icon><AIcon type="ExportOutlined" /></template>
+                {{ $t('ThirdPartyApplication.links.launch') }}
+              </a-button>
               <a-popconfirm v-if="apiState(application) === 'disabled'" :disabled="saving || textSaving" :title="$t('ThirdPartyApplication.direct.deleteConfirm')" @confirm="remove">
                 <a-button danger :disabled="saving || textSaving"><template #icon><AIcon type="DeleteOutlined" /></template>{{ $t('ApiApplication.actions.delete') }}</a-button>
               </a-popconfirm>
@@ -59,10 +63,18 @@
         </ContentPanel>
         <SlantedTabs v-if="application" :active-key="activeTab" :options="tabOptions" @change="activeTab = String($event)" />
       </PageChrome>
+      <ThirdPartyLinkDialog v-if="application && showPlatforms" :point="applicationDetailPoint" @close="showPlatforms = false" />
       <a-alert v-if="error" type="error" show-icon :message="error" class="detail-alert" />
       <a-spin :spinning="loading">
         <div v-if="application" class="detail-workspace">
-          <CredentialPanel v-if="activeTab === 'basic'" :key="application.id" :application-id="application.id" :active="true" compact />
+          <CredentialPanel v-if="activeTab === 'basic'" :key="application.id" :application-id="application.id" :active="true" compact>
+            <template #applicationFields>
+              <a-descriptions-item :label="$t('ThirdPartyApplication.links.address')">
+                <ThirdPartyLinkField :application="application" :can-save="canSaveLinks"
+                  :busy="saving || textSaving" :save="saveLinks" />
+              </a-descriptions-item>
+            </template>
+          </CredentialPanel>
           <AccessGuide v-else-if="activeTab === 'guide'" @navigate="activeTab = $event" @debug="openDebug" />
           <AccessDebug v-else-if="activeTab === 'debug'" :key="application.id" :application="application" :initial-mode="debugMode" @navigate="activeTab = $event" @logs="openLogs" />
           <GrantPanel v-else-if="activeTab === 'grants'" :key="application.id" :target-id="application.id" />
@@ -75,6 +87,7 @@
   </j-page-container>
 </template>
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
@@ -90,11 +103,16 @@ import SubscriptionPanel from '../components/SubscriptionPanel.vue'
 import GrantPanel from './GrantPanel.vue'
 import AccessGuide from './AccessGuide.vue'
 import AccessDebug from './AccessDebug.vue'
+import { applicationDetailPoint } from './thirdPartyLinks'
+import ThirdPartyLinkDialog from './ThirdPartyLinkDialog.vue'
+import ThirdPartyLinkField from './ThirdPartyLinkField.vue'
 import CallLogs from './CallLogs.vue'
 
 defineOptions({ name: 'DirectThirdPartyDetail' })
 const { t: $t } = useI18n()
-const { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, toggle, remove } = useDirectDetail()
+const { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveLinks, saveLinks, toggle, remove } = useDirectDetail()
+const showPlatforms = ref(false)
+watch(() => application.value?.id, () => { showPlatforms.value = false })
 const [DefineTextFeedback, TextFeedback] = createReusableTemplate<{ field: ApplicationTextField }>()
 </script>
 <style scoped>

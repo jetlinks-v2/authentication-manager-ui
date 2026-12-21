@@ -2,7 +2,11 @@
   <a-spin :spinning="loading">
     <a-alert v-if="error" type="error" show-icon :message="$t('ThirdPartyApplication.credential.loadError')" />
     <CloudEmpty v-else-if="!providers.length" :description="$t('ThirdPartyApplication.credential.empty')" />
-    <component :is="compact ? 'SectionCard' : 'div'" v-for="provider in providers" :key="provider.type"
+    <a-descriptions v-if="!loading && !providers.length && $slots.applicationFields" :column="1" bordered size="small"
+      :label-style="{ width: '10rem' }" :content-style="{ overflowWrap: 'anywhere' }">
+      <slot name="applicationFields" />
+    </a-descriptions>
+    <component :is="compact ? 'SectionCard' : 'div'" v-for="(provider, index) in providers" :key="provider.type"
       :class="compact ? 'credential-section' : 'credential-card'" :icon="compact ? 'KeyOutlined' : undefined"
       :title="compact ? (providers.length > 1 ? provider.type : $t('ThirdPartyApplication.credential.title')) : undefined">
       <template v-if="compact" #actions>
@@ -31,6 +35,7 @@
           <template #label>{{ $t('ThirdPartyApplication.credential.endpoint') }} <DocumentHelp code="application-center/ThirdPartyApplication" help-key="credential.tokenEndpoint" /></template>
           {{ provider.tokenEndpoint || '-' }}
         </a-descriptions-item>
+        <slot v-if="index === 0" name="applicationFields" />
         <a-descriptions-item v-if="!compact" :label="$t('ThirdPartyApplication.credential.grantType')">{{ provider.grantType || '-' }}</a-descriptions-item>
         <a-descriptions-item v-if="!compact" :label="$t('ThirdPartyApplication.credential.authMethods')">{{ provider.clientAuthMethods?.join(' / ') || '-' }}</a-descriptions-item>
       </a-descriptions>
