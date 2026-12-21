@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref } from 'vue'
 import { queryRole_api } from '@authentication-manager-ui/api/system/user'
 import { getRoleList } from '@jetlinks-web-core/api/system/user'
+import { useBusinessApplicationStore } from '@jetlinks-web-core/store'
 import { queryBusinessApplications } from '@authentication-manager-ui/api/application-center/businessApplication'
 import type { BusinessApplicationEntity } from '@authentication-manager-ui/api/application-center/businessApplication'
 
@@ -26,6 +27,7 @@ interface RoleQueryResponse<T> {
  * 用户管理共用角色目录与应用名称；展示名称不改变角色 ID 或应用成员关系。
  */
 export const useApplicationRoleSelection = () => {
+  const applicationStore = useBusinessApplicationStore()
   const rawRoles = ref<ApplicationRoleItem[]>([])
   const rawGroups = ref<ApplicationRoleGroup[]>([])
   const applications = ref<BusinessApplicationEntity[]>([])
@@ -70,7 +72,7 @@ export const useApplicationRoleSelection = () => {
     optionRequest = (async () => {
       const [roleResult, applicationResult] = await Promise.allSettled([
         queryRole_api(query) as Promise<RoleQueryResponse<ApplicationRoleItem>>,
-        queryBusinessApplications(query) as Promise<RoleQueryResponse<BusinessApplicationEntity>>,
+        applicationStore.scopeSupported ? queryBusinessApplications(query) : undefined,
       ])
       if (roleResult.status === 'rejected') throw roleResult.reason
       const response = roleResult.value
@@ -81,6 +83,7 @@ export const useApplicationRoleSelection = () => {
       rawRoles.value = response.result
       // 名称接口可能因权限或网络不可用，不复用旧名称，也不丢弃本次成功读取的角色。
       applications.value = applicationResult.status === 'fulfilled'
+        && applicationResult.value
         && applicationResult.value.success !== false
         && Array.isArray(applicationResult.value.result)
         ? applicationResult.value.result : []

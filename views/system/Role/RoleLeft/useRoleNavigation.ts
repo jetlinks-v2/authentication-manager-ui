@@ -2,6 +2,7 @@ import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage, randomString } from '@jetlinks-web/utils'
 import { queryRoleGroup, saveRoleGroup, deleteRoleGroup } from '@authentication-manager-ui/api/system/role'
+import { useBusinessApplicationStore } from '@jetlinks-web-core/store'
 import { queryBusinessApplications } from '@authentication-manager-ui/api/application-center/businessApplication'
 import type { BusinessApplicationEntity } from '@authentication-manager-ui/api/application-center/businessApplication'
 import { buildRoleNavigation, roleScopeKey, sortRoleGroups } from '../roleScope'
@@ -10,6 +11,7 @@ import type { RoleGroup, RoleNavigationNode, RoleScope } from '../roleScope'
 /** 分别加载分组与应用，任一来源失败不清空另一来源；选择范围由页面持有。 */
 export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: RoleScope) => void) {
   const { t } = useI18n()
+  const applicationStore = useBusinessApplicationStore()
   const groups = ref<RoleGroup[]>([])
   const applications = ref<BusinessApplicationEntity[]>([])
   const groupLoading = ref(false)
@@ -29,9 +31,14 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
 
   const selectedKeys = computed(() => [roleScopeKey(props.scope)])
   const canCreateGroup = computed(() => props.scope.kind !== 'application')
-  const treeData = computed(() => buildRoleNavigation(groups.value, applications.value, searchValue.value, {
-    global: t('RoleLeft.index.507330-5'), applications: t('ProjectApplication.role.title'),
-  }))
+  const searchPlaceholder = computed(() => t(applicationStore.scopeSupported
+    ? 'Role.application.searchPlaceholder' : 'RoleLeft.index.507330-0'))
+  const treeData = computed(() => {
+    const nodes = buildRoleNavigation(groups.value, applications.value, searchValue.value, {
+      global: t('RoleLeft.index.507330-5'), applications: t('ProjectApplication.role.title'),
+    })
+    return applicationStore.scopeSupported ? nodes : nodes.filter(node => node.kind !== 'application-root')
+  })
 
   const loadGroups = async () => {
     const sequence = ++groupSequence
@@ -54,6 +61,7 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
   }
 
   const loadApplications = async () => {
+    if (!applicationStore.scopeSupported) return
     const sequence = ++applicationSequence
     applicationLoading.value = true
     applicationError.value = false
@@ -143,6 +151,6 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
   }
   onMounted(() => { void loadGroups(); void loadApplications() })
   return { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading, applicationLoading,
-    groupError, applicationError, searchValue, editingId, editName, saving, inputRef,
+    groupError, applicationError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
     loadGroups, loadApplications, selectNode, onSelect, toggleApplicationRoot, addGroup, editGroup, cancelEdit, saveGroup, removeGroup, expandSearchResults }
 }

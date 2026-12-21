@@ -16,6 +16,7 @@ const { outputFiles } = await build({
     export { default as UserPage } from './views/system/User/index.vue';
     export { effectScope, nextTick, reactive, ref, createRenderer, h, defineComponent } from 'vue';
     export { http } from '@jetlinks-web/core';
+    export { applicationStore } from '@jetlinks-web-core/store';
     export { sessionFixture } from '@jetlinks-web-core/store/user';
     export { registryFixture } from '@jetlinks-web-core/utils/components-registry';
   ` },
@@ -44,7 +45,9 @@ const { outputFiles } = await build({
       '@jetlinks-web-core/utils': `export const filterSelectNode = (value, node, key) => node[key].includes(value);`,
       '@jetlinks-web-core/utils/validate': `export const passwordRegEx = () => true;`,
       '@jetlinks-web-core/hooks': `export const useTabSaveSuccess = () => ({ onOpen() {} });`,
-      '@jetlinks-web-core/store': `export const useMenuStore = () => ({});`,
+      '@jetlinks-web-core/store': `export const useMenuStore = () => ({});
+        export const applicationStore = { scopeSupported: true };
+        export const useBusinessApplicationStore = () => applicationStore;`,
       '@jetlinks-web-core/store/user': `export const sessionFixture = { userInfo: {}, steps: [] };
         export const useUserStore = () => sessionFixture;`,
       '@jetlinks-web-core/utils/components-registry': `export const registryFixture = new Map();
@@ -66,7 +69,7 @@ const { outputFiles } = await build({
   } }],
 })
 const { useApplicationRoleSelection, Selector, EditDialog, UserPage, effectScope, nextTick,
-  reactive, ref, createRenderer, h, defineComponent, http, sessionFixture, registryFixture } = await import(
+  reactive, ref, createRenderer, h, defineComponent, http, applicationStore, sessionFixture, registryFixture } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
 const success = result => ({ status: 200, success: true, result })
@@ -79,6 +82,7 @@ const user = { id: 'user-1', name: '测试用户', username: 'tester', orgList: 
   positions: [{ id: 'position' }], roleList: [{ id: 'a-role', name: '管理员' }, { id: 'hidden', name: '保留角色' }] }
 const editUserPath = '/user/detail/user-1/_edit'
 function fixture({ catalog = roles, groups = [group], apps = applications } = {}) {
+  applicationStore.scopeSupported = true
   sessionFixture.userInfo = {}
   sessionFixture.steps = []
   http.calls = []
@@ -166,6 +170,17 @@ test('catalog, groups, labels and search options share application names and ret
   assert.equal(state.formatRoleName({ id: 'hidden', name: '保留角色' }), '保留角色')
   assert.deepEqual(await state.getRoleOptions(), roles.map((role, index) => ({ label: state.roles.value[index].name, value: role.id })))
   assert.equal(roles[1].name, '管理员')
+})
+
+test('disabled applications keep user roles and groups available without loading application names', async t => {
+  fixture({ catalog: [role('global')], groups: [{ ...group, roles: [role('global')] }] })
+  applicationStore.scopeSupported = false
+  const { state } = hook(t)
+  await state.load()
+  assert.equal(http.calls.some(call => call.url.startsWith('/business-application/')), false)
+  assert.deepEqual(state.roles.value.map(item => item.id), ['global'])
+  assert.equal(state.roleGroups.value[0].roles[0].name, '管理员')
+  assert.equal(state.unavailable.value, false)
 })
 
 test('missing or failed application metadata falls back without disabling role selection', async t => {
