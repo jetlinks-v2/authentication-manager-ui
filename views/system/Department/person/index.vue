@@ -15,6 +15,7 @@
       ref="table"
       class="pro-table__no-padding"
       mode="TABLE"
+      table-layout="fixed"
       row-key="id"
       :columns="columns.filter(column => !hiddenColumns.includes(column.key))"
       :row-selection="{ selectedRowKeys: selectedIds, onChange: selectRows, preserveSelectedRowKeys: true }"
@@ -68,14 +69,16 @@
         </div>
       </template>
       <template #name="person">
-        <a-space>
+        <div class="department-person__identity">
           <a-avatar :src="person.avatar" class="department-person__avatar">{{ person.name?.slice(0, 1) }}</a-avatar>
-          <span>
-            <RouterLink v-if="personDetailRoute" class="department-person__name" :to="detailLocation(person.id, personDetailRoute)">{{ person.name }}</RouterLink>
-            <span v-else>{{ person.name }}</span>
-            <small v-if="person.accounts?.length">{{ usernames(person) }}</small>
-          </span>
-        </a-space>
+          <div class="department-person__identity-text">
+            <j-ellipsis>
+              <RouterLink v-if="personDetailRoute" :to="detailLocation(person.id, personDetailRoute)">{{ person.name }}</RouterLink>
+              <span v-else>{{ person.name }}</span>
+            </j-ellipsis>
+            <small v-if="person.accounts?.length"><j-ellipsis>{{ usernames(person) }}</j-ellipsis></small>
+          </div>
+        </div>
       </template>
       <template #organizations="person">
         <a-space v-if="person.organizations?.length" size="small" wrap>
@@ -101,7 +104,11 @@
         </a-space>
         <span v-else>-</span>
       </template>
-      <template #positionId="person">{{ positionNames(person) }}</template>
+      <template #positionId="person">
+        <div class="department-person__positions">
+          <j-ellipsis :line-clamp="2">{{ positionNames(person) }}</j-ellipsis>
+        </div>
+      </template>
       <template #types="{ types }">
         <a-space v-if="types?.length" size="small" wrap>
           <a-tag v-for="type in types" :key="type.id">{{ type.name }}</a-tag>
@@ -300,12 +307,24 @@ function onTransferred() {
 }
 .department-person__dot.is-active { background: var(--ant-success-color, #19a64a); }
 .department-person__count { color: var(--ant-text-color-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.department-person__identity,
+.department-person__positions {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.department-person__identity { gap: .5rem; }
+.department-person__positions > :deep(.j-ellipsis) { width: 100%; }
 .department-person__avatar {
+  flex: none;
   color: var(--ant-primary-color);
   background: var(--ant-primary-1);
 }
-.department-person__name {
-  overflow-wrap: anywhere;
+.department-person__identity-text {
+  flex: 1;
+  min-width: 0;
 }
 small {
   display: block;
