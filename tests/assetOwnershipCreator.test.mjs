@@ -18,7 +18,7 @@ const fixture = (options = {}) => {
   const organizationCalls = []
   const module = { exports: {} }
   const { code } = transformSync(readFileSync(resolve(root,
-    'views/application-center/ProjectApplication/ownershipSelectors.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })
+    'components/AssetOwnership/ownershipSelectors.ts'), 'utf8'), { loader: 'ts', format: 'cjs' })
   new Function('require', 'exports', 'module', code)(id => {
     if (id === '@jetlinks-web-core/locales') return {__esModule:true,default:{global:{t:key=>messages[locale.value][key] || key}}}
     if (id.endsWith('/system/user')) return { getUserList_api: async params => {
@@ -42,7 +42,7 @@ const fixture = (options = {}) => {
   const registrationCode = transformSync(readFileSync(resolve(root, 'register.ts'), 'utf8'), { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'exports', 'module', registrationCode)(id => {
     if (id === 'vue') return vue
-    if (id.endsWith('/ownershipSelectors')) return module.exports
+    if (id === './components/AssetOwnership') return module.exports
     if (id === './runtimeMonitor') return {}
     if (id === './objectPresentations') return {__esModule:true,default:{}}
     if (id === '@jetlinks-web-core/components/AssetRelationEditor') return {assetRelationMaintainer:{}}
