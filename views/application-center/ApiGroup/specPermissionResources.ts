@@ -1,3 +1,4 @@
+import i18n from '@jetlinks-web-core/locales'
 import type { RawOpenApiSpec } from '@authentication-manager-ui/api/application-center/apiGroupManagement'
 import { validSpecPermission } from './groupUtils'
 
@@ -16,6 +17,7 @@ export interface SpecPermissionResource {
 }
 
 export const buildSpecPermissionResources = (specs: RawOpenApiSpec[]): SpecPermissionResource[] => {
+  const messages = i18n.global.getLocaleMessage(i18n.global.locale.value) as Record<string, unknown>
   const resources = new Map<string, SpecPermissionResource>()
   const names = new Map<string, Set<string>>()
   const actionGroups = new Map<string, Map<string, SpecPermissionAction>>()
@@ -29,7 +31,11 @@ export const buildSpecPermissionResources = (specs: RawOpenApiSpec[]): SpecPermi
       names.set(key, new Set())
       actionGroups.set(key, new Map())
     }
-    for (const tag of spec.tags || []) if (tag.trim()) names.get(key)!.add(tag)
+    for (const tag of spec.tags || []) {
+      if (!tag.trim()) continue
+      const label = messages[`ApiGroupManagement.tag.${tag}`]
+      names.get(key)!.add(typeof label === 'string' ? label : tag)
+    }
     resource.ids.push(spec.id)
     // 多动作接口独立呈现为组合，不能因勾选“查询”而隐式授予该接口同时要求的写入动作。
     const actions = [...new Set(spec.actions!)].sort()
