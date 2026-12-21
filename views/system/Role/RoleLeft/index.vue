@@ -2,7 +2,7 @@
   <div class="left-contain">
     <header class="left-contain__header"><strong>{{ $t('RoleLeft.index.507330-8') }}</strong></header>
     <a-input v-model:value="searchValue" class="left-contain__search" allow-clear
-      :placeholder="$t('Role.application.searchPlaceholder')" @change="expandSearchResults">
+      :placeholder="searchPlaceholder" @change="expandSearchResults">
       <template #suffix><AIcon type="SearchOutlined" /></template>
     </a-input>
     <a-alert v-if="groupError || applicationError" type="error" show-icon
@@ -64,7 +64,7 @@ defineOptions({ name: 'RoleLeft' })
 const props = defineProps({ scope: { type: Object as PropType<RoleScope>, required: true } })
 const emit = defineEmits<{ select: [scope: RoleScope] }>()
 const { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading, applicationLoading,
-  groupError, applicationError, searchValue, editingId, editName, saving, inputRef,
+  groupError, applicationError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
   loadGroups, loadApplications, onSelect, toggleApplicationRoot, addGroup, editGroup, cancelEdit, saveGroup, removeGroup,
   expandSearchResults } = useRoleNavigation(props, scope => emit('select', scope))
 </script>

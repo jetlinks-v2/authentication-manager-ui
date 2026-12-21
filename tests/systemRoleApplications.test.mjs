@@ -19,6 +19,7 @@ const { outputFiles } = await build({
     export { reactive, ref, watch, nextTick, effectScope, createRenderer, h, defineComponent } from 'vue';
     export { useProTableRequest } from '../../node_modules/@jetlinks-web/components/es/ProTable/hooks/useProTableRequest.js';
     export { http } from '@jetlinks-web/core';
+    export { applicationStore } from '@jetlinks-web-core/store';
     export { navigation } from '@jetlinks-web-core/store/menu';
     export { route } from 'vue-router';
   ` },
@@ -31,7 +32,7 @@ const { outputFiles } = await build({
       const compiled = compileScript(descriptor, { id: args.path, inlineTemplate: true })
       return { contents: compiled.content, loader: 'ts' }
     })
-    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web\/utils|vue-i18n|vue-router|@jetlinks-web-core\/(hooks|store\/menu|api\/system\/menu))$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web\/utils|vue-i18n|vue-router|@jetlinks-web-core\/(hooks|store|store\/menu|api\/system\/menu))$/ }, args => ({ path: args.path, namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: {
       '@jetlinks-web/core': `export const http = { calls: [], handler: null }; export const request = Object.fromEntries(
         ['get','post','patch','remove','put'].map(method => [method, (url, data, config) => {
@@ -41,6 +42,8 @@ const { outputFiles } = await build({
       'vue-i18n': `export const useI18n = () => ({ t: key => key });`,
       'vue-router': `import { reactive } from 'vue'; export const route = reactive({ name: 'system/Role/Detail', query: {}, params: {} }); export const useRoute = () => route;`,
       '@jetlinks-web-core/hooks': `export const useTabSaveSuccessBack = () => ({ onBack: () => {} });`,
+      '@jetlinks-web-core/store': `export const applicationStore = { scopeSupported: true };
+        export const useBusinessApplicationStore = () => applicationStore;`,
       '@jetlinks-web-core/store/menu': `export const navigation = []; export const useMenuStore = () => ({ jumpPage: (...args) => navigation.push(args) });`,
       '@jetlinks-web-core/api/system/menu': `export const getMenuGrantDetail = () => { throw new Error('Global grant must not load in this fixture'); };`,
     }[args.path] }))
@@ -48,13 +51,14 @@ const { outputFiles } = await build({
 })
 const { buildRoleNavigation, buildRoleQuery, roleScopeKey, useRoleNavigation, useRoleTable, useRoleForm, useRoleDetail, useRoleUsers, buildRoleUserQuery, route,
   Left, AddDialog, reactive, ref, watch, nextTick, effectScope, createRenderer, h, defineComponent,
-  useProTableRequest, http, navigation } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
+  useProTableRequest, http, applicationStore, navigation } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 const flush = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 const app = (id = 'a') => ({ id, name: `应用${id}`, templateId: `template-${id}` })
 const appScope = (id = 'a') => ({ kind: 'application', application: app(id) })
 const success = result => ({ success: true, status: 200, result })
 function fixture() {
+  applicationStore.scopeSupported = true
   http.calls = []; navigation.length = 0
   route.name = 'system/Role/Detail'; route.params = {}
   http.handler = async (method, url, data) => {
@@ -107,6 +111,18 @@ test('scope is always ANDed outside user OR conditions', () => {
   assert.deepEqual(buildRoleQuery({ kind: 'group', groupId: 'same' }).terms, [
     { column: 'applicationId', termType: 'isnull', value: 1 }, { column: 'groupId', termType: 'eq', value: 'same' },
   ])
+})
+
+test('disabled applications leave group navigation available without an application request', async t => {
+  fixture()
+  applicationStore.scopeSupported = false
+  const { rootNode } = mount(t, () => ({}), () => h(Left, { scope: { kind: 'global' } }))
+  await flush()
+  const nodes = descendants(rootNode)
+  assert.equal(http.calls.some(call => call.url.startsWith('/business-application/')), false)
+  assert.deepEqual(nodes.filter(node => node.tag === 'node').map(node => node.props.kind), ['global', 'group', 'group'])
+  assert.equal(nodes.find(node => node.tag === 'a-input').props.placeholder, 'RoleLeft.index.507330-0')
+  assert.equal(nodes.some(node => node.tag === 'a-alert'), false)
 })
 
 test('navigation loads sources independently and retries failed applications', async t => {
