@@ -1,4 +1,253 @@
 {
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "Good morning",
+      "morning": "Good morning",
+      "noon": "Good afternoon",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening",
+      "withName": "{period}, {name}"
+    },
+    "common": {
+      "undo": "Undo",
+      "close": "Close",
+      "retry": "Retry",
+      "loadFailed": "Failed to load data. Please try again.",
+      "loadFailedTitle": "Load failed",
+      "hideBlock": "Hide \"{name}\""
+    },
+    "blocks": {
+      "activity": "Alarm Trend",
+      "setup": "Getting Started",
+      "quickLinks": "Quick Links",
+      "templateStart": "Template Center",
+      "space": "Spaces"
+    },
+    "hero": {
+      "setupProgress": "Getting started {done} / {total}",
+      "pendingAlarms": "{pending} pending alarms",
+      "noPendingAlarms": "No pending alarms",
+      "offlineDevices": "{count} devices offline",
+      "allDevicesOnline": "All devices online",
+      "pendingAlarmsWithHighest": "{pending} pending alarms · {level}: {count}",
+      "devicesNoOffline": "No offline · {online} online / {notActive} inactive"
+    },
+    "alarm": {
+      "title": "Alarms",
+      "configAction": "Alarm rules",
+      "freshEmptyTitle": "No alarm rules configured",
+      "freshEmptyDesc": "Set up alarm rules to review and handle alarms here.",
+      "pending": "Pending",
+      "general": "Normal",
+      "recent30d": "Last 30 days",
+      "allClearTitle": "No pending alarms",
+      "allClearDesc": "{count} handled in the last 30 days",
+      "highestLevelFallback": "Top Level",
+      "configUnknown": "Could not check alarm configuration"
+    },
+    "space": {
+      "title": "Spaces",
+      "createAction": "New space",
+      "manageAction": "Space management",
+      "defaultType": "Space",
+      "topNodes": "Top spaces",
+      "subNodes": "Sub-spaces",
+      "totalNodes": "Total spaces",
+      "childCount": "{count} sub-spaces",
+      "descendantCount": "{count} descendants",
+      "viewAll": "View all {count}",
+      "emptyTitle": "No spaces yet",
+      "guideDesc": "Spaces link devices, alarms and work orders to their locations.",
+      "treeCaption": "Example space hierarchy",
+      "treeDemo": {
+        "community": "Star River",
+        "communityTag": "Community",
+        "building": "Bldg 1",
+        "buildingTag": "Building",
+        "unit": "Unit 2",
+        "unitTag": "Unit",
+        "floor": "Floor 12",
+        "floorTag": "Floor",
+        "room": "1201",
+        "roomTag": "Room"
+      }
+    },
+    "device": {
+      "title": "Devices",
+      "addAction": "Connect device",
+      "emptyTitle": "No devices connected",
+      "emptyDesc": "Connect a device to see its status and latest activity.",
+      "filterAria": "Filter by device status",
+      "tabs": {
+        "all": "All",
+        "online": "Online",
+        "offline": "Offline",
+        "notActive": "Inactive"
+      },
+      "emptyOnline": "No online devices",
+      "emptyOffline": "No offline devices",
+      "columns": {
+        "name": "Device name",
+        "product": "Product",
+        "space": "Space",
+        "status": "Status",
+        "lastReport": "Last activity"
+      },
+      "status": {
+        "online": "Online",
+        "offline": "Offline",
+        "notActive": "Inactive"
+      },
+      "unboundSpace": "Unassigned",
+      "neverReported": "No record",
+      "viewAll": "View all {count} devices",
+      "emptyNotActive": "No inactive devices",
+      "health": {
+        "watch": "{count} watch",
+        "noData": "{count} no data",
+        "watchHint": "Devices marked for observation. Only the count is available.",
+        "noDataHint": "Devices without status data. Only the count is available."
+      }
+    },
+    "activity": {
+      "title": "Alarm Trend",
+      "range30d": "Last 30 days",
+      "emptyTitle": "No alarm records",
+      "emptyDesc": "Daily new alarm counts over the last 30 days will appear here once alarms occur.",
+      "alarmSummary": "alarms · {today} today",
+      "chartAria": "Daily new alarms over the last 30 days",
+      "axisStart": "30 days ago",
+      "axisToday": "Today"
+    },
+    "setup": {
+      "title": "Getting Started",
+      "allDoneTitle": "Your setup checklist is complete",
+      "allDoneDesc": "Progress includes the steps available to you and your own completion marks.",
+      "viewSteps": "View steps",
+      "collapseSteps": "Collapse",
+      "markDone": "Mark complete",
+      "markUndone": "Mark incomplete",
+      "steps": {
+        "space": {
+          "title": "Create spaces & bind devices",
+          "desc": "Build your space tree and complete at least one device binding so alarms map to the right location.",
+          "actionPrimary": "Open Space Management"
+        },
+        "people": {
+          "title": "Add members & assign roles",
+          "desc": "Invite team members beyond the built-in admin account and assign their roles and permissions.",
+          "actionUsers": "Add members",
+          "actionRoles": "Configure roles"
+        },
+        "device": {
+          "title": "Connect devices or video",
+          "desc": "Connect sensors, gateways, or cameras to monitor connectivity and configure alarms.",
+          "actionDevice": "Connect device",
+          "actionProduct": "Products",
+          "actionVideo": "Connect Video"
+        },
+        "alarm": {
+          "title": "Configure alarms",
+          "desc": "Create an IoT alarm rule or visual alarm task. Set up notification channels if needed.",
+          "actionConfig": "Alarm rules",
+          "actionChannel": "Notification channels"
+        },
+        "application": {
+          "title": "Create & deliver applications",
+          "desc": "Create a project application, then open its detail page to bind devices, users, and roles.",
+          "actionCreate": "Create App",
+          "actionManage": "Manage Apps"
+        }
+      },
+      "statusUnknown": "Unverified",
+      "unknownHint": "Unable to verify this step automatically right now. Open the target page to check manually."
+    },
+    "notices": {
+      "title": "Notifications",
+      "markAllRead": "Mark group read",
+      "emptyTitle": "No unread notifications",
+      "defaultCategory": "System notice",
+      "announcementCategory": "Announcement",
+      "tabsAria": "Notification categories",
+      "tabs": {
+        "general": "System & Notices",
+        "alarm": "Alarms"
+      }
+    },
+    "quickLinks": {
+      "title": "Quick Links",
+      "edit": "Edit",
+      "done": "Done",
+      "remove": "Remove",
+      "removeAria": "Remove \"{name}\"",
+      "empty": "No links added",
+      "addSection": "Add",
+      "items": {
+        "space": "Spaces",
+        "devices": "Devices",
+        "alarmConfig": "Alarm Rules",
+        "inspection": "Inspections",
+        "users": "Members",
+        "notify": "Notifications",
+        "products": "Products",
+        "video": "Video",
+        "alarmList": "Alarm List",
+        "scene": "Scene Linkage",
+        "roles": "Roles",
+        "overview": "Overview",
+        "messages": "Message Center",
+        "account": "Account Center",
+        "applications": "Applications",
+        "visualScene": "Scene Packs"
+      },
+      "recentSection": "Continue Configuring"
+    },
+    "usage": {
+      "title": "Usage",
+      "emptyTitle": "No quota data",
+      "unlimited": "Unlimited",
+      "manageAction": "View & Expand"
+    },
+    "customize": {
+      "title": "Customize Workbench",
+      "hiddenCount": "{count} hidden",
+      "toggleAria": "Show \"{name}\""
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo": "{n}m ago",
+      "hoursAgo": "{n}h ago",
+      "daysAgo": "{n}d ago"
+    },
+    "toast": {
+      "blockHidden": "Hidden \"{name}\". Restore anytime in Customize Workbench.",
+      "stepDone": "Marked “{name}” as complete",
+      "routeUnavailable": "This page is unavailable or not authorized for your account"
+    },
+    "templateStart": {
+      "title": "Template Center",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "deviceLibrary": "Device Library",
+      "scenePack": "Scene Packs",
+      "addScene": "Add",
+      "moreAlgorithms": "{count} algorithms",
+      "moreLabel": "More in Template Center",
+      "summaryDevice": "{count} devices",
+      "summaryScene": "{count} scenes",
+      "scrollPrev": "Scroll left",
+      "scrollNext": "Scroll right",
+      "more": {
+        "visualization": "Visualization Templates",
+        "ruleInstance": "Rule Chains",
+        "alarmRule": "Alarm Rules",
+        "algorithmCenter": "Algorithm Hub",
+        "application": "App Templates"
+      },
+      "addNamedScene": "Add scene pack “{name}”",
+      "loadFailed": "Some templates could not be loaded"
+    }
+  },
   "Department.person.historicalTypes": "Previous tags (read only)",
   "Department.person.profileConflict": "The profile or its tags changed. Refresh and edit again.",
   "Department.sheet.choose": "Choose file",

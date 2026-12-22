@@ -1,5 +1,11 @@
 # Authentication Manager UI
 
+## 项目工作台
+
+[工作台](views/project/Workbench/README.md) 与 [概览](views/project/Overview/index.vue) 是两个独立的项目入口。工作台菜单编码为 `project/Workbench`，路径为 `/workbench`。项目端沿用登录后的工作台入口，应用端和租户端不注册这条路由。
+
+在本模块目录运行 `node --test tests/workbench*.test.mjs`，可检查菜单归属、兼容路由、页面权限和交互。
+
 ## 基础配置 · 自助注册默认角色移除（2026-12-17）
 
 - **实际落点**：已删除 `views/system/Basis/RegisterDefaultRoleCard.vue`、`useRegisterDefaultRoles.ts` 与 `tests/registerDefaultRoles.test.mjs`，恢复 `views/system/Basis/index.vue`、`BasisSectionActions.vue`、`types.ts`，并仅移除三语文件中 `Basis.RegisterRoles.*` 24 条键；该次调整未改动 `Department/user`、`ThirdPartyBinding*` 及 `runtime-ui/`。

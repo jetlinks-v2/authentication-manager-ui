@@ -1,5 +1,35 @@
 [
   {
+    "code": "project/Workbench",
+    "name": "工作台",
+    "owner": "iot",
+    "i18nMessages": {
+      "name": {
+        "zh_CN": "工作台",
+        "en_US": "Workbench",
+        "en": "Workbench",
+        "ja": "ワークベンチ",
+        "ja_JP": "ワークベンチ"
+      }
+    },
+    "id": "project-workbench",
+    "url": "/workbench",
+    "icon": "AppstoreOutlined",
+    "sortIndex": 0,
+    "meta": {
+      "componentCode": "project/Workbench"
+    },
+    "options": {
+      "componentCode": "project/Workbench",
+      "meta": {
+        "componentCode": "project/Workbench"
+      }
+    },
+    "permissions": [],
+    "buttons": [],
+    "showPage": ["menu"]
+  },
+  {
     "code": "project/Overview",
     "name": "概览",
     "owner": "iot",

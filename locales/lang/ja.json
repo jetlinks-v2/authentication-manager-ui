@@ -1,4 +1,253 @@
 {
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "おはようございます",
+      "morning": "おはよう",
+      "noon": "こんにちは",
+      "afternoon": "こんにちは",
+      "evening": "こんばんは",
+      "withName": "{period}、{name}"
+    },
+    "common": {
+      "undo": "元に戻す",
+      "close": "閉じる",
+      "retry": "再試行",
+      "loadFailed": "データの読み込みに失敗しました",
+      "loadFailedTitle": "読み込み失敗",
+      "hideBlock": "「{name}」を非表示"
+    },
+    "blocks": {
+      "activity": "アラーム推移",
+      "setup": "はじめに",
+      "quickLinks": "クイックリンク",
+      "templateStart": "テンプレートセンター",
+      "space": "スペース"
+    },
+    "hero": {
+      "setupProgress": "はじめに {done} / {total}",
+      "pendingAlarms": "未処理アラーム {pending} 件",
+      "noPendingAlarms": "未処理アラームなし",
+      "offlineDevices": "オフラインデバイス {count} 台",
+      "allDevicesOnline": "全デバイスオンライン",
+      "pendingAlarmsWithHighest": "未処理アラーム {pending} 件 · {level} {count} 件",
+      "devicesNoOffline": "オフラインなし · オンライン {online} / 未有効 {notActive}"
+    },
+    "alarm": {
+      "title": "アラーム",
+      "configAction": "アラーム設定",
+      "freshEmptyTitle": "アラーム未設定",
+      "freshEmptyDesc": "ルールを設定すると、ここでアラームを確認して対応できます。",
+      "pending": "未処理",
+      "general": "一般",
+      "recent30d": "過去 30 日",
+      "allClearTitle": "未処理のアラームはありません",
+      "allClearDesc": "過去 30 日間で {count} 件処理済み",
+      "highestLevelFallback": "最優先",
+      "configUnknown": "アラームの設定を確認できません"
+    },
+    "space": {
+      "title": "スペース",
+      "createAction": "スペースを作成",
+      "manageAction": "スペース管理",
+      "defaultType": "スペース",
+      "topNodes": "上位スペース",
+      "subNodes": "下位ノード",
+      "totalNodes": "スペース合計",
+      "childCount": "下位 {count} 件",
+      "descendantCount": "子スペース {count} 件",
+      "viewAll": "全 {count} 件を見る",
+      "emptyTitle": "スペースはありません",
+      "guideDesc": "スペースを使ってデバイスの設置場所やアラームの発生場所を確認できます。",
+      "treeCaption": "スペース階層の例",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "団地",
+        "building": "1 棟",
+        "buildingTag": "建物",
+        "unit": "2 ユニット",
+        "unitTag": "ユニット",
+        "floor": "12 階",
+        "floorTag": "フロア",
+        "room": "1201",
+        "roomTag": "部屋"
+      }
+    },
+    "device": {
+      "title": "デバイス",
+      "addAction": "デバイス接続",
+      "emptyTitle": "デバイス未接続",
+      "emptyDesc": "デバイスを接続すると、状態と直近のアクティビティが表示されます。",
+      "filterAria": "デバイス状態フィルター",
+      "tabs": {
+        "all": "すべて",
+        "online": "オンライン",
+        "offline": "オフライン",
+        "notActive": "未有効"
+      },
+      "emptyOnline": "オンラインのデバイスはありません",
+      "emptyOffline": "オフラインのデバイスはありません",
+      "columns": {
+        "name": "デバイス名",
+        "product": "プロダクト",
+        "space": "スペース",
+        "status": "状態",
+        "lastReport": "最終アクティビティ"
+      },
+      "status": {
+        "online": "オンライン",
+        "offline": "オフライン",
+        "notActive": "無効"
+      },
+      "unboundSpace": "未割当",
+      "neverReported": "記録なし",
+      "viewAll": "全 {count} 台を見る",
+      "emptyNotActive": "未有効のデバイスはありません",
+      "health": {
+        "watch": "観察 {count} 台",
+        "noData": "データなし {count} 台",
+        "watchHint": "観察対象のデバイスです。現在は台数のみ表示できます。",
+        "noDataHint": "状態データがないデバイスです。現在は台数のみ表示できます。"
+      }
+    },
+    "activity": {
+      "title": "アラーム推移",
+      "range30d": "過去 30 日",
+      "emptyTitle": "アラーム履歴がありません",
+      "emptyDesc": "アラームが発生すると、直近 30 日間の日別件数がここに表示されます。",
+      "alarmSummary": "件のアラーム · 本日 {today} 件",
+      "chartAria": "過去 30 日間の日別アラーム件数",
+      "axisStart": "30 日前",
+      "axisToday": "今日"
+    },
+    "setup": {
+      "title": "はじめに",
+      "allDoneTitle": "あなたのガイドの手順が完了しました",
+      "allDoneDesc": "操作できる手順と自分で付けた完了マークが進捗に反映されます。",
+      "viewSteps": "手順を表示",
+      "collapseSteps": "折りたたむ",
+      "markDone": "完了にする",
+      "markUndone": "未完了に戻す",
+      "steps": {
+        "space": {
+          "title": "スペース作成とデバイス紐付け",
+          "desc": "スペース階層を作成し、1 件以上のデバイスを紐付けてアラーム発生場所を特定できるようにします。",
+          "actionPrimary": "スペース管理を開く"
+        },
+        "people": {
+          "title": "メンバー追加とロール割り当て",
+          "desc": "組み込み管理者以外のメンバーを追加し、ロールと権限を割り当てます。",
+          "actionUsers": "メンバーを追加",
+          "actionRoles": "ロールを設定"
+        },
+        "device": {
+          "title": "デバイスまたは映像を接続",
+          "desc": "センサー、ゲートウェイ、カメラを接続し、稼働状態の確認とアラーム設定を行います。",
+          "actionDevice": "デバイス接続",
+          "actionProduct": "プロダクト一覧",
+          "actionVideo": "映像を接続"
+        },
+        "alarm": {
+          "title": "アラームを設定",
+          "desc": "IoT ルールまたは映像アラームタスクを作成します。必要に応じて通知チャネルを設定できます。",
+          "actionConfig": "アラーム設定",
+          "actionChannel": "通知チャネル"
+        },
+        "application": {
+          "title": "業務アプリの作成と配信",
+          "desc": "アプリを作成後、詳細画面でデバイス・ユーザー・ロールを紐付けてください。",
+          "actionCreate": "アプリ作成",
+          "actionManage": "アプリ管理"
+        }
+      },
+      "statusUnknown": "要確認",
+      "unknownHint": "この手順の自動確認ができませんでした。対象ページを開いて直接確認してください。"
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "このタブを既読",
+      "emptyTitle": "未読の通知はありません",
+      "defaultCategory": "システム通知",
+      "announcementCategory": "お知らせ",
+      "tabsAria": "通知カテゴリ",
+      "tabs": {
+        "general": "システム・お知らせ",
+        "alarm": "アラーム通知"
+      }
+    },
+    "quickLinks": {
+      "title": "クイックリンク",
+      "edit": "編集",
+      "done": "完了",
+      "remove": "削除",
+      "removeAria": "「{name}」を削除",
+      "empty": "未追加",
+      "addSection": "追加",
+      "items": {
+        "space": "スペース管理",
+        "devices": "デバイス一覧",
+        "alarmConfig": "アラーム設定",
+        "inspection": "点検計画",
+        "users": "メンバー",
+        "notify": "メッセージ通知",
+        "products": "プロダクト一覧",
+        "video": "映像一覧",
+        "alarmList": "アラーム一覧",
+        "scene": "シーン連動",
+        "roles": "ロール権限",
+        "overview": "データ概要",
+        "messages": "メッセージセンター",
+        "account": "アカウントセンター",
+        "applications": "アプリ管理",
+        "visualScene": "シーンパック"
+      },
+      "recentSection": "前回の設定を続ける"
+    },
+    "usage": {
+      "title": "使用状況",
+      "emptyTitle": "クォータデータがありません",
+      "unlimited": "無制限",
+      "manageAction": "詳細・拡張"
+    },
+    "customize": {
+      "title": "ワークベンチをカスタマイズ",
+      "hiddenCount": "{count} 件非表示",
+      "toggleAria": "「{name}」を表示"
+    },
+    "time": {
+      "justNow": "たった今",
+      "minutesAgo": "{n} 分前",
+      "hoursAgo": "{n} 時間前",
+      "daysAgo": "{n} 日前"
+    },
+    "toast": {
+      "blockHidden": "「{name}」を非表示にしました。カスタマイズから復元できます",
+      "stepDone": "「{name}」を完了にしました",
+      "routeUnavailable": "このページへのアクセス権限がないか、モジュールが未有効です"
+    },
+    "templateStart": {
+      "title": "テンプレートセンター",
+      "expand": "展開",
+      "collapse": "折りたたむ",
+      "deviceLibrary": "デバイスライブラリ",
+      "scenePack": "シーンパック",
+      "addScene": "追加",
+      "moreAlgorithms": "計 {count} アルゴリズム",
+      "moreLabel": "その他のテンプレート",
+      "summaryDevice": "デバイス {count}",
+      "summaryScene": "シーン {count}",
+      "scrollPrev": "左へスクロール",
+      "scrollNext": "右へスクロール",
+      "more": {
+        "visualization": "可視化テンプレート",
+        "ruleInstance": "ルールチェーン",
+        "alarmRule": "アラームルール",
+        "algorithmCenter": "アルゴリズム倉庫",
+        "application": "アプリテンプレート"
+      },
+      "addNamedScene": "シーンパック「{name}」を追加",
+      "loadFailed": "一部のテンプレートを読み込めませんでした"
+    }
+  },
   "Department.person.historicalTypes": "過去のタグ（読み取り専用）",
   "Department.person.profileConflict": "プロフィールまたはタグが変更されました。更新して再編集してください。",
   "Department.sheet.choose": "ファイルを選択",
