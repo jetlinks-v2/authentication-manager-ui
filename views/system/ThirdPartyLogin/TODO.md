@@ -70,3 +70,27 @@
 
 - [ ] 定义登录成功、失败、绑定及关键配置变更的审计事件、敏感字段脱敏与保留策略。
 - [ ] 联调登录日志查询权限、筛选、展示与异常追踪，验证不会记录令牌或 Secret。
+
+## 业务平台外部单点授权链接与绑定引导计划（L）
+
+1. **目标**：在运行时「第三方登录」列表操作列新增「复制授权链接」入口，供外部业务平台跳转使用；用户点击该链接单点登录后，根据配置决定静默登录/自动建号或走已有账号绑定（现代样式），完成后直接携带项目 `code` 引导进入运行时首页（或回跳外部 `redirect`），不展示项目选择。
+2. **影响范围与 owning module**：
+   - `runtime-ui/modules/authentication-manager-ui`：`views/system/ThirdPartyLogin/{index.vue,components/ConfigDrawer.vue}`、共享剪贴板工具、三语 `locales/lang/{zh,en,ja}.json` 及相邻单测；
+   - `runtime-ui/jetlinks-web-core`：`src/router/{basic.ts,login-session.ts}`（公开授权入口 `/sso/authorize/:appId?` 及白名单放行）、`src/views/sso/authorize/index.vue`（承接发起与授权完成入项目会话）、`src/views/account/center/bind/index.vue`（升级现代样式、结构化解析参数、从 `redirect` / `pCode` 解析项目 `code` 并携带 `X-Tenant-Domain` 请求与写回项目运行态存储）、`src/api/{system/bind.ts,login.ts}` 及相邻测试/三语文案。
+3. **明确不做什么**：不修改运营端 `ui/`、不修改后端 `authentication-manager` / `modules/jetlinks-saas`、不在运行时添加自助注册流程、不新增项目选择或团队选择界面、不改动与本次无关的个人中心其他页签、不擅自 `git commit` 或 `git push`。
+4. **实施步骤**：
+   - 抽取 `ThirdPartyLogin` 剪贴板复制工具（HTTP 降级），在 `ThirdPartyLogin/index.vue` 操作列新增「复制授权链接」按钮（仅 `enabled === true` 时可用，不受 `showOnLogin` 限制）。使用 `createCurrentRuntimeHref('/sso/authorize/' + encodeURIComponent(id))` 生成运行时路径，再补全为绝对 URL；
+   - 在 `jetlinks-web-core` 注册 `/sso/authorize/:appId?` 公开入口（`deferSessionBootstrap: true`）并加入 `isAuthorizationEntryPath`。路径参数可选，用于兼容旧链接的 `appId` 查询参数，并在两处均缺参时显示提示；新生成的链接只使用路径参数。进入时结合 `appId`、当前 `projectCode`（及可选外部 `redirect`）构造回调回跳目标并跳转 `${getRequestBaseApi()}/application/sso/{appId}/login?browserHandoff=true&redirect=...`（保留后台 `autoCreateUser` 配置原语义）；回跳完成时从 `LocalStore` 读取 `token-set.html` 写入的 `X-Access-Token` 并按 `projectCode` 写入 `setProjectStorage`，随后直接进入当前项目运行时（或外部合法 `redirect`）；
+   - 将 `account/center/bind/index.vue` 改造成现代卡片式登录/绑定页（复用 `LoginPageLayout` / Ant Design 现代布局与主题 token），用结构化参数读取 `code`/`redirect`/`appId` 并解析目标 `projectCode`，在 `applicationInfo`、`codeUrl`、`encryptionConfig`、`authLogin`、`bindAccount` 中透传项目 `X-Tenant-Domain` 与项目 Token，绑定/登录成功后写入项目运行态存储并直接引导进入该业务平台运行时首页（无 `window.close()` 死循环）。
+5. **风险 / 待确认点**：
+   - 外部 `redirect` 仅在显式传入且为合法 `http(s):` URL 时透传跳转，防止开放重定向；未传时默认进入当前项目运行时首页；
+   - 依赖运行时网关 `/api/token-set.html` 与 `paths.sso-bind` 配置可用；实际微信/钉钉/OAuth2 跨端回调与页面样式需在 9200 真实环境联调确认。
+6. **验证方式**：`runtime-ui/modules/authentication-manager-ui` 与 `runtime-ui/jetlinks-web-core` 相关 `node --test`、SFC/样式检查、目标文件 `vue-tsc`、`authentication-manager-ui` 联合生产构建及 `git diff --check`。
+7. **第三方登录列表实现（A）**：`index.vue` 的「复制授权链接」按钮、提示和点击处理仅在 `record.enabled === true` 时允许复制，不受 `showOnLogin` 限制。`authLink.ts` 的 `createAuthorizationUrl` 将记录 `id`（不是第三方平台凭据 `appId`）编码为单个路径段，不再使用 `appId` 查询参数。项目路径示例为 `/project-one/#/sso/authorize/login-1`，standalone 安装路径示例为 `/install/#/sso/authorize/login-1`。列表与 `components/ConfigDrawer.vue` 共用 `clipboard.ts`，HTTP 环境或剪贴板权限被拒绝时降级为选区复制；抽屉仍复制回调地址。
+   - **路径参数调整后 A 自测**：在 `runtime-ui/modules/authentication-manager-ui/` 执行 `node --test tests/thirdPartyLoginAuthLink.test.mjs`，**8/8 通过**。项目和 standalone 两种部署均验证了复制的完整地址；记录 `id` 中的 `/`、`&`、`#` 分别编码为 `%2F`、`%26`、`%23`，只编码一次，保留在同一个路径段中。
+8. **路径参数调整后的统一验证结果**（命令从 `runtime-ui/` 执行）：
+   - `node --test` 定向测试 **130/130 通过**；扩展测试 **351/355 通过**。4 项失败与调整前完全相同：第三方登录菜单 `owner` 实际为 `iot` 而非 `cloud`、`system/Apply` 不在 `application-center` 下、个人中心 `basicInfoView` 的 `preventDefault` 测试替身问题、中文资源 `duplicate: query`。
+   - 工作区无 `check:ui-style` 脚本。Vue SFC 脚本、模板和样式编译 **5/5 通过**，JSON 文件校验 **6/6 通过**，中、英、日三语新增键对齐检查通过。
+   - `./node_modules/.bin/vue-tsc -p <目标>/tsconfig.json --noEmit --pretty false` 全量类型检查均退出 `2`。`jetlinks-web-core` 有 260 项诊断，`modules/authentication-manager-ui` 有 490 项诊断，目标文件 0 项诊断。两份日志分别与改用路径参数前的对应日志逐字节一致。
+   - `pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name authentication-manager-ui` 生产构建退出 `0`，共 9179 个模块，耗时 8.29 秒。两个仓库均在 `2.21` 分支，`git diff --check` 均通过。
+   - **未验证**：未进行真实第三方联调，微信、钉钉、OAuth2 的实际授权回调、账号绑定与最终跳转仍待验证。

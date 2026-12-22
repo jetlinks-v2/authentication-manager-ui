@@ -113,7 +113,7 @@ async function mount(t, editing) {
   const byTag = tag => find(item => item.tag === tag)
   const button = key => find(item => item.tag === 'button' && textOf(item) === key)
   return {
-    root, props, saves, find, byTag,
+    root, props, saves, find, byTag, button,
     password: () => find(item => item.props.placeholder === 'ThirdPartyLogin.defaultPasswdPlaceholder'),
     async setAutoCreate(value) {
       const field = find(item => item.props['data-field'] === 'autoCreateUser')
@@ -131,6 +131,18 @@ const existing = (overrides = {}) => ({
   id: 'existing', method: 'wechat', name: 'Example', appId: 'example-app', secret: 'app-secret-fixture',
   autoCreateUser: true, defaultPasswd: 'ExistingPass123', usernamePrefix: 'external-',
   roleIdList: ['role-1'], orgIdList: ['org-1'], ...overrides,
+})
+
+test('the drawer still copies the provider callback rather than the external authorization link', async t => {
+  const form = await mount(t, existing())
+  const writes = []
+  window.isSecureContext = true
+  window.navigator = { clipboard: { writeText: value => writes.push(value) } }
+  assert.equal(form.button('ThirdPartyLogin.copy').props.disabled, true)
+  form.props.callbackBasePath = 'https://example.test/api'
+  await settle()
+  await form.button('ThirdPartyLogin.copy').props.onClick()
+  assert.deepEqual(writes, ['https://example.test/api/application/sso/existing/notify'])
 })
 
 test('the real drawer blocks empty and invalid passwords, then submits the manually entered password', async t => {
