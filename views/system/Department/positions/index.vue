@@ -1,11 +1,17 @@
-<script setup name="Positions">
+<script setup>
+import { createReusableTemplate } from '@vueuse/core'
+
 import {useI18n} from 'vue-i18n';
-import {queryPage, del} from '@authentication-manager-ui/api/system/positions';
+import {queryPage, del, queryPositionDetailNoPage} from '@authentication-manager-ui/api/system/positions';
 import BindModal from './Bind.vue'
 import {useMenuStore} from '@jetlinks-web-core/store';
 import {onlyMessage} from '@jetlinks-web/utils';
 import {queryRole_api} from "@authentication-manager-ui/api/system/user";
-import {getPositionTree} from "./data";
+import {clearPositionTreeCache, getPositionTree, getSelectedPositionOptions} from "./data";
+import PageHeader from '@jetlinks-web-core/components/PageHeader';
+import {filterConditionTerms, transformConditionTerms} from '@authentication-manager-ui/views/system/conditionFilterUtils';
+
+defineOptions({ name: 'Positions' })
 
 const {t: $t} = useI18n();
 const menuStore = useMenuStore();
@@ -41,7 +47,7 @@ const columns = [
     },
   },
   {
-    title: '角色',
+    title: $t('User.index.673867-13'),
     dataIndex: 'roles',
     key: 'roles',
     ellipsis: true,
@@ -69,7 +75,7 @@ const columns = [
     scopedSlots: true
   },
   {
-    title: '上级职位',
+    title: $t('positions.index.223804-1'),
     dataIndex: 'parentId',
     key: 'parentId',
     ellipsis: true,
@@ -95,7 +101,10 @@ const columns = [
         //   return []
         // })
         return getPositionTree()
-      }
+      },
+      optionPanel: {
+        loadSelectedOptions: getSelectedPositionOptions,
+      },
     },
   },
   {
@@ -176,20 +185,37 @@ const onSave = () => {
 // }
 
 const handleQuery = (params) => {
-  (params.terms || []).map(a => {
-    return (a.terms || []).map(b => {
-      if (b.column === 'roles') {
-        b.column = 'id$position-role$position'
-        b.termType = undefined
-        b.value = b.value ? [b.value] : []
-      }
-      return b
-    })
+  const roleEmptyTermTypes = []
+  const serverTerms = filterConditionTerms(params.terms, (term) => {
+    if (term.column === 'roles' && ['isnull', 'notnull'].includes(term.termType)) {
+      roleEmptyTermTypes.push(term.termType)
+      return false
+    }
+    return true
   })
+  const terms = transformConditionTerms(serverTerms, (term) => {
+    if (term.column !== 'roles') {
+      return term
+    }
+
+    // 已选角色继续使用原有关联查询；空值条件在详情数据加载后按 roles 数组筛选。
+    const {termType, value, ...rest} = term
+    const relationSuffix = {
+      not: '$not',
+      nin: '$not',
+    }[termType || ''] || ''
+
+    return {
+      ...rest,
+      column: `id$position-role$position${relationSuffix}`,
+      value: Array.isArray(value) ? value : value ? [value] : [],
+    }
+  })
+
   const _params = {
     ...params,
     terms: [
-      ...params.terms,
+      ...terms,
       {
         column: 'orgId',
         termType: 'eq',
@@ -198,7 +224,34 @@ const handleQuery = (params) => {
     ]
   }
 
-  return queryPage(_params)
+  if (!roleEmptyTermTypes.length) {
+    return queryPage(_params)
+  }
+
+  // 现有职位接口不支持角色关联的空值谓词，前端在当前组织的完整职位详情中完成筛选并恢复分页结果。
+  return queryPositionDetailNoPage({..._params, paging: false}).then((resp) => {
+    if (!resp.success) {
+      return resp
+    }
+
+    const data = resp.result.filter((item) => roleEmptyTermTypes.every((termType) => {
+      const hasRoles = Array.isArray(item.roles) && item.roles.length > 0
+      return termType === 'notnull' ? hasRoles : !hasRoles
+    }))
+    const pageIndex = Number(params.pageIndex) || 0
+    const pageSize = Number(params.pageSize) || 12
+    const offset = pageIndex * pageSize
+
+    return {
+      ...resp,
+      result: {
+        data: data.slice(offset, offset + pageSize),
+        pageIndex,
+        pageSize,
+        total: data.length,
+      },
+    }
+  })
 }
 
 // 搜索
@@ -234,6 +287,7 @@ const toPositionDetail = (data) => {
 const deletePosition = async (id) => {
   const res = await del(id)
   if (res.success) {
+    clearPositionTreeCache()
     onlyMessage($t('Tags.index.675027-4'))
     tableRef.value?.reload();
   }
@@ -263,80 +317,97 @@ watch(
       searchRef.value?.reset?.()
     },
 )
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
 <template>
-  <div style="overflow-y: auto;" :key="parentId">
-    <pro-search
-        :columns="columns"
-        noMargin
-        target="category-position"
-        style="margin: 0;"
-        @search="handleParams"
-        ref="searchRef"
-    />
-    <FullPage>
-      <j-pro-table
-          ref="tableRef"
-          :columns="columns"
-          :request="handleQuery"
-          :params="queryParams"
-          :defaultParams="{
+
+  <DefineEmptyCreate>
+    <j-permission-button
+      v-if="parentId"
+      class="authentication-system-list-page__primary-action"
+      hasPermission="system/Department:bind-position"
+      type="primary"
+      @click="handleAdd"
+    >
+      <AIcon type="PlusOutlined"/>
+      {{ $t('position.index.252066-2') }}
+    </j-permission-button>
+  </DefineEmptyCreate>
+  <div class="authentication-system-list-page" style="overflow-y: auto;" :key="parentId">
+    <j-pro-table
+      ref="tableRef"
+      class="pro-table__no-padding"
+      :columns="columns"
+      :request="handleQuery"
+      :params="queryParams"
+      :defaultParams="{
           sorts: [{ name: 'createTime', order: 'desc' }],
         }"
-          mode="TABLE"
-          :scroll="{y: 'calc(100vh - 28.125rem)'}"
-      >
-        <template #headerLeftRender>
-          <j-permission-button v-if="parentId" hasPermission="system/Department:bind-position" type="primary"
-                               @click="handleAdd">
-            <AIcon type="PlusOutlined"/>
-            {{ $t('position.index.252066-2') }}
-          </j-permission-button>
-        </template>
-        <template #roles="slotProps">
-          {{ slotProps.roles?.map(item => item.name).join(',') }}
-        </template>
-        <template #parentId="slotProps">
-          {{ slotProps.parentName || "--" }}
-        </template>
-        <template #memberCount="slotProps">
-          <a @click="onJumpPage(slotProps)">{{ slotProps.memberCount }}</a>
-        </template>
-        <template #action="slotProps">
-          <!-- <j-permission-button
-            type="link"
-            :hasPermission="`${permission}:bind-user`"
-            :tooltip="{ title: $t('user.index.252066-0') }"
-            @click="showBindUser(slotProps)"
-          >
-            <AIcon type="UserAddOutlined" />
-          </j-permission-button> -->
-          <j-permission-button
-              type="link"
-              :hasPermission="`${permission}:update-position`"
-              :tooltip="{ title: $t('Tags.index.675027-1') }"
-              @click="toPositionDetail(slotProps)"
-          >
-            <AIcon type="EditOutlined"/>
-          </j-permission-button>
-          <j-permission-button
-              type="link"
-              danger
-              :hasPermission="`${permission}:delete-position`"
-              :tooltip="{ title: $t('Tags.index.675027-2') }"
-              :popConfirm="{
+      mode="TABLE"
+      :scroll="{y: 'calc(100vh - 28.125rem)'}"
+    >
+      <template #emptyText>
+        <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.util.780026-9')">
+          <EmptyCreateButton />
+        </CloudEmpty>
+      </template>
+      <template #headerLeftRender>
+        <a-flex gap="small">
+          <ConditionFilter
+            class="authentication-system-list-page__filter"
+            :columns="columns"
+            noMargin
+            target="category-position"
+            @change="({filter}) => handleParams(filter)"
+            ref="searchRef"
+          />
+          <EmptyCreateButton v-if="parentId" />
+        </a-flex>
+      </template>
+      <template #roles="slotProps">
+        {{ slotProps.roles?.map(item => item.name).join(',') }}
+      </template>
+      <template #parentId="slotProps">
+        {{ slotProps.parentName || $t('comm.table.empty') }}
+      </template>
+      <template #memberCount="slotProps">
+        <a @click="onJumpPage(slotProps)">{{ slotProps.memberCount }}</a>
+      </template>
+      <template #action="slotProps">
+        <!-- <j-permission-button
+          type="link"
+          :hasPermission="`${permission}:bind-user`"
+          :tooltip="{ title: $t('user.index.252066-0') }"
+          @click="showBindUser(slotProps)"
+        >
+          <AIcon type="UserAddOutlined" />
+        </j-permission-button> -->
+        <j-permission-button
+          type="link"
+          :hasPermission="`${permission}:update-position`"
+          :tooltip="{ title: $t('Tags.index.675027-1') }"
+          @click="toPositionDetail(slotProps)"
+        >
+          <AIcon type="EditOutlined"/>
+        </j-permission-button>
+        <j-permission-button
+          type="link"
+          danger
+          :hasPermission="`${permission}:delete-position`"
+          :tooltip="{ title: $t('Tags.index.675027-2') }"
+          :popConfirm="{
               title: $t('Tags.index.675027-3'),
               onConfirm: () => {
                 deletePosition(slotProps.id)
               }
             }"
-          >
-            <AIcon type="DeleteOutlined"/>
-          </j-permission-button>
-        </template>
-      </j-pro-table>
-    </FullPage>
+        >
+          <AIcon type="DeleteOutlined"/>
+        </j-permission-button>
+      </template>
+    </j-pro-table>
   </div>
   <BindModal v-if="dialogVisible" :orgId="parentId" :positionId="positionId" @save="onSave"
              @close="dialogVisible = false"/>

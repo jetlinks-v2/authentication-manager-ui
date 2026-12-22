@@ -16,13 +16,16 @@
   </CloudEmpty>
 </template>
 
-<script setup lang="ts" name="property">
-import Product from '../product/index.vue'
-import Device from '../device/index.vue'
+<script setup lang="ts">
 import {productIcon, deviceIcon} from '@authentication-manager-ui/assets';
 import {useMenuStore} from '@jetlinks-web-core/store';
 import {getDeviceCount, getProductCount} from "@authentication-manager-ui/api/system/department";
 import {useI18n} from 'vue-i18n';
+
+defineOptions({ name: 'property' })
+
+const Product = defineAsyncComponent(() => import('../product/index.vue'))
+const Device = defineAsyncComponent(() => import('../device/index.vue'))
 
 const {t: $t} = useI18n();
 
@@ -34,6 +37,7 @@ const props = defineProps({
 })
 const activeKey = ref('product');
 const menuStore = useMenuStore();
+const deviceMenuCode = 'iot-user-device-list';
 const _extra = ref([
   {
     name: 'product',
@@ -58,7 +62,7 @@ const init = async () => {
   if (!menuStore.hasMenu('device/Product')) {
     _extra.value.splice(_extra.value.findIndex(i => i.name === 'product'), 1)
   }
-  if (!menuStore.hasMenu('device/Instance')) {
+  if (!menuStore.hasMenu(deviceMenuCode)) {
     _extra.value.splice(_extra.value.findIndex(i => i.name === 'device'), 1)
   }
   activeKey.value = _extra.value?.[0]?.name
@@ -95,7 +99,7 @@ const queryProductCount = async () => {
 }
 
 const queryDeviceCount = async () => {
-  if (menuStore.hasMenu('device/Instance')) {
+  if (menuStore.hasMenu(deviceMenuCode)) {
     const res = await getDeviceCount({
       terms: [
         {

@@ -1,11 +1,11 @@
 <template>
-  <pro-search
+  <ConditionFilter
     type="simple"
     :columns="columns"
     target="category-bind-modal"
     ref="searchRef"
     noMargin
-    @search="search"
+    @change="({filter}) => search(filter)"
   />
   <div style="height: 31.25rem">
     <j-pro-table ref="tableRef" :request="requestFun" :gridColumn="2" :gridColumns="[2]" :params="queryParams"
@@ -19,6 +19,8 @@
       }),
     }"
     :columns="columns"
+                 mode="TABLE"
+                 style="padding: 1rem 0 0"
     >
     <template #card="slotProps">
       <CardBox :value="slotProps" v-bind="slotProps" :active="_selectedRowKeys.includes(slotProps.id)
@@ -54,7 +56,7 @@
                 @click="(e) => e.stopPropagation()">
                 <!--                                    <a-checkbox-group v-model:value="slotProps.selectPermissions-->
                 <!--                                        " :options="slotProps.permissionList" />-->
-                <ButtonCheckBox :options="slotProps.permissionList"
+                <CheckboxGroup :options="slotProps.permissionList"
                   :value="selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
                   @change="(val) => onChange(val, slotProps)" />
               </div>
@@ -67,7 +69,7 @@
     <template #permission="slotProps">
       <div style="cursor: pointer" class="card-item-content-value" @click="(e) => e.stopPropagation()">
         <!--                    <a-checkbox-group v-model:value="slotProps.selectPermissions" :options="slotProps.permissionList" />-->
-        <ButtonCheckBox :options="slotProps.permissionList"
+        <CheckboxGroup :options="slotProps.permissionList"
           :value="selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
           @change="(val) => onChange(val, slotProps)" />
       </div>
@@ -81,7 +83,7 @@
     </template>
     <template #registryTime="slotProps">
       <span>{{
-        slotProps.registryTime ? dayjs(slotProps.registryTime).format('YYYY-MM-DD HH:mm:ss') : "--"
+        slotProps.registryTime ? dayjs(slotProps.registryTime).format('YYYY-MM-DD HH:mm:ss') : $t('comm.table.empty-2')
       }}</span>
     </template>
   </j-pro-table>
@@ -95,9 +97,10 @@ import {
   bindDeviceOrProductList_api,
   getBindingsPermission,
 } from '@authentication-manager-ui/api/system/department';
-import { dictType } from '../typings';
+import type { dictType } from '../../typings';
 import { useI18n } from 'vue-i18n';
-import ButtonCheckBox from './ButtonCheckBox.vue'
+import type { ConditionFilterExpose } from '@jetlinks-web-core/components/ConditionFilter';
+import CheckboxGroup from '@jetlinks-web-core/components/CheckboxGroup/index.vue'
 import { systemImg } from '@authentication-manager-ui/assets/index'
 import dayjs from 'dayjs';
 import { onlyMessage } from '@jetlinks-web/utils';
@@ -123,7 +126,7 @@ const _selectedRowKeys = ref<string[]>([]) // 选中项的id
 const backRowKeys = ref<string[]>([]) // 旧选中项的id
 const selectedRows = ref<any[]>([]) // 选中项
 const tableData = ref<any[]>([]) // 列表的浅拷贝
-const searchRef = ref()
+const searchRef = ref<ConditionFilterExpose>()
 
 const onChange = (val: string[], record: any) => {
   selectedRows.value.forEach((i: any) => {
@@ -382,13 +385,14 @@ watch(
 
 onMounted(() => {
   if (props.productIds?.length && props.assetType === 'device' && searchRef.value) {
-    searchRef.value.setValues({ terms: [{
-        terms: [{
-          column: 'productName',
-          termType: 'in',
-          value: props.productIds
-        }]
-      }]})
+    // 继续分配设备时，仅展示刚分配产品下可绑定的设备。
+    searchRef.value.setFilter({
+      terms: [{
+        column: 'productName',
+        termType: 'in',
+        value: props.productIds,
+      }],
+    })
   }
 })
 

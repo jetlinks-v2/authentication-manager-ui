@@ -1,16 +1,19 @@
 <template>
   <j-page-container>
-    <FullPage :fixed="false">
-      <div style="padding: 1.5rem;">
-          <BasicForm />
-      </div>
+    <FullPage transparent-background show-scroll>
+      <main class="basis-page">
+        <RegistryComponent page-code="system/basis" code="basic">
+          <BasicForm key="basic" />
+        </RegistryComponent>
+      </main>
     </FullPage>
   </j-page-container>
 </template>
 
-<script setup name="Basis" lang="ts">
+<script setup lang="ts">
 import BasicForm from './Form.vue'
-</script>
-<style lang="less" scoped>
 
-</style>
+defineOptions({ name: 'Basis' })
+</script>
+
+<style scoped lang="less" src="./index.less"></style>

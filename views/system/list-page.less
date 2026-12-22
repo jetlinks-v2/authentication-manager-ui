@@ -1,0 +1,61 @@
+.authentication-system-list-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+}
+
+.authentication-system-list-page__filter {
+  width: min(34rem, 46vw);
+  max-width: min(34rem, 46vw);
+  min-width: 0;
+}
+
+.authentication-system-list-page__header .cloud-page-header__actions {
+  max-width: 72%;
+}
+
+.authentication-system-list-page__primary-action {
+  flex: none;
+}
+
+.jtable-body-header:has(.authentication-system-list-page__filter) {
+  .jtable-body-header-left {
+    flex: none;
+  }
+
+  .jtable-body-header-right {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-end;
+
+    > .ant-flex {
+      flex: 1 1 0;
+      min-width: 0;
+      justify-content: flex-end;
+    }
+  }
+
+  .authentication-system-list-page__filter {
+    flex: 0 1 auto;
+    width: max-content;
+    max-width: 100%;
+    min-width: 40rem;
+  }
+}
+
+@media (max-width: 73.75rem) {
+  .authentication-system-list-page__header .cloud-page-header__actions {
+    width: 100%;
+    max-width: none;
+    flex-wrap: wrap;
+  }
+
+  .authentication-system-list-page__header .authentication-system-list-page__filter {
+    flex: 1 1 20rem;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+}

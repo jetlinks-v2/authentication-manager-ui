@@ -1,42 +1,34 @@
 <template>
     <j-page-container>
-         <FullPage>
-             <div class="dictionary_contain">
-                 <div class="dictionary_left">
-                     <Left @select-data="selectData"/>
-                 </div>
-                 <div class="dictionary_right">
-                     <Right :groupId="groupId"/>
-                 </div>
-             </div>
-         </FullPage>
+        <FullPage transparentBackground>
+            
+                <EqualHeightColumns
+                    class="role-layout"
+                    left-width="18.75rem"
+                    right-width="1fr"
+                >
+                    <template #left>
+                        <Left :scope="scope" @select="scope = $event" />
+                    </template>
+                    <template #right>
+                        <Right :scope="scope" />
+                    </template>
+                </EqualHeightColumns>
+            
+        </FullPage>
     </j-page-container>
- </template>
+</template>
 
- <script lang="ts" setup name="Role">
+ <script lang="ts" setup>
  import Left from './RoleLeft/index.vue'
  import Right from './RoleRight/index.vue'
- const groupId = ref()
- const selectData = (data:any)=>{
-    groupId.value = data[0]
- }
+ import { ref } from 'vue'
+ import type { RoleScope } from './roleScope'
+
+defineOptions({ name: 'Role' })
+ const scope = ref<RoleScope>({ kind: 'global' })
  </script>
  <style lang="less" scoped>
- .dictionary_contain{
-     display: flex;
-     background-color: #fff;
-     padding: 1.5rem;
-     height: 100%;
- }
- .dictionary_left{
-     border-right: 1px solid #f0f0f0;
-     padding-right: 1.5rem;
-     height:100%;
-   width: 20rem;
- }
- .dictionary_right{
-     flex:1 1 0;
-      min-width: 0;
-     height:100%
- }
+ .role-layout {
+  }
  </style>

@@ -1,24 +1,24 @@
 <template>
     <div class="left-contain">
-        <a-input :placeholder="$t('Left.index.036608-0')" v-model:value="searchValue" @pressEnter="search" @change="searchChange">
+        <header class="left-contain__header">
+            <strong>{{ $t('Left.index.036608-16') }}</strong>
+            <a-flex gap="small" align="center">
+                <j-permission-button type="text" hasPermission="system/Dictionary:down" @click="downVisible = true">
+                    {{ $t('Left.index.036608-2') }}
+                </j-permission-button>
+                <a-upload :before-upload="beforeUpload" accept=".json" :show-upload-list="false"
+                    :disabled="!hasPerm">
+                    <j-permission-button type="text" hasPermission="system/Dictionary:import">
+                        {{ $t('Left.index.036608-3') }}
+                    </j-permission-button>
+                </a-upload>
+            </a-flex>
+        </header>
+        <a-input class="left-contain__search" :placeholder="$t('Left.index.036608-0')" v-model:value="searchValue" @pressEnter="search" @change="searchChange">
             <template #suffix>
                 <AIcon type="SearchOutlined" @click="search" />
             </template>
         </a-input>
-        <div class="controls">
-            <j-permission-button type="primary" hasPermission="system/Dictionary:add" style="width: 7.5rem" @click="showSave" >
-                {{ $t('Left.index.036608-1') }}
-            </j-permission-button>
-            <j-permission-button type="text" hasPermission="system/Dictionary:down" @click="downVisible = true">
-                {{ $t('Left.index.036608-2') }}
-            </j-permission-button>
-            <a-upload :before-upload="beforeUpload" accept=".json" :show-upload-list="false"
-                :disabled="!hasPerm">
-                <j-permission-button type="text" hasPermission="system/Dictionary:import">
-                    {{ $t('Left.index.036608-3') }}
-                </j-permission-button>
-            </a-upload>
-        </div>
         <div class="tree">
             <a-tree :tree-data="listData" v-if="listData.length" :fieldNames="{ title: 'name', key: 'id' }" blockNode
                 :selectedKeys="selectedKeys">
@@ -80,18 +80,24 @@
             </a-tree>
             <CloudEmpty v-else style="margin-top: 6.25rem;" />
         </div>
+        <j-permission-button class="left-contain__create" block hasPermission="system/Dictionary:add" @click="showSave">
+            <template #icon><AIcon type="PlusOutlined" /></template>
+            {{ $t('Left.index.036608-1') }}
+        </j-permission-button>
     </div>
     <Save v-if="saveShow" :type="addType" @close-save="saveShow = false" @success="saveSuccess" :data="editData" />
     <Export v-if="downVisible" @closeDown="closeDown" />
 </template>
 
-<script lang="ts" setup name="DictionaryLeft">
+<script lang="ts" setup>
 import { getDicList, deleteDictionary, addDictionary } from '@authentication-manager-ui/api/system/dictionary';
 import Save from './save/index.vue'
 import Export from './Export/index.vue'
 import { onlyMessage } from '@jetlinks-web/utils';
 import { usePermission } from '@jetlinks-web/hooks'
 import { useI18n } from 'vue-i18n';
+
+defineOptions({ name: 'DictionaryLeft' })
 
 const { t: $t } = useI18n();
 const emit = defineEmits(['selectData'])
@@ -227,8 +233,31 @@ onMounted(() => {
 </script>
 <style lang="less" scoped>
 .left-contain {
-    width: 18.75rem;
     height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+
+    &__header {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        min-height: 0;
+
+        strong {
+            color: var(--jet-theme-text-title);
+            font-size: var(--fs-18);
+            font-weight: 600;
+            line-height: var(--lh-24);
+        }
+    }
+
+    &__search,
+    &__create {
+        flex: 0 0 auto;
+    }
 }
 
 :deep(.ant-tree-switcher) {
@@ -236,12 +265,9 @@ onMounted(() => {
 }
 
 .tree {
-    height: calc(100% - 6.875rem);
-    overflow-y: auto;
-}
-
-.controls {
-    margin: 0.625rem 0;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
 }
 
 .treeItem {

@@ -1,14 +1,15 @@
 <template>
-  <pro-search
+  <ConditionFilter
     type="simple"
     :columns="columns"
     target="category-bind-modal"
     noMargin
-    @search="search"
+    @change="({filter}) => search(filter)"
   />
   <div style="height: 31.25rem">
     <j-pro-table ref="tableRef" :request="requestFun" :gridColumn="2" :gridColumns="[2]" :params="queryParams"
-                 :columns="columns">
+                 :columns="columns" mode="TABLE"
+                 style="padding: 1rem 0 0">
       <template #card="slotProps">
         <CardBox :value="slotProps" v-bind="slotProps"
                  :status="slotProps.state?.value" :statusText="slotProps.state?.text"
@@ -43,7 +44,7 @@
                      @click="(e) => e.stopPropagation()">
                   <!--                                    <a-checkbox-group v-model:value="slotProps.selectPermissions-->
                   <!--                                        " :options="slotProps.permissionList" />-->
-                  <ButtonCheckBox :options="slotProps.permissionList"
+                  <CheckboxGroup :options="slotProps.permissionList"
                                   :value="bulkList"
                   />
                 </div>
@@ -56,7 +57,7 @@
       <template #permission="slotProps">
         <div style="cursor: pointer" class="card-item-content-value" @click="(e) => e.stopPropagation()">
           <!--                    <a-checkbox-group v-model:value="slotProps.selectPermissions" :options="slotProps.permissionList" />-->
-          <ButtonCheckBox :options="slotProps.permissionList"
+          <CheckboxGroup :options="slotProps.permissionList"
                           :value="bulkList"
           />
         </div>
@@ -70,7 +71,7 @@
       </template>
       <template #registryTime="slotProps">
       <span>{{
-          slotProps.registryTime ? dayjs(slotProps.registryTime).format('YYYY-MM-DD HH:mm:ss') : "--"
+          slotProps.registryTime ? dayjs(slotProps.registryTime).format('YYYY-MM-DD HH:mm:ss') : $t('comm.table.empty-2')
         }}</span>
       </template>
     </j-pro-table>
@@ -85,7 +86,7 @@ import {
 } from '@authentication-manager-ui/api/system/department';
 import { dictType } from '../../typings';
 import { useI18n } from 'vue-i18n';
-import ButtonCheckBox from './ButtonCheckBox.vue'
+import CheckboxGroup from '@jetlinks-web-core/components/CheckboxGroup/index.vue'
 import { systemImg } from '@authentication-manager-ui/assets/index'
 import dayjs from 'dayjs';
 

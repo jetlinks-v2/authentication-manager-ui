@@ -1,15 +1,22 @@
 <template>
-  <div class="product-container">
-    <pro-search
-      :columns="columns"
-      target="category-device"
-      noMargin
-      @search="(params:any)=>queryParams = {...params}"
-      ref="searchRef"
-    />
+
+  <DefineEmptyCreate>
+    <j-permission-button
+        v-if="parentId"
+        class="authentication-system-list-page__primary-action"
+        :hasPermission="`${permission}:assert`"
+        type="primary"
+        @click="table.clickAdd('handle')"
+    >
+        <AIcon type="PlusOutlined"/>
+        {{ $t('device.index.988419-0') }}
+    </j-permission-button>
+  </DefineEmptyCreate>
+  <div v-bind="$attrs" class="product-container">
     <FullPage>
       <j-pro-table
         ref="tableRef"
+        class="pro-table__no-padding"
         :request="table.requestFun"
         modeValue="CARD"
         :gridColumn="2"
@@ -23,68 +30,74 @@
         }"
         :columns="columns"
       >
+        <template #emptyText>
+          <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-1')">
+            <EmptyCreateButton />
+          </CloudEmpty>
+        </template>
         <template #headerLeftRender>
-          <a-space v-if="parentId">
-            <j-permission-button
-              :hasPermission="`${permission}:assert`"
-              type="primary"
-              @click="table.clickAdd('handle')"
-            >
-              <AIcon type="PlusOutlined"/>
-              {{ $t('device.index.988419-0') }}
-            </j-permission-button>
-            <a-dropdown trigger="hover">
-              <a-button>{{ $t('device.index.988419-1') }}</a-button>
-              <template #overlay>
-                <a-menu>
-                  <a-menu-item>
-                    <j-permission-button
-                      :hasPermission="`${permission}:bind`"
-                      :popConfirm="{
-                        title: $t('device.index.988419-2'),
-                        onConfirm: () =>
-                          table.clickUnBind(),
-                      }"
-                    >
-                      <AIcon
-                        type="DisconnectOutlined"
-                      />
-                      {{ $t('device.index.988419-3') }}
-                    </j-permission-button>
-                  </a-menu-item>
-                  <a-menu-item>
-                    <j-permission-button
-                      :hasPermission="`${permission}:assert`"
-                      @click="table.clickEdit()"
-                    >
-                      <AIcon
-                        type="EditOutlined"
-                      />
-                      {{ $t('device.index.988419-4') }}
-                    </j-permission-button>
-                  </a-menu-item>
-                  <a-menu-item>
-                    <j-permission-button
-                      :hasPermission="`${permission}:assert`"
-                      @click="batchImportVisible = true"
-                    >
-                      <AIcon type="ImportOutlined"/>
-                      {{ $t('Department.device.398213-0') }}
-                    </j-permission-button>
-                  </a-menu-item>
-                  <a-menu-item>
-                    <j-permission-button
-                      :hasPermission="`${permission}:assert`"
-                      @click="handleBatchExport"
-                    >
-                      <AIcon type="ExportOutlined"/>
-                      {{ $t('Department.device.398213-1') }}
-                    </j-permission-button>
-                  </a-menu-item>
-                </a-menu>
-              </template>
-            </a-dropdown>
-          </a-space>
+            <a-flex gap="small">
+                <ConditionFilter
+                    class="authentication-system-list-page__filter"
+                    :columns="columns"
+                    target="category-device"
+                    noMargin
+                    @change="({filter})=>queryParams = {...filter}"
+                    ref="searchRef"
+                />
+                <EmptyCreateButton v-if="parentId" />
+              <a-dropdown v-if="parentId" trigger="hover">
+                  <a-button>{{ $t('device.index.988419-1') }}</a-button>
+                  <template #overlay>
+                    <a-menu>
+                      <a-menu-item>
+                        <j-permission-button
+                          :hasPermission="`${permission}:bind`"
+                          :popConfirm="{
+                            title: $t('device.index.988419-2'),
+                            onConfirm: () =>
+                              table.clickUnBind(),
+                          }"
+                        >
+                          <AIcon
+                            type="DisconnectOutlined"
+                          />
+                          {{ $t('device.index.988419-3') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                      <a-menu-item>
+                        <j-permission-button
+                          :hasPermission="`${permission}:assert`"
+                          @click="table.clickEdit()"
+                        >
+                          <AIcon
+                            type="EditOutlined"
+                          />
+                          {{ $t('device.index.988419-4') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                      <a-menu-item>
+                        <j-permission-button
+                          :hasPermission="`${permission}:assert`"
+                          @click="batchImportVisible = true"
+                        >
+                          <AIcon type="ImportOutlined"/>
+                          {{ $t('Department.device.398213-0') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                      <a-menu-item>
+                        <j-permission-button
+                          :hasPermission="`${permission}:assert`"
+                          @click="handleBatchExport"
+                        >
+                          <AIcon type="ExportOutlined"/>
+                          {{ $t('Department.device.398213-1') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                    </a-menu>
+                  </template>
+              </a-dropdown>
+            </a-flex>
         </template>
 
         <template #card="slotProps">
@@ -242,7 +255,11 @@
   </div>
 </template>
 
-<script setup lang="ts" name="device">
+<script setup lang="ts">
+import type { ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
+
+import { createReusableTemplate } from '@vueuse/core'
+
 import Assign from '../property/components/Assign.vue';
 import EditPermissionDialog from '../components/EditPermissionDialog.vue';
 import {onlyMessage} from '@jetlinks-web-core/utils/comm';
@@ -265,6 +282,9 @@ import {systemImg} from "@authentication-manager-ui/assets";
 import { useI18n } from 'vue-i18n';
 import { downloadFileByUrl } from '@jetlinks-web/utils';
 import { watch } from 'vue'
+import PageHeader from '@jetlinks-web-core/components/PageHeader';
+
+defineOptions({ name: 'device' })
 
 const { t: $t } = useI18n();
 const departmentStore = useDepartmentStore();
@@ -355,7 +375,7 @@ const columns = [
       ],
     },
     scopedSlots: true,
-    width: 80
+    width: 90
   },
   {
     title: $t('product.index.083446-7'),
@@ -375,7 +395,7 @@ const columns = [
     scopedSlots: true,
   },
 ];
-const queryParams = ref({});
+const queryParams = ref<{ terms?: ConditionTerm[] }>({});
 
 const batchImportVisible = ref(false);
 const tableRef = ref();
@@ -691,6 +711,8 @@ watch(() => departmentStore.productId, (newVal) => {
   immediate: true,
   deep: true,
 })
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
 <style lang="less" scoped>

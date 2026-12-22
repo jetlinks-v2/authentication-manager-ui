@@ -1,40 +1,59 @@
 <template>
+    <!-- 斜边页签充当面板顶栏：flush 让它与布局面板贴合。 -->
     <j-page-container>
-        <FullPage>
-          <div class="details-container">
-            <a-tabs v-model:activeKey="activeKey" type="card">
-              <a-tab-pane key="1" :tab="$t('Detail.index.386725-0')" />
-              <a-tab-pane key="2" :tab="$t('Detail.index.386725-1')" />
-            </a-tabs>
-            <div class="content">
-              <User v-if="activeKey === '2'" />
-              <Permission v-else  />
-            </div>
-          </div>
-        </FullPage>
+	    <PageChrome flush>
+		    <SlantedTabs
+			    class="role-detail__types"
+			    :activeKey="activeKey"
+			    :options="tabs"
+			    @change="activeKey = String($event)"
+		    />
+	    </PageChrome>
+	    <FullPage flex transparent-background class="role-detail">
+		    <div class="role-detail__content">
+            <a-alert v-if="error" type="error" show-icon :message="$t('Permission.index.071527-3')">
+              <template #action><a-button @click="load">{{ $t('ProjectApplication.list.retry') }}</a-button></template>
+            </a-alert>
+            <a-spin v-else-if="loading" />
+            <template v-else-if="detail">
+              <User v-if="activeKey === 'user'" :key="detail.kind === 'global' ? detail.role.id : detail.context.role.id"
+                :role-id="detail.kind === 'global' ? detail.role.id : detail.context.role.id" :application-id="application?.scope.applicationId" />
+              <Permission v-else :key="detail.kind === 'global' ? detail.role.id : detail.context.role.id" :application="application" />
+            </template>
+		    </div>
+	    </FullPage>
     </j-page-container>
 </template>
 
-<script setup lang="ts" name="RoleDetail">
+<script setup lang="ts">
 import Permission from './Permission/index.vue';
 import User from './User/index.vue';
 import FullPage from "@jetlinks-web-core/layout/FullPage.vue";
-import {useI18n} from "vue-i18n";
+import PageChrome from "@jetlinks-web-core/components/PageChrome/index.vue";
+import SlantedTabs from "@jetlinks-web-core/components/SlantedTabs";
+import { useRoleDetail } from './useRoleDetail'
 
-const { t: $t } = useI18n();
-const activeKey = ref('1');
+defineOptions({ name: 'RoleDetail' })
+
+const { detail, application, loading, error, activeKey, tabs, load } = useRoleDetail()
 </script>
 
 <style lang="less" scoped>
-.details-container {
-  padding: 1.5rem;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
+.role-detail {
+  min-width: 0;
+  min-height: 0;
+  /*
+   * 作为布局面板的 flex 项：收缩到面板内容高度，
+   * 页内滚动交给各页签内容自身，避免出现第二条滚动条。
+   */
+  flex: 0 1 auto;
+  overflow: hidden;
 
-  .content {
+  &__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
-    flex: 1;
   }
 }
 </style>

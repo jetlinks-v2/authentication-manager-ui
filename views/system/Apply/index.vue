@@ -1,14 +1,27 @@
 <template>
-  <j-page-container>
-    <div class="apply-container">
-      <pro-search
+
+  <DefineEmptyCreate>
+    <j-permission-button
+        :hasPermission="`${permission}:add`"
+        type="primary"
+        @click="() => table.toAdd()"
+    >
+      <AIcon type="PlusOutlined"/>
+      {{ $t('Apply.index.483342-0') }}
+    </j-permission-button>
+  </DefineEmptyCreate>
+  <j-page-container v-bind="$attrs">
+    <FullPage hasPadding transparentBackground>
+
+        <div class="apply-container">
+        <ConditionFilter
           :columns="columns"
           target="system-apply"
-          @search="(params:any)=>queryParams = {...params}"
-      />
-      <FullPage>
+          @change="({filter})=>queryParams = {...filter}"
+        />
         <j-pro-table
             ref="tableRef"
+            style="padding: 1rem 0 0"
             :columns="columns"
             modeValue="CARD"
             :request="getApplyList_api"
@@ -18,16 +31,14 @@
             :params="queryParams"
             :gridColumn="3"
         >
+          <template #emptyText>
+            <CloudEmpty :search="queryParams?.terms" :search-name="$t('components.EditForm.949962-3')">
+              <EmptyCreateButton />
+            </CloudEmpty>
+          </template>
           <template #headerLeftRender>
             <div style="display: flex; align-items: center">
-              <j-permission-button
-                  :hasPermission="`${permission}:add`"
-                  type="primary"
-                  @click="() => table.toAdd()"
-              >
-                <AIcon type="PlusOutlined"/>
-                {{ $t('Apply.index.483342-0') }}
-              </j-permission-button>
+              <EmptyCreateButton />
               <p style="margin: 0 0 0 1.875rem; color: #0000008c">
                 <j-ellipsis>
                   <AIcon
@@ -169,8 +180,8 @@
           </template>
           <template #status="slotProps">
             <JBadgeStatus
-                :status="slotProps.state.value"
-                :text="slotProps.state.text"
+                :status="slotProps.state?.value"
+                :text="slotProps.state?.text"
                 :statusNames="{
                                 enabled: 'processing',
                                 disabled: 'error',
@@ -197,8 +208,10 @@
             </a-space>
           </template>
         </j-pro-table>
-      </FullPage>
-    </div>
+
+        </div>
+
+    </FullPage>
     <div class="dialogs">
       <OfficialAccountMenuDrawer
           v-model:visible="officialAccountMenuDrawerVisible"
@@ -226,11 +239,14 @@
                 "
       />
     </div>
-    <Add v-if="visible" @close="visible = false"/>
   </j-page-container>
 </template>
 
-<script setup lang="ts" name="Apply">
+<script setup lang="ts">
+import type { ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
+
+import { createReusableTemplate } from '@vueuse/core'
+
 import OfficialAccountMenuDrawer from './componenets/OfficialAccountMenuDrawer.vue';
 import MenuDialog from './componenets/MenuDialog.vue';
 import ThirdMenu from './componenets/ThirdMenu.vue';
@@ -242,18 +258,16 @@ import {
 } from '@authentication-manager-ui/api/system/apply';
 import {onlyMessage} from '@jetlinks-web/utils';
 import {useMenuStore} from '@jetlinks-web-core/store/menu';
-import Add from './Save/Add.vue';
 import {systemImg} from "@authentication-manager-ui/assets";
 import {useI18n} from 'vue-i18n';
+
+defineOptions({ name: 'Apply' })
 
 const {t: $t} = useI18n();
 const menuStory = useMenuStore();
 const permission = 'system/Apply';
 
 const typeOptions = ref<any[]>([]);
-const visible = ref<boolean>(false);
-const addMenuVisible = ref<boolean>(false);
-
 const columns = [
   {
     title: $t('Apply.index.483342-4'),
@@ -270,20 +284,6 @@ const columns = [
     dataIndex: 'provider',
     key: 'provider',
     ellipsis: true,
-    search: {
-      type: 'select',
-      options: () =>
-          new Promise((resolve) => {
-            queryType().then((resp: any) => {
-              resolve(
-                  resp.result.map((item: any) => ({
-                    label: item.name,
-                    value: item.provider,
-                  })),
-              );
-            });
-          }),
-    },
     scopedSlots: true,
   },
   {
@@ -325,7 +325,7 @@ const columns = [
     fixed: 'right',
   },
 ];
-const queryParams = ref({});
+const queryParams = ref<{ terms?: ConditionTerm[] }>({});
 
 const tableRef = ref();
 const current = ref<any>({});
@@ -335,7 +335,11 @@ const table = {
     // window.location.reload();
   },
   toAdd: () => {
-    visible.value = true;
+    menuStory.jumpPage('system/Apply/Save', {
+      query: {
+        provider: 'third-party',
+      },
+    });
   },
   toSave: (id?: string, view = false) => {
     if (id) menuStory.jumpPage('system/Apply/Save', {
@@ -347,7 +351,7 @@ const table = {
     else menuStory.jumpPage('system/Apply/Save', {});
   },
   changeStatus: (row: any) => {
-    const state = row.state.value === 'enabled' ? 'disabled' : 'enabled';
+    const state = row.state?.value === 'enabled' ? 'disabled' : 'enabled';
     const response = changeApplyStatus_api(row.id, {state});
     response.then((resp: any) => {
       if (resp.status === 200) {
@@ -372,7 +376,8 @@ const table = {
       type: 'card' | 'table',
   ) => {
     if (!data) return [];
-    const disabled = data.state.value === 'enabled';
+    // 部分应用未返回 state，仅明确为 enabled 时按已启用处理。
+    const disabled = data.state?.value === 'enabled';
 
     const result = [
       {
@@ -524,6 +529,8 @@ onMounted(() => {
     }
   });
 });
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
 <style lang="less" scoped>

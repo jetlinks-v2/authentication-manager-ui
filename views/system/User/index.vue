@@ -1,14 +1,23 @@
 <template>
+
+  <DefineEmptyCreate>
+    <j-permission-button
+        class="authentication-system-list-page__primary-action"
+        :hasPermission="`${permission}:add`"
+        type="primary"
+        @click="table.openDialog('add')"
+        @save="table.refresh()"
+    >
+        <AIcon type="PlusOutlined"/>
+        {{ $t('User.index.673867-0') }}
+    </j-permission-button>
+  </DefineEmptyCreate>
   <j-page-container>
-    <div class="user-container">
-      <pro-search
-          :columns="columns"
-          target="system-user"
-          @search="handleParams"
-      />
-      <FullPage>
+    <FullPage hasPadding transparentBackground>
+
         <j-pro-table
             ref="tableRef"
+            class="pro-table__no-padding"
             :columns="columns"
             :request="getUserList_api"
             mode="TABLE"
@@ -19,23 +28,30 @@
                             { name: 'username', order: 'asc', value: 'admin' },
                         ],
                     }"
-            :scroll="{ y: 'calc(100% - 3.75rem)' }"
         >
+          <template #emptyText>
+            <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-2')">
+              <EmptyCreateButton />
+            </CloudEmpty>
+          </template>
           <template #headerLeftRender>
+              <div class="user-list-toolbar">
+                <h2 class="user-list-title">{{ $t('SystemList.userManagement') }}</h2>
+              </div>
+          </template>
+          <template #headerRightRender>
+              <a-flex :gap="16">
+                  <ConditionFilter
+                      class="authentication-system-list-page__filter"
+                      :columns="columns"
+                      target="system-user"
+                      @change="handleParams"
+                  />
               <RegistryComponent code="addTool" is="a-space">
-                <j-permission-button
-                    key="add"
-                    :hasPermission="`${permission}:add`"
-                    type="primary"
-                    @click="table.openDialog('add')"
-                    @save="table.refresh()"
-                >
-                  <AIcon type="PlusOutlined"/>
-                  {{ $t('User.index.673867-0') }}
-                </j-permission-button>
+                  <EmptyCreateButton />
                 <a-dropdown key="batch">
                   <a-button>
-                    批量操作
+                    {{ $t('User.index.673867-19') }}
                   </a-button>
                   <template #overlay>
                     <a-menu>
@@ -44,7 +60,7 @@
                             :hasPermission="`${permission}:import`"
                             @click="onImport"
                         >
-                          批量导入
+                          {{ $t('User.index.673867-20') }}
                         </j-permission-button>
                       </a-menu-item>
                       <a-menu-item key="export">
@@ -52,13 +68,14 @@
                             :hasPermission="`${permission}:export`"
                             @click="onExport"
                         >
-                          批量导出
+                          {{ $t('User.index.673867-21') }}
                         </j-permission-button>
                       </a-menu-item>
                     </a-menu>
                   </template>
                 </a-dropdown>
               </RegistryComponent>
+              </a-flex>
           </template>
           <template #type="slotProps">
             {{ typeOptions.find(i => i.value === slotProps?.typeId)?.label || slotProps.typeId }}
@@ -67,10 +84,8 @@
             <j-ellipsis>
               {{
                 slotProps?.roleList
-                    ?.map((item) => {
-                      return item.name;
-                    })
-                    .join(',') || '--'
+                    ?.map(formatRoleName)
+                    .join(',') || $t('comm.table.empty')
               }}
             </j-ellipsis>
           </template>
@@ -79,15 +94,17 @@
               <j-ellipsis>{{ slotProps.username }}</j-ellipsis>
             </span>
           </template>
+          <!-- 职位列已屏蔽，保留原渲染。
           <template #positions="slotProps">
             <j-ellipsis>
               {{
                 slotProps?.positions
                     ?.map((item) => item.name)
-                    .join(',') || '--'
+                    .join(',') || $t('comm.table.empty')
               }}
             </j-ellipsis>
           </template>
+          -->
           <template #status="slotProps">
             <j-badge-status
                 :status="slotProps.status"
@@ -99,110 +116,136 @@
             ></j-badge-status>
           </template>
           <template #action="slotProps">
-            <a-space :size="16">
-              <j-permission-button
-                  :hasPermission="`${permission}:update`"
-                  type="link"
-                  :tooltip="{
-                                    title: $t('User.index.673867-3'),
-                                }"
-                  @click="table.openDialog('edit', slotProps)"
-              >
-                <AIcon type="EditOutlined"/>
-              </j-permission-button>
-              <j-permission-button
-                  :hasPermission="`${permission}:action`"
-                  type="link"
-                  :tooltip="{
-                                    title: `${
-                                        slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')
-                                    }`,
-                                }"
-                  :popConfirm="{
-                                    title: $t('User.index.673867-5', [slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')]),
-                                    onConfirm: () =>
-                                        table.changeStatus(slotProps),
-                                }"
-              >
-                <AIcon
-                    :type="
-                                        slotProps.status
-                                            ? 'StopOutlined'
-                                            : 'PlayCircleOutlined'
-                                    "
-                />
-              </j-permission-button>
-              <j-permission-button
-                  :hasPermission="`${permission}:update`"
-                  type="link"
-                  :tooltip="{
-                                    title: $t('User.index.673867-6'),
-                                }"
-                  @click="table.openDialog('reset', slotProps)"
-              >
-                <AIcon type="icon-zhongzhimima"/>
-              </j-permission-button>
-              <j-permission-button
-                  type="link"
-                  :hasPermission="`${permission}:delete`"
-                  danger
-                  :tooltip="{
-                                    title: slotProps.status
-                                        ? $t('User.index.673867-7')
-                                        : $t('User.index.673867-8'),
-                                }"
-                  :popConfirm="{
-                                    title: $t('User.index.673867-9'),
-                                    onConfirm: () =>
-                                        table.clickDel(slotProps.id),
-                                }"
-                  :disabled="!!slotProps.status"
-              >
-                <AIcon type="DeleteOutlined"/>
-              </j-permission-button>
-            </a-space>
+            <TableActions>
+              <TableActionsItem common>
+                <j-permission-button
+                    :hasPermission="`${permission}:update`"
+                    type="link"
+                    :tooltip="{
+                                      title: $t('User.index.673867-3'),
+                                  }"
+                    size="small"
+                    @click="table.openDialog('edit', slotProps)"
+                >
+                  <AIcon type="EditOutlined"/>
+                </j-permission-button>
+              </TableActionsItem>
+              <TableActionsItem>
+                <j-permission-button
+                    :hasPermission="`${permission}:action`"
+                    type="link"
+                    :tooltip="{
+                                      title: `${
+                                          slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')
+                                      }`,
+                                  }"
+                    :popConfirm="{
+                                      title: $t('User.index.673867-5', [slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')]),
+                                      onConfirm: () =>
+                                          table.changeStatus(slotProps),
+                                  }"
+                >
+                  <AIcon
+                      :type="
+                                          slotProps.status
+                                              ? 'StopOutlined'
+                                              : 'PlayCircleOutlined'
+                                      "
+                  />
+                  {{ slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4') }}
+                </j-permission-button>
+              </TableActionsItem>
+              <TableActionsItem common>
+                <j-permission-button
+                    :hasPermission="`${permission}:update`"
+                    type="link"
+                    :tooltip="{
+                                      title: $t('User.index.673867-6'),
+                                  }"
+                    @click="table.openDialog('reset', slotProps)"
+                >
+                  <AIcon type="icon-zhongzhimima"/>
+                </j-permission-button>
+              </TableActionsItem>
+              <TableActionsItem>
+                <j-permission-button
+                    type="link"
+                    :hasPermission="`${permission}:delete`"
+                    danger
+                    :tooltip="{
+                                      title: slotProps.status
+                                          ? $t('User.index.673867-7')
+                                          : $t('User.index.673867-8'),
+                                  }"
+                    :popConfirm="{
+                                      title: $t('User.index.673867-9'),
+                                      onConfirm: () =>
+                                          table.clickDel(slotProps.id),
+                                  }"
+                    :disabled="!!slotProps.status"
+                >
+                  <AIcon type="DeleteOutlined"/>
+	                {{$t('User.index.673867-8')}}
+                </j-permission-button>
+              </TableActionsItem>
+            </TableActions>
           </template>
         </j-pro-table>
-      </FullPage>
-    </div>
+      
+    </FullPage>
   </j-page-container>
   <EditUserDialog
       v-if="dialog.visible"
       :type="dialog.type"
       v-model:visible="dialog.visible"
       :data="dialog.selectItem"
-      @confirm="table.refresh"
+      @confirm="onUserSaved"
   />
   <BatchImport
     v-if="importData.visible"
     :downloadUrlBuilder="importUserTemplate_api"
     :request="importUser_api"
-    message="若系统中已存在相同用户名，若为更新该用户信息模板字段为空，将清空该字段；若有值，则更新该字段"
+    :message="$t('User.index.673867-22')"
     @close="importData.visible = false"
     @save="handleImportDone"
   />
 </template>
 
-<script setup lang="ts" name="UserMange">
+<script setup lang="ts">
+import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
+
+import { createReusableTemplate } from '@vueuse/core'
+
 import EditUserDialog from './components/EditUserDialog.vue';
 import {
   getUserType_api,
   getUserList_api,
   changeUserStatus_api,
   deleteUser_api,
-  queryRole_api,
   importUserTemplate_api,
   importUser_api,
   exportUser_api,
 } from '@authentication-manager-ui/api/system/user';
 import {downloadFileByUrl, onlyMessage} from '@jetlinks-web/utils';
 import {useI18n} from 'vue-i18n';
-import i18n from "@jetlinks-web-core/locales";
-import {queryPageNoPage} from "@authentication-manager-ui/api/system/positions";
-import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
+// 职位列已屏蔽，保留原查询依赖。
+// import i18n from "@jetlinks-web-core/locales";
+// import {queryPageNoPage} from "@authentication-manager-ui/api/system/positions";
+// import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
+import type {ConditionFilterChangePayload} from '@jetlinks-web-core/components/ConditionFilter';
+import {transformConditionTerms} from '@authentication-manager-ui/views/system/conditionFilterUtils';
+import { useApplicationRoleSelection } from './useApplicationRoleSelection';
+
+defineOptions({ name: 'UserMange' })
 
 const {t: $t} = useI18n();
 const permission = 'system/User';
+const { formatRoleName, loadRoleOptions, getRoleOptions } = useApplicationRoleSelection();
+const refreshRoleOptions = () => {
+  void loadRoleOptions().catch(() => {
+    onlyMessage($t('components.EditUserDialog.939453-39'), 'warning');
+  });
+};
 
 const typeOptions = ref([])
 const importData = reactive({
@@ -249,24 +292,7 @@ const columns = [
     key: 'roleList',
     search: {
       type: 'select',
-      // rename:'id$in-dimension$role',
-      options: () =>
-          new Promise((resolve) => {
-            queryRole_api({
-              paging: false,
-              sorts: [
-                {name: 'createTime', order: 'desc'},
-                {name: 'id', order: 'desc'},
-              ],
-            }).then((resp: any) => {
-              resolve(
-                  resp.result.map((item: dictType) => ({
-                    label: item.name,
-                    value: item.id,
-                  })),
-              );
-            });
-          }),
+      options: getRoleOptions,
     },
     scopedSlots: true,
   },
@@ -299,6 +325,7 @@ const columns = [
     search: {
       type: 'string',
     },
+    columnEmpty: $t('comm.table.empty')
   },
   {
     title: $t('User.index.673867-16'),
@@ -308,17 +335,19 @@ const columns = [
     search: {
       type: 'string',
     },
+    columnEmpty: $t('comm.table.empty')
   },
   {
     title: $t('User.index.673867-17'),
     dataIndex: 'action',
     key: 'action',
     fixed: 'right',
-    width: 180,
+    width: 100,
     scopedSlots: true,
   },
 ];
 
+/* 职位列及筛选已屏蔽，保留原配置。
 if (isNoCommunity) {
   columns.splice(4, 0, {
     title: i18n.global.t('Department.util.780026-9'),
@@ -347,7 +376,8 @@ if (isNoCommunity) {
     scopedSlots: true,
   } as any)
 }
-const queryParams = ref({});
+*/
+const queryParams = ref<{ terms?: ConditionQueryTerm[] }>({});
 
 const tableRef = ref<Record<string, any>>({}); // 表格实例
 const table = {
@@ -386,75 +416,68 @@ const dialog = reactive({
   type: '' as modalType,
 });
 
+const onUserSaved = () => {
+  table.refresh();
+  // 编辑期间可能从角色入口新建角色，刷新目录后列表才能补齐其应用名称。
+  refreshRoleOptions();
+};
+
 type dictType = {
   id: string;
   name: string;
 };
 type modalType = '' | 'add' | 'edit' | 'reset';
 
-const handleParams = (params: any) => {
-  const newParams = (params?.terms as any[])?.map((termsGroupA) => {
-    let arr: any[] = [];
-    termsGroupA.terms = termsGroupA.terms.map((termsItem: any) => {
-      if (termsItem.column === 'id$in-dimension$role') {
-        let _termType =
-            termsItem.termType === 'nin'
-                ? 'not$in'
-                : termsItem.termType;
-        termsItem.column = `${termsItem.column}$${_termType}`;
-        delete termsItem.termType;
-      }
-      if (['telephone', 'email'].includes(termsItem.column)) {
+const handleParams = ({filter}: ConditionFilterChangePayload) => {
+  queryParams.value = {
+    terms: transformConditionTerms(filter.terms, (term) => {
+      if (['telephone', 'email'].includes(term.column || '')) {
+        // 电话和邮箱属于用户详情，按后端关联查询结构提交。
+        const {type, ...detailTerm} = term;
         return {
+          type,
           column: 'id$user-detail',
-          value: [termsItem],
+          value: [detailTerm],
         };
       }
-      if (
-          ['type'].includes(termsItem.column) &&
-          termsItem.value === 'other'
-      ) {
-        arr = [
-          {
-            ...termsItem,
-            type: 'or',
-            termType: 'isnull',
-            value: 1,
-          },
-          {
-            ...termsItem,
-            type: 'or',
-            termType: 'empty',
-            value: 1,
-          },
-        ];
-      }
-      if (termsItem.column === 'roleList') {
-        const isIncludeTermType = ['eq', 'in'].includes(termsItem.termType);
-        return {
-          column: `id$in-dimension$role${!isIncludeTermType ? '$not' : ''}`,
-          type: termsItem.type,
-          value: termsItem.value,
-        };
-      }
-      if (termsItem.column === 'positions') {
-        const isIncludeTermType = ['eq', 'in'].includes(termsItem.termType);
-        return {
-          column: `id$in-dimension$position${!isIncludeTermType ? '$not' : ''}`,
-          type: termsItem.type,
-          value: termsItem.value,
-        };
-      }
-      return termsItem;
-    });
 
-    if (arr.length) {
-      termsGroupA.terms = [...termsGroupA.terms, ...arr];
-    }
+      if (term.column === 'type' && term.value === 'other') {
+        // “其他”同时匹配显式 other、空值和 null，并限制在独立 OR 条件组内。
+        const {type, ...baseTerm} = term;
+        return {
+          type,
+          terms: [
+            baseTerm,
+            {
+              ...baseTerm,
+              type: 'or',
+              termType: 'isnull',
+              value: 1,
+            },
+            {
+              ...baseTerm,
+              type: 'or',
+              termType: 'empty',
+              value: 1,
+            },
+          ],
+        };
+      }
 
-    return termsGroupA;
-  });
-  queryParams.value = {terms: newParams || []};
+      if (term.column === 'roleList' /* || term.column === 'positions' */) {
+        // 角色和职位通过关联列查询，排除条件由列名的 $not 后缀表达。
+        const {termType, ...rest} = term;
+        const relation = term.column === 'roleList' ? 'role' : 'position';
+        const suffix = ['eq', 'in'].includes(termType || '') ? '' : '$not';
+        return {
+          ...rest,
+          column: `id$in-dimension$${relation}${suffix}`,
+        };
+      }
+
+      return term;
+    }),
+  };
 };
 
 const onImport = () => {
@@ -466,7 +489,7 @@ const onExport = async () => {
   if(res) {
     const blob = new Blob([res], { type: 'xlsx' });
     const url = URL.createObjectURL(blob);
-    downloadFileByUrl(url, '用户列表', 'xlsx')
+    downloadFileByUrl(url, $t('User.index.673867-23'), 'xlsx')
   }
 }
 
@@ -476,6 +499,8 @@ const handleImportDone = () => {
 }
 
 onMounted(() => {
+  // 详情只带角色 ID/名称，加载目录后列表与筛选使用同一应用角色名称。
+  refreshRoleOptions();
   getUserType_api().then(resp => {
     if (resp.success) {
       typeOptions.value = (resp.result || []).map((item: dictType) => ({
@@ -485,6 +510,8 @@ onMounted(() => {
     }
   })
 })
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
 <style lang="less" scoped>
@@ -498,6 +525,21 @@ onMounted(() => {
       }
     }
   }
+}
+
+.user-list-toolbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+.user-list-title {
+  margin: 0;
+  color: rgba(0, 0, 0, 0.85);
+  font-size: var(--fs-18);
+  font-weight: 600;
+  line-height: 32px;
+  white-space: nowrap;
 }
 
 .user-tag {

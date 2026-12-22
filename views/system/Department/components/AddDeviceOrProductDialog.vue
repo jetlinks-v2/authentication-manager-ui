@@ -16,18 +16,18 @@
             </div>
         </div>
 
-        <!-- <pro-search
+        <!-- <ConditionFilter
             type="simple"
             :columns="searchColumns"
             target="category-bind-modal"
-            @search="search"
+            @change="({filter}) => search(filter)"
         /> -->
-        <pro-search
+        <ConditionFilter
             type="simple"
             :columns="searchColumns"
             target="category-bind-modal"
             noMargin
-            @search="search"
+            @change="({filter}) => search(filter)"
         />
         <j-pro-table
             ref="tableRef"
@@ -45,7 +45,8 @@
                 }),
             }"
             :columns="columns"
-            style="max-height: 31.25rem; overflow:auto"
+            style="max-height: 31.25rem; overflow:auto;padding:0;"
+            mode="TABLE"
         >
             <template #card="slotProps">
                 <CardBox
@@ -88,7 +89,7 @@
                                     @click="(e) => e.stopPropagation()">
 <!--                                    <a-checkbox-group v-model:value="slotProps.selectPermissions-->
 <!--                                        " :options="slotProps.permissionList" />-->
-                                  <ButtonCheckBox
+                                  <CheckboxGroup
                                       :options="slotProps.permissionList"
                                       :value="table.selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
                                       @change="(val) => onChange(val, slotProps)"
@@ -103,7 +104,7 @@
             <template #permission="slotProps">
                 <div style="cursor: pointer" class="card-item-content-value" @click="(e) => e.stopPropagation()">
 <!--                    <a-checkbox-group v-model:value="slotProps.selectPermissions" :options="slotProps.permissionList" />-->
-                  <ButtonCheckBox
+                  <CheckboxGroup
                       :options="slotProps.permissionList"
                       :value="table.selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
                       @change="(val) => onChange(val, slotProps)"
@@ -119,7 +120,7 @@
             </template>
             <template #registryTime="slotProps">
                 <span>{{
-                    slotProps.registryTime ? dayjs(slotProps.registryTime).format('YYYY-MM-DD HH:mm:ss') : "--"
+                    slotProps.registryTime ? dayjs(slotProps.registryTime).format('YYYY-MM-DD HH:mm:ss') : $t('comm.table.empty-2')
                 }}</span>
             </template>
         </j-pro-table>
@@ -139,7 +140,7 @@ import { useDepartmentStore } from '@jetlinks-web-core/store/department';
 import dayjs from 'dayjs';
 import { systemImg } from '@authentication-manager-ui/assets/index'
 import { useI18n } from 'vue-i18n';
-import ButtonCheckBox from './ButtonCheckBox.vue'
+import CheckboxGroup from '@jetlinks-web-core/components/CheckboxGroup/index.vue'
 
 const { t: $t } = useI18n();
 const departmentStore = useDepartmentStore();

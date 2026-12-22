@@ -75,21 +75,44 @@
             </a-row>
             <a-row :gutter="24" v-if="form.IsShow('add', 'edit')">
                 <a-col :span="12">
-                    <a-form-item name="roleIdList" :label="$t('components.EditUserDialog.939453-12')">
+                    <a-form-item name="roleIdList">
+                      <template #label>
+                        <UserRoleLabel />
+                      </template>
 <!--                      :rules="[-->
 <!--                      { required: form.data.username !== 'admin', message: $t('components.EditUserDialog.939453-13') },-->
 <!--                      ]"-->
-                      <form-item-role :extraData="detail.roleList" :extraProps="{multiple: true}" :disabledData="disabledData.roles" v-model:value="form.data.roleIdList" :disabled="form.data.username === 'admin'" />
+                      <!-- 职位关联禁用及提示已屏蔽，保留原配置。
+                      <form-item-role :extraData="detail.roleList" :extraProps="{multiple: true}" :disabledData="disabledData.roles" v-model:value="form.data.roleIdList" :disabled="isRoleReadonly" />
                       <div v-if="isNoCommunity" class="tip"><AIcon style="margin-right: 0.25rem" type="ExclamationCircleOutlined" />{{$t('components.EditUserDialog.939453-33')}}</div>
+                      -->
+                      <a-spin :spinning="applicationRoleSelectionLoading">
+                        <ApplicationRoleSelector
+                          :extraData="selectedRoleItems"
+                          :roles="roles"
+                          :roleGroups="roleGroups"
+                          :applications="applications"
+                          v-model:value="form.data.roleIdList"
+                          :disabled="isRoleReadonly || applicationRoleSelectionLoading || applicationRoleSelectionUnavailable"
+                          @created="loadApplicationRoleSelection"
+                        />
+                      </a-spin>
+                      <div v-if="applicationRoleSelectionUnavailable" class="tip tip-error">
+                        {{ $t('components.EditUserDialog.939453-39') }}
+                      </div>
                     </a-form-item>
                 </a-col>
-                <a-col :span="12" v-if="hasDepartmentMenu">
+                <a-col :span="12">
                     <a-form-item name="orgIdList" :label="$t('components.EditUserDialog.939453-14')">
+                      <!-- 职位关联禁用及提示已屏蔽，保留原配置。
                       <form-item-org :extraData="detail.orgList" :extraProps="{multiple: true}" :disabledData="disabledData.orgIds" v-model:value="form.data.orgIdList" :disabled="form.data.username === 'admin'" />
                       <div v-if="isNoCommunity" class="tip"><AIcon style="margin-right: 0.25rem" type="ExclamationCircleOutlined" />{{$t('components.EditUserDialog.939453-33')}}</div>
+                      -->
+                      <form-item-org :extraData="detail.orgList" :extraProps="{multiple: true}" v-model:value="form.data.orgIdList" :disabled="form.data.username === 'admin'" />
                     </a-form-item>
                 </a-col>
             </a-row>
+          <!-- 职位输入已屏蔽，保留原表单。
           <a-row :gutter="24" v-if="form.IsShow('add', 'edit') && isNoCommunity && isIot">
             <a-col :span="12">
               <a-form-item name="positions" :label="$t('components.EditUserDialog.939453-31')">
@@ -97,6 +120,7 @@
               </a-form-item>
             </a-col>
           </a-row>
+          -->
             <div class="formName" v-if="form.IsShow('add', 'edit')">{{ $t('components.EditUserDialog.939453-16') }}</div>
             <a-row :gutter="24" v-if="form.IsShow('add', 'edit')">
                 <a-col :span="24">
@@ -107,7 +131,7 @@
                         :rules="[
                             { required: true, message: $t('components.EditUserDialog.939453-18') },
                             {
-                                validator: checkCh,
+                                validator: validateUsernameCharacters,
                                 trigger: ['change', 'blur'],
                             },
                             {
@@ -130,8 +154,8 @@
                         name="password"
                         :label="$t('components.EditUserDialog.939453-19')"
                         :rules="[
-                            { required: true, message: '' },
                             {
+																required: true,
                                 validator: form.rules.checkPassword,
                                 trigger: 'change',
                             },
@@ -150,8 +174,8 @@
                         name="confirmPassword"
                         :label="$t('components.EditUserDialog.939453-21')"
                         :rules="[
-                            { required: true, message: '' },
                             {
+																required: true,
                                 validator: form.rules.checkAgainPassword,
                                 trigger: 'blur',
                             },
@@ -175,7 +199,6 @@ import {
     validateField_api,
     addUser_api,
     updateUser_api,
-    updatePassword_api,
     getUser_api,
 } from '@authentication-manager-ui/api/system/user';
 import { Rule } from 'ant-design-vue/es/form';
@@ -183,11 +206,16 @@ import { DefaultOptionType } from 'ant-design-vue/es/vc-tree-select/TreeSelect';
 import { AxiosResponse } from 'axios';
 import { passwordRegEx } from '@jetlinks-web-core/utils/validate';
 import { onlyMessage } from '@jetlinks-web-core/utils/comm';
-import {cloneDeep, flatten, map} from 'lodash-es';
+// import {cloneDeep, flatten, map} from 'lodash-es';
+import {cloneDeep} from 'lodash-es';
 import { useI18n } from 'vue-i18n';
-import {queryPositionDetailNoPage} from "@authentication-manager-ui/api/system/positions";
-import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
+// import {queryPositionDetailNoPage} from "@authentication-manager-ui/api/system/positions";
+// import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
 import { useMenuStore } from '@jetlinks-web-core/store';  
+import { useApplicationRoleSelection, type ApplicationRoleItem } from '../useApplicationRoleSelection'
+import { useUserPasswordReset } from '../useUserPasswordReset'
+import ApplicationRoleSelector from './ApplicationRoleSelector.vue'
+import UserRoleLabel from './UserRoleLabel.vue'
 
 const { t: $t } = useI18n();
 
@@ -199,10 +227,20 @@ const props = defineProps<{
 }>();
 // 弹窗相关
 const loading = ref(false);
-const positionsMap = new Map()
+const { resetPassword } = useUserPasswordReset();
+// const positionsMap = new Map()
 const menuStore = useMenuStore();
-const hasDepartmentMenu = menuStore.hasMenu('system/Department');
+const {
+  roles,
+  roleGroups,
+  applications,
+  formatRoleName,
+  loading: applicationRoleSelectionLoading,
+  unavailable: applicationRoleSelectionUnavailable,
+  load: loadApplicationRoleSelection,
+} = useApplicationRoleSelection()
 
+/* 职位关联禁用状态已屏蔽，保留原实现。
 const disabledData = reactive<{
   roles: any[],
   orgIds: any[]
@@ -210,7 +248,12 @@ const disabledData = reactive<{
   roles: [],
   orgIds: []
 })
-const detail = ref({})
+*/
+const detail = ref<{ roleList?: ApplicationRoleItem[]; orgList?: dictType[] }>({})
+const selectedRoleItems = computed(() => (detail.value.roleList || []).map(role => ({
+  ...role,
+  name: formatRoleName(role),
+})))
 
 const dialogTitle = computed(() => {
     if (props.type === 'add') return $t('components.EditUserDialog.939453-23');
@@ -218,21 +261,27 @@ const dialogTitle = computed(() => {
     else if (props.type === 'reset') return $t('components.EditUserDialog.939453-25');
     else return '';
 });
-const confirm = () => {
+const confirm = async () => {
+    if (loading.value || !formRef.value) return;
     loading.value = true;
-    formRef.value
-        ?.validate()
-        .then(() => form.submit())
-        .then((resp: any) => {
-            if (resp.status === 200) {
-                onlyMessage($t('components.EditUserDialog.939453-26'));
-                emits('confirm');
-                emits('update:visible', false);
-            }
-        })
-        .finally(() => (loading.value = false));
+    try {
+        await formRef.value.validate();
+        const result = props.type === 'reset'
+            ? await resetPassword({ id: form.data.id || '', password: form.data.password })
+            : { success: (await form.submit()).status === 200, isSelf: false };
+        if (!result.success) return;
+
+        onlyMessage($t('components.EditUserDialog.939453-26'));
+        if (!result.isSelf) emits('confirm');
+        emits('update:visible', false);
+    } catch {
+        // 表单校验和请求错误由各自入口处理；失败保留弹窗。
+    } finally {
+        loading.value = false;
+    }
 };
 
+/* 职位联动已屏蔽，保留原处理函数。
 const handleData = (data: string[], newData: string[], key: string) => {
   // 删除原本的数据，然后加入新的数据
   const _dataSet = new Set(data || []);
@@ -256,9 +305,22 @@ const onChange = (value: string[]) => {
   form.data.roleIdList = handleData(form.data.roleIdList, roles, 'roles')
   form.data.orgIdList = handleData(form.data.orgIdList, orgIds, 'orgIds')
 }
+*/
 
 const formRef = ref<FormInstance>();
 const _roleDetail = ref([] as any[]);
+const PROJECT_OWNER_USER_TYPE = 'projectOwner';
+
+const resolveUserTypeId = (value: unknown): string => {
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const record = value as Record<string, unknown>;
+        const typeId = record.id ?? record.value;
+        return typeof typeId === 'string' ? typeId : '';
+    }
+    return '';
+};
+
 const form = reactive({
     data: {} as formType,
     rules: {
@@ -316,9 +378,10 @@ const form = reactive({
                     roleIdList: resp.result.roleList.map(
                         (item: dictType) => item.id,
                     ),
-                  positions: resp.result.positions?.map(item => item.id)
+                    // 职位字段不展示，但编辑提交必须保留现有绑定。
+                    positions: resp.result.positions?.map(item => item.id) ?? []
                 };
-                onChange(form.data.positions)
+                // onChange(form.data.positions)
 
                 form.data.roleIdList = resp.result?.roleList?.map((i: any) => {
                     return i.id
@@ -351,21 +414,29 @@ const form = reactive({
                 roleIdList: form.data.roleIdList,
                 positions: positions,
             };
-        } else if (props.type === 'reset') {
-            api = updatePassword_api;
-            params = {
-                id: form.data.id,
-                password: form.data.password,
-            };
         } else return Promise.reject();
         return api(params);
     },
     IsShow: (...typeList: modalType[]) => typeList.includes(props.type),
 });
-const checkCh = async(_rule:Rule,value:string) => {
-                if (/[\u4e00-\u9fa5]/.test(value)) return Promise.reject($t('components.EditUserDialog.939453-30'));
-                else return Promise.resolve('')
-            }
+
+// 列表使用 typeId，详情可能返回 type 枚举对象；两种形态都必须锁定项目所有者的角色。
+const isProjectOwner = computed(() => [
+    form.data.typeId,
+    props.data?.typeId,
+    resolveUserTypeId(form.data.type),
+    resolveUserTypeId(props.data?.type),
+].some(typeId => typeId === PROJECT_OWNER_USER_TYPE));
+const isRoleReadonly = computed(() => form.data.username === 'admin' || isProjectOwner.value);
+
+const validateUsernameCharacters = async (_rule: Rule, value: string) => {
+    if (props.type === 'add' && value?.includes('@')) {
+        throw new Error($t('components.EditUserDialog.usernameNoAtSign'));
+    }
+    if (/[\u4e00-\u9fa5]/.test(value)) {
+        throw new Error($t('components.EditUserDialog.939453-30'));
+    }
+};
 
 // 组织已删除在仍显示在列表中
 // const _departmentOptions = computed(() => {
@@ -385,6 +456,7 @@ const hasNodeWithId = (arr: any, id: any)=>{
 }
 
 onMounted(async () => {
+  /* 职位查询已屏蔽，保留原加载逻辑。
   if(isNoCommunity) {
     const resp = await queryPositionDetailNoPage({
       paging: false,
@@ -399,7 +471,13 @@ onMounted(async () => {
       })
     }
   }
+  */
   form.init();
+  try {
+    await loadApplicationRoleSelection()
+  } catch {
+    // 候选加载失败时展示错误并保护已有绑定；应用名称缺失已由 hook 回退为原角色名。
+  }
 })
 
 watch(
@@ -425,6 +503,8 @@ type axiosFunType = (data: any) => Promise<AxiosResponseRewrite<unknown>>;
 type modalType = '' | 'add' | 'edit' | 'reset';
 type formType = {
     id?: string;
+    typeId?: string;
+    type?: string | { id?: string; value?: string };
     name: string;
     username: string;
     password: string;
@@ -463,5 +543,9 @@ type optionType = {
 .tip {
   color: rgba(0,0,0,.65);
   margin-top: 0.25rem;
+}
+
+.tip-error {
+  color: var(--danger, #ff4d4f);
 }
 </style>

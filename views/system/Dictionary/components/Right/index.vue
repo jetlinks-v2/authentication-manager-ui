@@ -1,4 +1,10 @@
 <template>
+
+    <DefineEmptyCreate>
+      <j-permission-button type="primary" @click="add" hasPermission="system/Dictionary:add">
+          {{ $t('Right.index.572408-3') }}
+      </j-permission-button>
+    </DefineEmptyCreate>
     <div class="des">
         <div class="des_head">
             <div>{{ $t('Right.index.572408-0') }}<span>{{ data.id }}</span></div>
@@ -6,14 +12,20 @@
             <div>{{ $t('Right.index.572408-2') }}{{data?.createTime ? dayjs(data.createTime).format('YYYY-MM-DD HH:mm:ss') : ''}}</div>
         </div>
         <div class="contain">
-            <pro-search style="padding: 1.125rem 0" :columns="columns" noMargin @search="handleSearch" target="system_dictionary" />
-            <JProTable :bodyStyle="{
-                padding: 0,
-            }" :scroll="{ y: 'calc(100vh - 31.25rem)' }" :columns="columns" mode="TABLE" :request="queryItem" :params="params" ref="tableRef">
+
+            <JProTable style="padding: 1rem 0 0" :scroll="{ y: 'calc(100vh - 23rem)' }" :columns="columns"
+                       mode="TABLE"
+                        :request="queryItem" :params="params" ref="tableRef">
+              <template #emptyText>
+                <CloudEmpty :search="params?.terms" :search-name="$t('EmptyCreate.names.dictionary_entries')">
+                  <EmptyCreateButton />
+                </CloudEmpty>
+              </template>
                 <template #headerLeftRender>
-                    <j-permission-button type="primary" @click="add" hasPermission="system/Dictionary:add">
-                        {{ $t('Right.index.572408-3') }}
-                    </j-permission-button>
+                    <a-flex gap="small">
+                        <ConditionFilter :columns="columns" noMargin @change="({filter}) => handleSearch(filter)" target="system_dictionary" />
+                    <EmptyCreateButton />
+                    </a-flex>
                 </template>
                 <template #action="slotProps">
                     <a-space>
@@ -37,13 +49,17 @@
         @refresh="refresh" />
 </template>
 
-<script lang="ts" setup name="DictionaryItem">
+<script lang="ts" setup>
+import { createReusableTemplate } from '@vueuse/core'
+
 import dayjs from 'dayjs';
 import { queryDicItem, deleteDicItem, queryDicItemNoPage } from '@authentication-manager-ui/api/system/dictionary'
 import Save from './Save/index.vue'
 import { onlyMessage } from '@jetlinks-web/utils';
 import { cloneDeep } from 'lodash-es';
 import { useI18n } from 'vue-i18n';
+
+defineOptions({ name: 'DictionaryItem' })
 
 const { t: $t } = useI18n();
 const props = defineProps({
@@ -219,6 +235,8 @@ const queryItem = async (_params: any) => {
 watch(() => props?.data?.id, () => {
     tableRef.value.reload()
 })
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 <style lang="less" scoped>
 .des {
@@ -226,8 +244,7 @@ watch(() => props?.data?.id, () => {
   overflow-y: auto;
 }
 .des_head {
-    padding: 0.625rem 1.25rem;
-    background-color: rgb(242, 242, 242);
+    margin-bottom: var(--space-4);
 
     span {
         color: rgb(127, 127, 127)

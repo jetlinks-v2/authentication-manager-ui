@@ -1,26 +1,36 @@
 <template>
     <j-page-container>
-        <full-page fixed>
-            <div class="region">
-                <div class="left">
-                  <div v-if="regionState.treeMask" class="left-mask"></div>
-                  <div class="left-content">
-                    <LeftTree ref="treeRef" @select="onSelect" @close="close"/>
-                  </div>
-                </div>
-                <div class="right">
-                  <Map ref="mapRef" :selectCode="selectCode" />
-                </div>
-            </div>
-        </full-page>
+        <FullPage transparentBackground fixed>
+            
+                <EqualHeightColumns
+                    class="region-layout"
+                    left-width="18.75rem"
+                    right-width="1fr"
+                >
+                    <template #left>
+                        <div class="region-layout__left">
+                            <div v-if="regionState.treeMask" class="left-mask"></div>
+                            <div class="left-content">
+                                <LeftTree ref="treeRef" @select="onSelect" @close="close" />
+                            </div>
+                        </div>
+                    </template>
+                    <template #right>
+                        <Map ref="mapRef" :selectCode="selectCode" />
+                    </template>
+                </EqualHeightColumns>
+            
+        </FullPage>
     </j-page-container>
 </template>
 
-<script setup lang="ts" name="RegionMange">
+<script setup lang="ts">
 import LeftTree from './LeftTree/index.vue'
 import Map from './MapTool/map.vue'
 import {REGION_KEY} from "./hooks";
 import {MAP_TOOL} from "./util";
+
+defineOptions({ name: 'RegionMange' })
 
 const selectCode = ref('')
 const mapRef = ref()
@@ -110,50 +120,25 @@ function mapInit() {
 </script>
 
 <style lang="less" scoped>
-.region {
-    display: flex;
-    gap: 1.5rem;
+.region-layout {
     height: 100%;
-    padding: 1rem;
+}
 
-    .left {
-        width: 18.75rem;
-        position: relative;
+.region-layout__left {
+    position: relative;
+    height: 100%;
 
-        .left-content {
-          display: flex;
-          flex-direction: column;
-          height: 100%;
-        }
-
-        .left-mask {
-          position: absolute;
-          left: 0;
-          top: 0;
-          right: 0;
-          bottom: 0;
-          z-index: 2;
-          background-color: rgba(0,0,0, .2);
-        }
-
-        .btn {
-            width: 100%;
-            margin: 1.125rem 0;
-        }
-
-        .mask {
-            width: 100%;
-            position: absolute;
-            height: 100%;
-            background-color: lightgray;
-            opacity: .5;
-            left: 0;
-            top: 0;
-            z-index: 10;
-        }
+    .left-content {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
     }
-    .right {
-        flex: 1;
+
+    .left-mask {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      background-color: rgba(0,0,0, .2);
     }
 }
 </style>

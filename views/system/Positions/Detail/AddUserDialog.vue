@@ -1,6 +1,6 @@
 <template>
   <a-modal open :title="$t('components.AddUserDialog.659587-0')" :width="1000" @ok="confirm" @cancel="emits('update:visible', false)">
-    <pro-search style="margin: 0; padding: 0;" :columns="columns" type="simple" @search="(params) => queryParams = { ...params }" />
+    <ConditionFilter style="margin: 0; padding: 0;" :columns="columns" type="simple" @change="({ filter }) => queryParams = { ...filter }" />
 
     <div style="height: 28.125rem;">
       <j-pro-table
@@ -21,10 +21,12 @@
   </a-modal>
 </template>
 
-<script setup lang="ts" name="PositionsAddUser">
+<script setup lang="ts">
 import { getUser, bindUser } from '@authentication-manager-ui/api/system/positions';
 import { onlyMessage } from '@jetlinks-web/utils';
 import { useI18n } from 'vue-i18n';
+
+defineOptions({ name: 'PositionsAddUser' })
 
 const { t: $t } = useI18n();
 const emits = defineEmits(['refresh', 'update:visible']);

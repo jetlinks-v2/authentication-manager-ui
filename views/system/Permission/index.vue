@@ -1,135 +1,156 @@
 <template>
-  <j-page-container>
-    <pro-search
-        :columns="columns"
-        target="system-permission"
-        @search="handleSearch"
-    />
-    <FullPage>
-      <j-pro-table
-          ref="tableRef"
-          :columns="columns"
-          :request="getPermission_api"
-          mode="TABLE"
-          :params="params"
-          :scroll="{ y: 'calc(100% - 3.75rem)' }"
-          :defaultParams="{
-          sorts: [{ name: 'id', order: 'asc' }],
-        }"
-      >
-        <template #headerLeftRender>
-          <a-space>
-            <j-permission-button
-                type="primary"
-                :hasPermission="`${permission}:add`"
-                @click="openDialog()"
-            >
-              <AIcon type="PlusOutlined"/>
-              {{ $t('Permission.index.473829-0') }}
-            </j-permission-button>
-            <a-dropdown trigger="hover">
-              <a-button>{{ $t('Permission.index.473829-1') }}</a-button>
-              <template #overlay>
-                <a-menu>
-                  <a-menu-item>
-                    <a-upload
-                        v-show="false"
-                        name="file"
-                        action="#"
-                        accept=".json"
-                        :showUploadList="false"
-                        :before-upload="clickImport"
-                        :disabled="!hasPerm"
-                    >
-                      <button ref="uploadRef"></button>
-                    </a-upload>
-                    <j-permission-button style="width: 100%" :hasPermission="`${permission}:import`" @click="triggerUpload">
-                      {{ $t('Permission.index.473829-2') }}
-                    </j-permission-button>
-                  </a-menu-item>
-                  <a-menu-item>
-                    <j-permission-button
-                        style="width: 100%"
-                        :hasPermission="`${permission}:export`"
-                        :popConfirm="{
-                        title: $t('Permission.index.473829-3'),
-                        onConfirm: () => clickExport(),
-                      }"
-                    >
-                      {{ $t('Permission.index.473829-4') }}
-                    </j-permission-button>
-                  </a-menu-item>
-                </a-menu>
-              </template>
-            </a-dropdown>
-          </a-space>
-        </template>
-        <template #status="slotProps">
-          <j-badge-status
-              :status="slotProps.status"
-              :text="slotProps.status ? $t('Permission.index.473829-5') : $t('Permission.index.473829-6')"
-              :statusNames="{
-              1: 'success',
-              0: 'error',
-            }"
-          ></j-badge-status>
-        </template>
-        <template #action="slotProps">
-          <a-space :size="16">
-            <j-permission-button
-                :hasPermission="`${permission}:update`"
-                type="link"
-                :tooltip="{
-                title: $t('Permission.index.473829-7'),
-              }"
-                style="padding: 0"
-                @click="openDialog(slotProps)"
-            >
-              <AIcon type="EditOutlined"/>
-            </j-permission-button>
 
-            <j-permission-button
-                :hasPermission="`${permission}:action`"
-                type="link"
-                :popConfirm="{
-                title: $t('User.index.673867-5', [slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')]),
-                onConfirm: () => changeStatus(slotProps),
+  <DefineEmptyCreate>
+    <j-permission-button
+        class="authentication-system-list-page__primary-action"
+        type="primary"
+        :hasPermission="`${permission}:add`"
+        @click="openDialog()"
+    >
+        <AIcon type="PlusOutlined"/>
+        {{ $t('Permission.index.473829-0') }}
+    </j-permission-button>
+  </DefineEmptyCreate>
+  <j-page-container v-bind="$attrs">
+    <FullPage hasPadding transparentBackground>
+      
+        <j-pro-table
+            ref="tableRef"
+            class="pro-table__no-padding"
+            :columns="columns"
+            :request="getPermission_api"
+            mode="TABLE"
+            :params="params"
+            :scroll="{ y: 'calc(100% - 3.75rem)' }"
+            :defaultParams="{
+            sorts: [{ name: 'id', order: 'asc' }],
+          }"
+        >
+          <template #emptyText>
+            <CloudEmpty :search="params?.terms" :search-name="$t('BasicInfo.Permission.040830-8')">
+              <EmptyCreateButton />
+            </CloudEmpty>
+          </template>
+          <template #headerLeftRender>
+              <div class="permission-list-toolbar">
+                <h2 class="permission-list-title">{{ $t('SystemList.permissionManagement') }}</h2>
+              </div>
+          </template>
+          <template #headerRightRender>
+              <a-flex :gap="16">
+                  <ConditionFilter
+                      class="authentication-system-list-page__filter"
+                      :columns="columns"
+                      target="system-permission"
+                      @change="({filter}) => handleSearch(filter)"
+                  />
+                  <EmptyCreateButton />
+                <a-dropdown trigger="hover">
+                  <a-button>{{ $t('Permission.index.473829-1') }}</a-button>
+                  <template #overlay>
+                    <a-menu>
+                      <a-menu-item>
+                        <a-upload
+                            v-show="false"
+                            name="file"
+                            action="#"
+                            accept=".json"
+                            :showUploadList="false"
+                            :before-upload="clickImport"
+                            :disabled="!hasPerm"
+                        >
+                          <button ref="uploadRef"></button>
+                        </a-upload>
+                        <j-permission-button style="width: 100%" :hasPermission="`${permission}:import`" @click="triggerUpload">
+                          {{ $t('Permission.index.473829-2') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                      <a-menu-item>
+                        <j-permission-button
+                            style="width: 100%"
+                            :hasPermission="`${permission}:export`"
+                            :popConfirm="{
+                              title: $t('Permission.index.473829-3'),
+                              onConfirm: () => clickExport(),
+                            }"
+                        >
+                          {{ $t('Permission.index.473829-4') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                    </a-menu>
+                  </template>
+                </a-dropdown>
+              </a-flex>
+          </template>
+          <template #status="slotProps">
+            <j-badge-status
+                :status="slotProps.status"
+                :text="slotProps.status ? $t('Permission.index.473829-5') : $t('Permission.index.473829-6')"
+                :statusNames="{
+                1: 'success',
+                0: 'error',
               }"
-                style="padding: 0"
-                :tooltip="{
-                title: slotProps.status ? $t('Permission.index.473829-6') : $t('Permission.index.473829-5'),
-              }"
-            >
-              <AIcon
-                  :type="slotProps.status ? 'StopOutlined' : 'PlayCircleOutlined'"
-              />
-            </j-permission-button>
-            <j-permission-button
-                :hasPermission="`${permission}:delete`"
-                type="link"
-                :tooltip="{
-                title: !!slotProps.status ? $t('Permission.index.473829-9') : $t('Permission.index.473829-10'),
-              }"
-                danger
-                :popConfirm="{
-                title: $t('Permission.index.473829-11'),
-                onConfirm: () => clickDel(slotProps),
-              }"
-                style="padding: 0"
-                :disabled="!!slotProps.status"
-            >
-              <AIcon type="DeleteOutlined"/>
-            </j-permission-button>
-          </a-space>
-        </template>
-      </j-pro-table>
+            ></j-badge-status>
+          </template>
+          <template #action="slotProps">
+            <a-space :size="16">
+              <j-permission-button
+                  :hasPermission="`${permission}:update`"
+                  type="link"
+                  :tooltip="{
+                  title: $t('Permission.index.473829-7'),
+                }"
+                  style="padding: 0"
+                  @click="openDialog(slotProps)"
+              >
+                <AIcon type="EditOutlined"/>
+              </j-permission-button>
+
+              <j-permission-button
+                  :hasPermission="`${permission}:action`"
+                  type="link"
+                  :popConfirm="{
+                  title: $t('User.index.673867-5', [slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')]),
+                  onConfirm: () => changeStatus(slotProps),
+                }"
+                  style="padding: 0"
+                  :tooltip="{
+                  title: slotProps.status ? $t('Permission.index.473829-6') : $t('Permission.index.473829-5'),
+                }"
+              >
+                <AIcon
+                    :type="slotProps.status ? 'StopOutlined' : 'PlayCircleOutlined'"
+                />
+              </j-permission-button>
+              <j-permission-button
+                  :hasPermission="`${permission}:delete`"
+                  type="link"
+                  :tooltip="{
+                  title: !!slotProps.status ? $t('Permission.index.473829-9') : $t('Permission.index.473829-10'),
+                }"
+                  danger
+                  :popConfirm="{
+                  title: $t('Permission.index.473829-11'),
+                  onConfirm: () => clickDel(slotProps),
+                }"
+                  style="padding: 0"
+                  :disabled="!!slotProps.status"
+              >
+                <AIcon type="DeleteOutlined"/>
+              </j-permission-button>
+            </a-space>
+          </template>
+        </j-pro-table>
+      
     </FullPage>
     <!-- 编辑和新增 -->
     <EditDialog v-if="visible" :data="current" @close="visible = false" @save="onSave"/>
   </j-page-container>
 </template>
 
-<script setup lang="ts" name="Permission">
+<script setup lang="ts">
+import { createReusableTemplate } from '@vueuse/core'
+
 import EditDialog from './components/EditDialog.vue'
 import {
   getPermission_api,
@@ -144,6 +165,8 @@ import {downloadJson} from '@jetlinks-web-core/utils/comm'
 import {columns} from './util'
 import {useI18n} from 'vue-i18n';
 import {FullPage} from "@jetlinks-web-core/layout";
+
+defineOptions({ name: 'Permission' })
 
 const {t: $t} = useI18n();
 const permission = 'system/Permission'
@@ -235,4 +258,23 @@ const onSave = () => {
 const triggerUpload = () =>{
   uploadRef.value.click()
 }
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
+
+<style scoped lang="less">
+.permission-list-toolbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+.permission-list-title {
+  margin: 0;
+  color: rgba(0, 0, 0, 0.85);
+  font-size: var(--fs-18);
+  font-weight: 600;
+  line-height: 32px;
+  white-space: nowrap;
+}
+</style>

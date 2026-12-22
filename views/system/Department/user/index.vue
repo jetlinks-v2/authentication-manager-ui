@@ -1,18 +1,23 @@
 <template>
-  <div :key="parentId" style="height: 100%; display: flex; flex-direction: column">
-    <pro-search
-        v-if="show"
-        noMargin
-        target="category-user"
-        style="margin: 0;"
-        :columns="columns"
-        @search="handleParams"
-        ref="searchRef"
-    />
+
+  <DefineEmptyCreate>
+    <j-permission-button
+        class="authentication-system-list-page__primary-action"
+        type="primary"
+        :hasPermission="`${permission}:bind-user`"
+        @click="addUserDialogVisible = true"
+        :disabled="isShow"
+    >
+        <AIcon type="PlusOutlined"/>
+        {{ $t('position.User.473212-0') }}
+    </j-permission-button>
+  </DefineEmptyCreate>
+  <div :key="parentId" class="authentication-system-list-page">
     <FullPage>
       <j-pro-table
           v-if="show"
           ref="tableRef"
+          class="pro-table__no-padding"
           :columns="columns"
           :request="handleSearch"
           :params="queryParams"
@@ -24,42 +29,53 @@
         }"
           mode="TABLE"
       >
-        <template #headerLeftRender>
-          <a-space>
-            <j-permission-button
-                type="primary"
-                :hasPermission="`${permission}:bind-user`"
-                @click="addUserDialogVisible = true"
-                style="margin-right: 0.9375rem"
-                :disabled="isShow"
-            >
-              <AIcon type="PlusOutlined"/>
-              {{ $t('position.User.473212-0') }}
-            </j-permission-button>
-            <j-permission-button
-                type="primary"
-                :hasPermission="`${permission}:bind-user`"
-                @click="dialogVisible = true"
-                style="margin-right: 0.9375rem"
-                :disabled="isShow"
-            >
-              <AIcon type="PlusOutlined"/>
-              {{ $t('user.index.252066-0') }}
-            </j-permission-button>
-            <j-permission-button
-                :hasPermission="`${permission}:bind`"
-                :popConfirm="{
-                title: !isNoCommunity ? $t('device.index.988419-6') : $t('user.index.252066-1'),
-                onConfirm: () => unBind(),
-              }"
-            >
-              <AIcon type="DisconnectOutlined"/>
-              {{ $t('user.index.252066-2') }}
-            </j-permission-button>
-          </a-space>
+        <template #emptyText>
+          <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-2')">
+            <EmptyCreateButton />
+          </CloudEmpty>
         </template>
+        <template #headerLeftRender>
+            <a-flex gap="small">
+
+                <ConditionFilter
+                    v-if="show"
+                    class="authentication-system-list-page__filter"
+                    noMargin
+                    target="category-user"
+                    :columns="columns"
+                    @change="handleParams"
+                    ref="searchRef"
+                />
+              <a-space>
+                  <EmptyCreateButton />
+                <j-permission-button
+                    :hasPermission="`${permission}:bind-user`"
+                    @click="dialogVisible = true"
+                    :disabled="isShow"
+                >
+                  <AIcon type="PlusOutlined"/>
+                  {{ $t('user.index.252066-0') }}
+                </j-permission-button>
+                <j-permission-button
+                    :hasPermission="`${permission}:bind`"
+                    :popConfirm="{
+                    title: !isNoCommunity ? $t('device.index.988419-6') : $t('user.index.252066-1'),
+                    onConfirm: () => unBind(),
+                  }"
+                >
+                  <AIcon type="DisconnectOutlined"/>
+                  {{ $t('user.index.252066-2') }}
+                </j-permission-button>
+              </a-space>
+            </a-flex>
+        </template>
+        <!-- 职位列已屏蔽，保留原渲染。
         <template #positions="slotProps">
-          {{ slotProps.positions?.filter(item => item.orgId === props.parentId)?.map(item => item.name).join(',') || '--' }}
+          {{ slotProps.positions?.filter(item => item.orgId === props.parentId)?.map(item => item.name).join(',') || $t('comm.table.empty') }}
+        </template>
+        -->
+        <template #roleList="slotProps">
+	        {{ formatRoleNames(slotProps.roleList) || $t('comm.table.empty') }}
         </template>
         <template #status="slotProps">
           <j-badge-status
@@ -101,18 +117,28 @@
   />
 </template>
 
-<script setup lang="ts" name="user">
+<script setup lang="ts">
+import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
+
+import { createReusableTemplate } from '@vueuse/core'
+
 import AddBindUserDialog from './components/AddBindUserDialog.vue'
 import {unBindUser_api} from '@authentication-manager-ui/api/system/department'
 import AddUserDialog from '../positions/Detail/AddUserDialog.vue'
 import {useColumns, requestFun} from '../util'
 import {onlyMessage} from '@jetlinks-web/utils'
 import {useI18n} from 'vue-i18n';
-import {useRouteQuery} from '@vueuse/router'
+// import {useRouteQuery} from '@vueuse/router'
 import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
+import type {ConditionFilterChangePayload} from '@jetlinks-web-core/components/ConditionFilter'
+import {transformConditionTerms} from '@authentication-manager-ui/views/system/conditionFilterUtils'
+
+defineOptions({ name: 'user' })
+// import PageHeader from '@jetlinks-web-core/components/PageHeader'
 
 const {t: $t} = useI18n();
 const permission = 'system/Department'
+const formatRoleNames = (roles?: Array<{name: string}> | null) => (roles ?? []).map(role => role.name).join(',')
 
 const props = defineProps({
   parentId: {
@@ -128,12 +154,13 @@ const props = defineProps({
 const isShow = computed(() => {
   return !props.parentId
 })
-const show = ref(false)
-const search = useRouteQuery('q')
-const searchTarget = useRouteQuery('target')
+const show = ref(true)
+// 职位筛选路由联动已屏蔽，保留原查询参数。
+// const search = useRouteQuery('q')
+// const searchTarget = useRouteQuery('target')
 
 // 搜索参数
-const queryParams = ref({})
+const queryParams = ref<{ terms?: ConditionQueryTerm[] }>({})
 const dialogVisible = ref(false)
 const addUserDialogVisible = ref(false)
 
@@ -195,17 +222,47 @@ const onSelectAll = (selected: boolean, _: any[], changeRows: any) => {
 }
 
 // 搜索
-const handleParams = (e: any) => {
-  e?.terms.map(a => {
-    return a.terms.map(b => {
-      if (b.column === 'positions') {
-        b.column = 'id$in-dimension$position'
-        b.termType = undefined
+const handleParams = ({filter}: ConditionFilterChangePayload) => {
+  queryParams.value = {
+    terms: transformConditionTerms(filter.terms, (term) => {
+      /* 职位筛选已屏蔽，保留原转换逻辑。
+      if (term.column !== 'positions') {
+        return term
       }
-      return b
-    })
-  })
-  queryParams.value = e
+
+      // UserDimensionTerm 用 $any 表示任意职位存在，用 $not$any 表示职位不存在。
+      const {termType, ...rest} = term
+      const relationSuffix = {
+        isnull: '$not$any',
+        notnull: '$any',
+        not: '$not',
+        nin: '$not',
+      }[termType || ''] || ''
+
+      return {
+        ...rest,
+        column: `id$in-dimension$position${relationSuffix}`,
+      }
+      */
+      if (term.column !== 'roleList') {
+        return term
+      }
+
+      // UserDimensionTerm 用 $any 表示存在角色绑定，用 $not$any 表示没有角色绑定。
+      const {termType, ...rest} = term
+      const relationSuffix = {
+        isnull: '$not$any',
+        notnull: '$any',
+        not: '$not',
+        nin: '$not',
+      }[termType || ''] || ''
+
+      return {
+        ...rest,
+        column: `id$in-dimension$role${relationSuffix}`,
+      }
+    }),
+  }
 }
 
 const handleAddUser = () => {
@@ -213,7 +270,7 @@ const handleAddUser = () => {
   refresh()
 }
 
-// 请求数据
+// 保留职位关联形成的组织成员范围，避免隐藏职位入口后遗漏已有用户。
 const handleSearch = (oParams: any) =>
     requestFun(props.parentId, oParams, [
         {
@@ -268,6 +325,7 @@ const unBind = (row?: any) => {
   })
 }
 
+/* 职位筛选路由联动已屏蔽，保留原处理函数及监听。
 const handleRouteQuery = (v) => {
   const terms = [
     {
@@ -297,6 +355,7 @@ const handleRouteQuery = (v) => {
 watch(() => props.positionId, (v) => {
   handleRouteQuery(v)
 }, {immediate: true})
+*/
 
 watch(
     () => props.parentId,
@@ -306,4 +365,6 @@ watch(
       searchRef.value?.reset?.()
     },
 )
+
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>

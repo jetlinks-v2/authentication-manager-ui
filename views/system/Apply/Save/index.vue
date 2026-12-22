@@ -1,15 +1,26 @@
 <template>
     <j-page-container>
-        <full-page :fixed="false">
-            <div class="save-container">
-                <div class="left">
-                    <j-scrollbar>
-                        <EditForm @change-apply-type="changeType" />
-                    </j-scrollbar>
-                </div>
-                <div class="right"><Does :type="rightType" /></div>
-            </div>
-        </full-page>
+        <FullPage transparentBackground :fixed="false">
+
+                <EqualHeightColumns
+                    class="save-layout"
+                    left-width="1fr"
+                    right-width="18.75rem"
+                    :collapsible="false"
+                >
+                    <template #left>
+                        <div class="save-layout__form">
+                            <j-scrollbar>
+                                <EditForm @change-apply-type="changeType" />
+                            </j-scrollbar>
+                        </div>
+                    </template>
+                    <template #right>
+                        <Does :type="rightType" />
+                    </template>
+                </EqualHeightColumns>
+
+        </FullPage>
     </j-page-container>
 </template>
 
@@ -18,27 +29,14 @@ import Does from './components/Does.vue';
 import EditForm from './components/EditForm.vue';
 import type { applyType } from './typing';
 
-const rightType = ref<applyType>('internal-standalone');
+const rightType = ref<applyType>('third-party');
 const changeType = (newType: applyType) => {
     rightType.value = newType;
 };
 </script>
 
 <style lang="less" scoped>
-.save-container {
-    padding: 1.5rem;
-    display: flex;
-    gap: 1.5rem;
-    min-height: 100%;
-
-    .left {
-        flex: 1;
-        height: calc(100vh - 10.375rem);
-    }
-
-    .right {
-        min-width: 25.625rem;
-        width: 33.33333%;
-    }
+.save-layout__form {
+    height: 100%;
 }
 </style>

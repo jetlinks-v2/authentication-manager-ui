@@ -1,45 +1,40 @@
 <template>
   <div class="role-permiss-container">
     <div class="card">
-      <div>
+      <a-flex align="center" gap="small">
         <TitleComponent :data="$t('Permission.index.071527-0')" />
-      </div>
-      <PermissionTree ref="permissionTreeRef" />
-      <div class="bottom">
+        <DocumentHelp code="system/Role" help-key="permissions.scope" />
+      </a-flex>
+      <a-alert v-if="application?.scope.isExternal" type="info" show-icon :message="$t('Role.application.externalPermissions')" />
+      <ApplicationRolePermissions v-else-if="application" :state="permissions" :show-asset-permissions="isNoCommunity" height="60vh" />
+      <PermissionTree v-else ref="permissionTreeRef" :saving="loading" />
+      <div class="role-bottom">
+        <a-button @click="goBack">
+          {{ $t('Api.index.558884-1') }}
+        </a-button>
         <a-button
             type="primary"
             :loading="loading"
+            :disabled="!canSave"
             @click="clickSave"
-            style="margin-top: 1.5rem"
         >{{ $t('Permission.index.071527-1') }}</a-button>
       </div>
     </div>
   </div>
 </template>
 
-<script setup lang="ts" name="RolePermission">
+<script setup lang="ts">
+import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import PermissionTree from '../components/PermissionTree.vue'
-import { updatePermissionTree_api } from '@authentication-manager-ui/api/system/role'
-import { onlyMessage } from '@jetlinks-web/utils'
-import { useI18n } from 'vue-i18n';
+import ApplicationRolePermissions from '@authentication-manager-ui/components/ApplicationRolePermissions/index.vue'
+import type { PropType } from 'vue'
+import type { ApplicationRoleDetail } from '../useRoleDetail'
+import { useRolePermission } from './useRolePermission'
 
-const { t: $t } = useI18n();
-const route = useRoute()
-const roleId = route.params.id as string
-const loading = ref(false)
-const permissionTreeRef = ref<any>()
-const clickSave = () => {
-  const snapshot = permissionTreeRef.value?.onSave();
-  if (!snapshot) return
-  loading.value = true
-  updatePermissionTree_api(roleId, snapshot).then((res:any)=>{
-    if(res.success){
-        onlyMessage($t('Permission.index.071527-2'))
-    }
-  }).finally(()=>{
-    loading.value = false
-  })
-}
+defineOptions({ name: 'RolePermission' })
+
+const props = defineProps({ application: { type: Object as PropType<ApplicationRoleDetail>, default: undefined } })
+const { permissionTreeRef, permissions, loading, canSave, clickSave, isNoCommunity, goBack } = useRolePermission(props)
 </script>
 
 <style lang="less" scoped>
@@ -81,6 +76,12 @@ const clickSave = () => {
         width: 60%;
       }
     }
+  }
+
+  .role-bottom {
+    margin-top: var(--space-4);
+    display: flex;
+    justify-content: space-between;
   }
 }
 </style>

@@ -1,7 +1,11 @@
 <template>
   <div class="left-tree-contain">
+    <header class="left-tree-contain__header">
+      <strong>{{ $t('components.LeftTree.755653-7') }}</strong>
+    </header>
     <a-input
       v-model:value="searchValue"
+      class="left-tree-contain__search"
       @change="onSearch"
       :placeholder="$t('components.LeftTree.755653-0')"
       allowClear
@@ -10,27 +14,6 @@
         <AIcon type="SearchOutlined" />
       </template>
     </a-input>
-    <a-row>
-      <a-col flex="1">
-        <j-permission-button
-          type="primary"
-          :hasPermission="`${permission}:add`"
-          @click="openDialog()"
-          style="width: 100%; margin: 0.75rem 0"
-        >
-          {{ $t('components.LeftTree.755653-1') }}
-        </j-permission-button>
-      </a-col>
-      <a-col flex="3.125rem">
-        <j-permission-button
-          type="link"
-          style="width: 100%; margin: 0.75rem 0"
-          @click="batchImportVisible = true"
-        >
-          <AIcon type="ImportOutlined"/>
-        </j-permission-button>
-      </a-col>
-    </a-row>
     <div class="tree" ref="treeContainer">
       <a-spin :spinning="loading">
         <a-tree
@@ -48,7 +31,8 @@
           <template #title="{ name, data }">
             <div class="department-tree-item-content">
               <div class="title">
-                <j-ellipsis>
+                <ObjectTypeIcon class="title-icon" type-id="org" />
+                <j-ellipsis class="title-text">
                   {{ name }}
                 </j-ellipsis>
               </div>
@@ -102,6 +86,26 @@
         <CloudEmpty v-else />
       </a-spin>
     </div>
+    <div class="left-tree-contain__footer">
+      <a-dropdown :trigger="['click']" placement="topCenter">
+        <a-button block>
+          <AIcon type="PlusOutlined" />
+          {{ $t('components.LeftTree.755653-1') }}
+        </a-button>
+        <template #overlay>
+          <a-menu>
+            <a-menu-item key="import" @click="batchImportVisible = true">
+              <AIcon type="ImportOutlined" />
+              {{ $t('components.LeftTree.755653-8') }}
+            </a-menu-item>
+            <a-menu-item v-if="canAdd" key="add" @click="openDialog()">
+              <AIcon type="PlusOutlined" />
+              {{ $t('components.LeftTree.755653-1') }}
+            </a-menu-item>
+          </a-menu>
+        </template>
+      </a-dropdown>
+    </div>
     <!-- 编辑弹窗 -->
     <Save
       v-if="visible"
@@ -120,7 +124,8 @@
   </div>
 </template>
 
-<script setup lang="ts" name="LeftTree">
+<script setup lang="ts">
+import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import { getTreeData_api, delDepartment_api, downloadImportTemplate_api, batchImport_api } from '@authentication-manager-ui/api/system/department'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { debounce, cloneDeep, omit } from 'lodash-es'
@@ -129,9 +134,13 @@ import { useRoute } from 'vue-router'
 import { ArrayToTree } from '../util'
 import { useI18n } from 'vue-i18n';
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
+import { usePermission } from '@jetlinks-web/hooks'
+
+defineOptions({ name: 'LeftTree' })
 
 const { t: $t } = useI18n();
 const permission = 'system/Department'
+const { hasPerm: canAdd } = usePermission(`${permission}:add`)
 const route = useRoute();
 
 const save = useRoute().query.save
@@ -142,8 +151,8 @@ const loading = ref<boolean>(false) // 数据加载状态
 const sourceTree = ref<any[]>([]) // 源数据
 const treeMap = new Map() // 数据的map版本
 const treeData = ref<any[]>([]) // 展示的数据
-const selectedKeys = ref<string[]>([<string>route.query.id]) // 当前选中的项
-const expandedKeys = ref<string[] | number[]>([])
+const selectedKeys = ref<(string | number)[]>([<string>route.query.id]) // 当前选中的项
+const expandedKeys = ref<(string | number)[]>([])
 
 // 弹窗
 const visible = ref<boolean>(false)
@@ -205,38 +214,32 @@ const getTree = (cb?: Function) => {
       loading.value = false
     })
 }
-// 搜索
+// 按名称筛选组织，并保留和展开命中节点的完整父级路径。
 const onSearch = debounce(() => {
   const key = searchValue.value
   const treeArray = new Map()
   if (key) {
-    const searchTree: string[] = []
+    const parentKeys = new Set<string>()
     treeMap.forEach((item) => {
       if (item.name.includes(key)) {
-        searchTree.push(item.parentId)
         treeArray.set(item.id, item)
+        expandParentNodes(item.id).forEach((parentId) => {
+          const parent = treeMap.get(parentId)
+          if (parent) {
+            treeArray.set(parentId, parent)
+            parentKeys.add(parentId)
+          }
+        })
       }
     })
-    dig(searchTree)
     treeData.value = ArrayToTree(cloneDeep([...treeArray.values()]))
+    expandedKeys.value = [...parentKeys]
   } else {
     getTree()
     treeData.value = ArrayToTree(cloneDeep([...treeMap.values()]))
     expandedKeys.value = []
   }
   selectedKeys.value = treeData.value.map(i => i.id).slice(0, 1)
-
-  function dig(_data: any[]): any {
-    const pIds: string[] = []
-    if (!_data.length) return
-    _data.forEach((item) => {
-      if (treeMap.has(item)) {
-        const _item = treeMap.get(item)
-        pIds.push(_item.parentId)
-        treeArray.set(item, _item)
-      }
-    })
-  }
 }, 500)
 
 // 将树形数组转化为map形式，以便筛选时操作
@@ -270,7 +273,7 @@ const expandParentNodes = (targetId: string) => {
 }
 // 删除部门
 const delDepartment = (id: string) => {
-  delDepartment_api(id).then((resp) => {
+  delDepartment_api(id).then((resp: { success: boolean }) => {
     if (resp.success) {
       onlyMessage($t('components.LeftTree.755653-6'))
       getTree(() => {
@@ -310,7 +313,7 @@ const openDialog = (row: any = {}) => {
   visible.value = true
 }
 
-const onSelect = (val: string[]) => {
+const onSelect = (val: (string | number)[]) => {
   if(val.length){
     selectedKeys.value = val
   }
@@ -350,11 +353,47 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+
+  &__header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 0;
+
+    strong {
+      color: var(--jet-theme-text-title);
+      font-size: var(--fs-18);
+      font-weight: 600;
+      line-height: var(--lh-24);
+    }
+  }
+
+  &__search,
+  &__footer {
+    flex: 0 0 auto;
+  }
 
   .tree {
     flex: 1;
-    min-height: 0; // 重要：确保flex子元素可以收缩
-    // overflow: hidden; // 移除overflow-y，让a-tree自己处理滚动
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .tree:has(.cloud-empty) {
+    display: flex;
+    flex-direction: column;
+
+    :deep(.ant-spin-nested-loading),
+    :deep(.ant-spin-container) {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      justify-content: safe center;
+    }
   }
 }
 .department-tree-item-content {
@@ -365,8 +404,21 @@ onUnmounted(() => {
   gap: 0.75rem;
 
   .title {
+    display: flex;
+    align-items: center;
     flex: 1;
     min-width: 0;
+    gap: var(--space-1);
+
+    .title-icon {
+      flex: none;
+      color: var(--text-color-secondary);
+    }
+
+    .title-text {
+      flex: 1;
+      min-width: 0;
+    }
   }
   .func-btn {
     font-size: var(--fs-14);
