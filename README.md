@@ -10,6 +10,12 @@
 
 在认证模块目录设置 `$env:CHROME_CHANNEL='chrome'` 后执行 `node --test tests/thirdPartyLinks.browser.mjs`。隔离 Chrome 已验证地址和 Token 地址的文本左对齐、回车与失焦保存、取消、错误后重试、回显、解绑、只读权限、切换页签后从详情入口选择应用和三个地址的新标签跳转。应用接口和目标网站由测试替代，未写入 9800。
 
+## 项目工作台
+
+[工作台](views/project/Workbench/README.md) 与 [概览](views/project/Overview/index.vue) 是两个独立的项目入口。工作台菜单编码为 `project/Workbench`，路径为 `/workbench`。项目端沿用登录后的工作台入口，应用端和租户端不注册这条路由。
+
+在本模块目录运行 `node --test tests/workbench*.test.mjs`，可检查菜单归属、兼容路由、页面权限和交互。
+
 ## 基础配置 · 自助注册默认角色移除（2026-12-17）
 
 - **实际落点**：已删除 `views/system/Basis/RegisterDefaultRoleCard.vue`、`useRegisterDefaultRoles.ts` 与 `tests/registerDefaultRoles.test.mjs`，恢复 `views/system/Basis/index.vue`、`BasisSectionActions.vue`、`types.ts`，并仅移除三语文件中 `Basis.RegisterRoles.*` 24 条键；该次调整未改动 `Department/user`、`ThirdPartyBinding*` 及 `runtime-ui/`。
@@ -26,6 +32,8 @@
 可在模块目录执行 `node --experimental-webstorage --localstorage-file=<临时文件> --test tests/departmentUserPermissions.test.mjs tests/departmentPositionCondition.test.mjs tests/personQualificationForm.test.mjs tests/userRoleSelection.test.mjs tests/menuSettingOwners.test.mjs`。在目标环境使用受限账号复核跨组织任职、账号关联及资质文件。
 
 ### 组织管理原型对齐
+
+- 成员列表行高：`views/system/Department/person/index.vue` 保持姓名和账号各一行、岗位最多两行，超出列宽时省略并在悬停时显示完整内容，按双行内容的高度对齐列表。基于 `2.21` 的 `3c59659` 恢复修复后，运行端认证模块 29 项定向测试和生产构建通过；模块 vue-tsc 有其他文件诊断，本次修改文件无诊断，无独立 lint 脚本。此前相同页面代码已通过 Chrome 隔离行高和悬停验证，真实登录页面待复验。
 
 - 组织与人员导入的 `DirectoryImportDialog.vue` 使用 `api/system/directoryImport.ts` 的 NDJSON 接口消费校验、写入及最终结果。表单保留预览确认流程，只有收到完整的 `complete` 和全部行结果后才确认成功，连接中断后重新核对数据。与认证后端 #433 配套发布。Chrome 组件及人员详情 6 项测试通过，覆盖未完成校验禁用确认、断流后不触发成功和正常刷新；Core `63a893d6` 隔离生产构建通过。本地旧 Core 类型检查仍有 456 项诊断，未命中本次导入 API 或弹窗。
 

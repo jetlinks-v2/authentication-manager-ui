@@ -3,7 +3,9 @@ import { defineAsyncComponent } from 'vue'
 
 const routerModules = import.meta.glob('./views/**/index.vue')
 import { getModuleRoutesMap } from '@jetlinks-web/utils'
+import { RouteSecurityLevel, type ModuleRouteOverride } from '@jetlinks-web-core/router/types'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
+import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
 import type { MenuFilterDefinition, MenuItem, RegistryAction } from '@jetlinks-web-core/types/module'
 import registerSetting from './register'
 import { name } from './package.json'
@@ -12,6 +14,31 @@ import { registerOverviewHelpPoints } from './visDashboard/Base/QuickGuide/docum
 import { registerResourceDashboardHelpPoints } from './views/resources/Dashboard/documentHelpPoints'
 import { registerAdministrationHelpPoints } from './documentHelpPoints'
 import { getRegisterComponents as getAnnouncementComponents } from './views/system/Announcement/register'
+
+// 旧项目尚未同步工作台菜单时，登录落地和收藏的直链仍需可用。
+// 入口只由项目侧栏展示，应用端可以继续使用自己的 /workbench。
+const getCoreRouteOverrides = (): ModuleRouteOverride[] => {
+  if (getApplicationRuntimeEntry().type !== 'project') return []
+
+  const meta = {
+    title: i18n.global.t('projectHeader.nav.workbench'),
+    hideInMenu: true,
+    security: RouteSecurityLevel.AUTHENTICATED,
+  }
+  return [{
+    path: '/workbench',
+    name: 'project/Workbench-parent',
+    redirect: { name: 'project/Workbench' },
+    component: () => import('@jetlinks-web-core/layout/BasicLayoutPage.vue'),
+    meta,
+    children: [{
+      path: '',
+      name: 'project/Workbench',
+      component: () => import('./views/project/Workbench/index.vue'),
+      meta: { ...meta },
+    }],
+  }]
+}
 
 const getRegisterComponents = (): RegistryAction[] => [
   ...getAnnouncementComponents(),
@@ -166,6 +193,8 @@ const register = () => {
  */
 const getContentPanelOverrides = () => ({
   'system/Basis': { background: false, padding: 0 },
+  'project/Workbench': false,
+  '/workbench': false,
   'project/Overview': false,
   'resources/Dashboard': false,
   'system/Announcement': false,
@@ -173,6 +202,7 @@ const getContentPanelOverrides = () => ({
 
 export default {
   getAsyncRoutesMap: () => getModuleRoutesMap(routerModules),
+  getCoreRouteOverrides,
   getExtraRoutesMap,
   getMenuFilters,
   getComponents,

@@ -1,4 +1,253 @@
 {
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "早上好",
+      "morning": "上午好",
+      "noon": "中午好",
+      "afternoon": "下午好",
+      "evening": "晚上好",
+      "withName": "{period}，{name}"
+    },
+    "common": {
+      "undo": "撤销",
+      "close": "关闭",
+      "retry": "重试",
+      "loadFailed": "数据加载失败，请稍后重试",
+      "loadFailedTitle": "加载失败",
+      "hideBlock": "隐藏「{name}」"
+    },
+    "blocks": {
+      "activity": "告警趋势",
+      "setup": "开始使用",
+      "quickLinks": "快速链接",
+      "templateStart": "模板中心",
+      "space": "空间"
+    },
+    "hero": {
+      "setupProgress": "开始使用 {done} / {total}",
+      "pendingAlarms": "{pending} 条待处理告警",
+      "noPendingAlarms": "无待处理告警",
+      "offlineDevices": "{count} 台设备离线",
+      "allDevicesOnline": "设备都在线",
+      "pendingAlarmsWithHighest": "{pending} 条待处理告警 · {level} {count} 条",
+      "devicesNoOffline": "无离线 · 在线 {online} / 未启用 {notActive}"
+    },
+    "alarm": {
+      "title": "告警",
+      "configAction": "告警配置",
+      "freshEmptyTitle": "未配置告警",
+      "freshEmptyDesc": "设置告警规则后，可在这里查看和处理异常。",
+      "pending": "待处理",
+      "general": "一般",
+      "recent30d": "近 30 天",
+      "allClearTitle": "没有待处理的告警",
+      "allClearDesc": "近 30 天已处理 {count} 条",
+      "highestLevelFallback": "最高级",
+      "configUnknown": "暂时无法确认告警配置"
+    },
+    "space": {
+      "title": "空间",
+      "createAction": "新建空间",
+      "manageAction": "空间管理",
+      "defaultType": "空间",
+      "topNodes": "顶层空间",
+      "subNodes": "下级节点",
+      "totalNodes": "空间总数",
+      "childCount": "{count} 个下级",
+      "descendantCount": "含 {count} 个子空间",
+      "viewAll": "全部 {count} 个",
+      "emptyTitle": "暂无空间",
+      "guideDesc": "空间用于标记设备位置，方便定位告警和工单。",
+      "treeCaption": "空间层级示例",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "小区",
+        "building": "1 栋",
+        "buildingTag": "建筑",
+        "unit": "2 单元",
+        "unitTag": "单元",
+        "floor": "12 层",
+        "floorTag": "楼层",
+        "room": "1201",
+        "roomTag": "房屋"
+      }
+    },
+    "device": {
+      "title": "设备",
+      "addAction": "接入设备",
+      "emptyTitle": "未接入设备",
+      "emptyDesc": "接入设备后，可在这里查看在线状态和最近活动时间。",
+      "filterAria": "设备状态筛选",
+      "tabs": {
+        "all": "全部",
+        "online": "在线",
+        "offline": "离线",
+        "notActive": "未启用"
+      },
+      "emptyOnline": "没有在线的设备",
+      "emptyOffline": "没有离线的设备",
+      "columns": {
+        "name": "设备名称",
+        "product": "产品",
+        "space": "所在空间",
+        "status": "状态",
+        "lastReport": "最近活动"
+      },
+      "status": {
+        "online": "在线",
+        "offline": "离线",
+        "notActive": "未启用"
+      },
+      "unboundSpace": "未绑定空间",
+      "neverReported": "暂无记录",
+      "viewAll": "查看全部 {count} 台",
+      "emptyNotActive": "没有未启用的设备",
+      "health": {
+        "watch": "观察 {count} 台",
+        "noData": "无数据 {count} 台",
+        "watchHint": "设备状态汇总中标为观察的设备，目前仅提供数量。",
+        "noDataHint": "设备状态汇总中暂无数据的设备，目前仅提供数量。"
+      }
+    },
+    "activity": {
+      "title": "告警趋势",
+      "range30d": "近 30 天",
+      "emptyTitle": "暂无告警记录",
+      "emptyDesc": "产生告警后，近 30 天每日新增告警趋势将在此展示",
+      "alarmSummary": "条告警 · 今天 {today} 条",
+      "chartAria": "近 30 天每天新产生的告警",
+      "axisStart": "30 天前",
+      "axisToday": "今天"
+    },
+    "setup": {
+      "title": "开始使用",
+      "allDoneTitle": "你的引导步骤已完成",
+      "allDoneDesc": "进度仅包含你可操作的步骤和个人标记。",
+      "viewSteps": "查看步骤",
+      "collapseSteps": "收起",
+      "markDone": "标记完成",
+      "markUndone": "标为未完成",
+      "steps": {
+        "space": {
+          "title": "建立空间并绑定设备",
+          "desc": "创建小区、楼栋、楼层、房间等空间树，并至少完成 1 条设备绑定，告警与业务才能准确归属位置。",
+          "actionPrimary": "前往空间管理"
+        },
+        "people": {
+          "title": "添加人员并分配角色",
+          "desc": "邀请除内置管理员外的成员账号，并为其分配角色与权限，完成分工协作。",
+          "actionUsers": "添加人员",
+          "actionRoles": "设置角色"
+        },
+        "device": {
+          "title": "接入设备或视频",
+          "desc": "接入传感器、网关或视频设备，接入后可在此查看在线状态并配置后续告警。",
+          "actionDevice": "接入设备",
+          "actionProduct": "产品列表",
+          "actionVideo": "接入视频"
+        },
+        "alarm": {
+          "title": "配置告警",
+          "desc": "创建物联告警规则或视觉告警任务。需要提醒时，可另行设置通知渠道。",
+          "actionConfig": "告警配置",
+          "actionChannel": "通知渠道"
+        },
+        "application": {
+          "title": "创建并交付业务应用",
+          "desc": "按业务场景创建应用；创建完成后请前往应用详情绑定设备、成员与角色权限。",
+          "actionCreate": "创建应用",
+          "actionManage": "应用管理"
+        }
+      },
+      "statusUnknown": "待确认",
+      "unknownHint": "当前无法自动校验该步骤状态（可能缺少接口数据或查询异常），请直接进入对应页面核对。"
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "本组标为已读",
+      "emptyTitle": "没有未读通知",
+      "defaultCategory": "系统通知",
+      "announcementCategory": "系统公告",
+      "tabsAria": "通知分类",
+      "tabs": {
+        "general": "系统与公告",
+        "alarm": "告警通知"
+      }
+    },
+    "quickLinks": {
+      "title": "快速链接",
+      "edit": "编辑",
+      "done": "完成",
+      "remove": "移除",
+      "removeAria": "移除「{name}」",
+      "empty": "未添加",
+      "addSection": "添加",
+      "items": {
+        "space": "空间管理",
+        "devices": "设备列表",
+        "alarmConfig": "告警配置",
+        "inspection": "巡检计划",
+        "users": "人员",
+        "notify": "消息通知",
+        "products": "产品列表",
+        "video": "视频列表",
+        "alarmList": "告警列表",
+        "scene": "场景联动",
+        "roles": "角色权限",
+        "overview": "数据概览",
+        "messages": "消息中心",
+        "account": "个人中心",
+        "applications": "应用管理",
+        "visualScene": "视觉场景包"
+      },
+      "recentSection": "继续上次配置"
+    },
+    "usage": {
+      "title": "使用情况",
+      "emptyTitle": "暂无配额数据",
+      "unlimited": "不限",
+      "manageAction": "查看与扩容"
+    },
+    "customize": {
+      "title": "自定义工作台",
+      "hiddenCount": "已隐藏 {count} 块",
+      "toggleAria": "显示「{name}」"
+    },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo": "{n} 分钟前",
+      "hoursAgo": "{n} 小时前",
+      "daysAgo": "{n} 天前"
+    },
+    "toast": {
+      "blockHidden": "已隐藏「{name}」，在 自定义工作台 中可恢复",
+      "stepDone": "已将「{name}」标记为完成",
+      "routeUnavailable": "当前账号暂无该页面访问权限或模块未启用"
+    },
+    "templateStart": {
+      "title": "模板中心",
+      "expand": "展开",
+      "collapse": "收起",
+      "deviceLibrary": "设备库",
+      "scenePack": "场景包",
+      "addScene": "添加",
+      "moreAlgorithms": "等 {count} 个算法",
+      "moreLabel": "模板中心还有",
+      "summaryDevice": "设备库 {count}",
+      "summaryScene": "场景包 {count}",
+      "scrollPrev": "向左滚动",
+      "scrollNext": "向右滚动",
+      "more": {
+        "visualization": "可视化模板",
+        "ruleInstance": "规则链",
+        "alarmRule": "告警规则",
+        "algorithmCenter": "算法仓",
+        "application": "应用模板"
+      },
+      "addNamedScene": "添加场景包「{name}」",
+      "loadFailed": "部分模板未能加载"
+    }
+  },
   "Department.person.historicalTypes": "历史标签（只读）",
   "Department.person.profileConflict": "档案或标签已变更，请刷新后重新编辑",
   "Department.sheet.choose": "选择文件",
