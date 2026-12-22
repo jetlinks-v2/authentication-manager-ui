@@ -1,5 +1,15 @@
 # Authentication Manager UI
 
+## 开放平台 · 第三方平台跳转
+
+运营端「开放平台 → 应用详情 → 接入凭据」在「Token 地址」下一行显示「跳转地址」。点击地址或空值提示原位编辑，按回车或失焦保存，按 Esc 撤销，清空后提交即可解绑。字段使用 InputEditable 显示保存状态，失败时保留草稿。多组凭据只在第一组显示应用级地址，未加载到凭据时也可编辑。详情页右上角「前往第三方平台」按钮在各页签均可用。沿用应用查询权限和 `application-center/ThirdPartyApplication:save` 保存权限。
+
+`views/application-center/ThirdPartyApplication/Direct/thirdPartyLinks.ts` 的 `applicationDetailPoint` 由地址编辑和详情入口共用。沿用页面 `code` 和点位 `key` 保存到应用的 `configurations.thirdPartyLinks`，例如 `[{"code":"application-center/ThirdPartyApplication","key":"home","url":"https://alpha.example/home"}]`。保存前读取最新应用数据，仅合并当前点位，保留其他点位和用户授权配置。
+
+`ThirdPartyLinkDialog.vue` 接收 `point`，通过 `POST /application/_query` 查询当前账号可见且已启用的 API 应用，按点位筛选已保存的 HTTP(S) 地址。选择后在新标签页打开，保留配置中的参数，不附加项目令牌。后续可在其他业务入口按需挂载，收到 `close` 事件后卸载。
+
+在认证模块目录设置 `$env:CHROME_CHANNEL='chrome'` 后执行 `node --test tests/thirdPartyLinks.browser.mjs`。隔离 Chrome 已验证地址和 Token 地址的文本左对齐、回车与失焦保存、取消、错误后重试、回显、解绑、只读权限、切换页签后从详情入口选择应用和三个地址的新标签跳转。应用接口和目标网站由测试替代，未写入 9800。
+
 ## 项目工作台
 
 [工作台](views/project/Workbench/README.md) 与 [概览](views/project/Overview/index.vue) 是两个独立的项目入口。工作台菜单编码为 `project/Workbench`，路径为 `/workbench`。项目端沿用登录后的工作台入口，应用端和租户端不注册这条路由。

@@ -2,6 +2,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
+import { useAuthStore } from '@jetlinks-web-core/store/auth'
+import { mergeLinks, validLink, type ThirdPartyLink } from './thirdPartyLinks'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { deleteApiApplication, getApiApplication, updateApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
 import type { ApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
@@ -13,6 +15,8 @@ export type ApplicationTextField = 'name' | 'description'
 export const useDirectDetail = () => {
   const route = useRoute()
   const menu = useMenuStore()
+  const auth = useAuthStore()
+  const canSaveLinks = computed(() => auth.hasPermission('application-center/ThirdPartyApplication:save'))
   const { t } = useI18n()
   const application = ref<ApiApplication>()
   const loading = ref(false)
@@ -82,18 +86,38 @@ export const useDirectDetail = () => {
     } catch (cause) { if (current === generation) state.error = applicationError(cause, t) }
     finally { if (current === generation) state.saving = false }
   }
-  const mutate = async (operation: (id: string) => Promise<unknown>, onSuccess: () => void) => {
-    if (!application.value || saving.value || textSaving.value) return
+  const mutate = async <T>(operation: (id: string) => Promise<T>, onSuccess: (result: T) => void) => {
+    if (!application.value || saving.value || textSaving.value) return false
     const current = generation
     const id = application.value.id
     saving.value = true; error.value = ''
     try {
-      await operation(id)
-      if (current !== generation) return
+      const result = await operation(id)
+      if (current !== generation) return false
       onlyMessage(t('ThirdPartyApplication.direct.saved'))
-      onSuccess()
-    } catch (cause) { if (current === generation) error.value = applicationError(cause, t) }
-    finally { if (current === generation) saving.value = false }
+      onSuccess(result)
+      return true
+    } catch (cause) {
+      if (current === generation) error.value = applicationError(cause, t)
+      return false
+    } finally { if (current === generation) saving.value = false }
+  }
+  const saveLinks = async (changes: ThirdPartyLink[]) => {
+    if (!canSaveLinks.value || !changes.length || changes.some(link => link.url && !validLink(link.url))) return false
+    const current = generation
+    return mutate(async id => {
+      // PUT 整体替换 configurations，保存前读取最新配置，避免覆盖其他页面更新的授权。
+      const latest = responseBody(await getApiApplication(id))
+      if (!latest || latest.id !== id || latest.provider !== 'api-application') {
+        throw new Error('ThirdPartyApplication.direct.notFound')
+      }
+      if (!canSaveLinks.value || current !== generation) throw new Error('ThirdPartyApplication.detailLoadError')
+      const configurations = mergeLinks(latest, changes)
+      await updateApiApplication(id, { configurations })
+      return configurations
+    }, configurations => {
+      if (application.value) application.value.configurations = configurations
+    })
   }
   const toggle = () => {
     const state = apiState(application.value) === 'enabled' ? 'disabled' : 'enabled'
@@ -108,5 +132,5 @@ export const useDirectDetail = () => {
     logFilter.value = undefined
     void load()
   }, { immediate: true })
-  return { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, toggle, remove }
+  return { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveLinks, saveLinks, toggle, remove }
 }
