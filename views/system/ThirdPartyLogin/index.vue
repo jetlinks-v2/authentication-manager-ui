@@ -88,6 +88,17 @@
                         >
                           <span role="img" :aria-label="$t('ThirdPartyLogin.edit')"><AIcon type="EditOutlined" /></span>
                         </j-permission-button>
+                        <a-tooltip :title="$t(record.enabled === true ? 'ThirdPartyLogin.copyAuthLink' : 'ThirdPartyLogin.copyAuthLinkDisabled')">
+                          <a-button
+                            type="link"
+                            size="small"
+                            :disabled="record.enabled !== true"
+                            :aria-label="$t('ThirdPartyLogin.copyAuthLink')"
+                            @click="copyAuthLink(record as LoginConfig)"
+                          >
+                            <AIcon type="LinkOutlined" />
+                          </a-button>
+                        </a-tooltip>
                         <a-popconfirm :disabled="!canDelete || record.enabled" :title="$t('ThirdPartyLogin.deleteConfirm')" @confirm="deleteRecord(record as LoginConfig)">
                           <j-permission-button
                             :hasPermission="permission + ':delete'"
@@ -138,6 +149,8 @@ import { computed } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import ConditionFilter, { type ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
+import { createAuthorizationUrl } from './authLink'
+import { copyText } from './clipboard'
 import ConfigDrawer from './components/ConfigDrawer.vue'
 import { methodIcons } from './methodIcons'
 import { identifierOf, loginMethods, type LoginConfig, type LoginConfigDraft, type LoginMethod, type MethodFilter } from './model'
@@ -178,7 +191,7 @@ const columns = computed(() => [
   { title: t('ThirdPartyLogin.type'), key: 'method', width: 85 },
   { title: t('ThirdPartyLogin.identifier'), key: 'identifier', width: 150 },
   { title: t('ThirdPartyLogin.createdAt'), dataIndex: 'createdAt', width: 145 },
-  { title: t('ThirdPartyLogin.actions'), key: 'actions', width: 110, align: 'right' as const },
+  { title: t('ThirdPartyLogin.actions'), key: 'actions', width: 150, align: 'right' as const },
 ])
 
 function onSelectMethod(_section: string, item: { value?: string | number | boolean | null }) {
@@ -198,6 +211,16 @@ async function editRecord(record: LoginConfig) {
     await openEdit(record)
   } catch {
     message.error(t('ThirdPartyLogin.loadDetailFailed'))
+  }
+}
+
+async function copyAuthLink(record: LoginConfig) {
+  if (record.enabled !== true || !record.id) return
+  try {
+    await copyText(createAuthorizationUrl(record.id))
+    message.success(t('ThirdPartyLogin.copyAuthLinkSuccess'))
+  } catch {
+    message.error(t('ThirdPartyLogin.copyAuthLinkFailed'))
   }
 }
 

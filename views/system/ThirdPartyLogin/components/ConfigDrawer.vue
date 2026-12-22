@@ -84,6 +84,7 @@ import { useI18n } from 'vue-i18n'
 import { fileUpload } from '@jetlinks-web-core/api/comm'
 import ProviderFields from './ProviderFields.vue'
 import UserCreationFields from './UserCreationFields.vue'
+import { copyText } from '../clipboard'
 import { methodIcons } from '../methodIcons'
 import {
   createDraft, loginMethods, type LoginConfig,
@@ -166,34 +167,10 @@ function handleIconChange(info: UploadChangeParam) {
   }
 }
 
-/** Clipboard API 仅在安全上下文可用，HTTP 和部分微应用环境使用选区复制降级。 */
-function legacyCopyText(value: string): boolean {
-  const textarea = document.createElement('textarea')
-  textarea.value = value
-  textarea.readOnly = true
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  textarea.setSelectionRange(0, value.length)
-  const copied = document.execCommand('copy')
-  textarea.remove()
-  return copied
-}
-
 async function copyCallbackUrl() {
   if (!callbackUrl.value) return
   try {
-    if (window.isSecureContext && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(callbackUrl.value)
-        message.success(t('ThirdPartyLogin.copySuccess'))
-        return
-      } catch {
-        // 浏览器可能单独拒绝剪贴板权限，继续使用兼容方式。
-      }
-    }
-    if (!legacyCopyText(callbackUrl.value)) throw new Error('copy failed')
+    await copyText(callbackUrl.value)
     message.success(t('ThirdPartyLogin.copySuccess'))
   } catch {
     message.error(t('ThirdPartyLogin.copyFailed'))
