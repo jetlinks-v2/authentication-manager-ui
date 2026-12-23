@@ -70,7 +70,7 @@
       </template>
       <template #name="person">
         <div class="department-person__identity">
-          <a-avatar :src="person.avatar" class="department-person__avatar">{{ person.name?.slice(0, 1) }}</a-avatar>
+          <a-avatar :src="getFileReadUrl(person.avatar)" class="department-person__avatar">{{ person.name?.slice(0, 1) }}</a-avatar>
           <div class="department-person__identity-text">
             <j-ellipsis>
               <RouterLink v-if="personDetailRoute" :to="detailLocation(person.id, personDetailRoute)">{{ person.name }}</RouterLink>
@@ -178,6 +178,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { personPositionIds, personPositionName, type PersonRecord } from '@authentication-manager-ui/api/system/person'
 import PersonForm from './PersonForm.vue'
 import PersonUsersDrawer from './PersonUsersDrawer.vue'

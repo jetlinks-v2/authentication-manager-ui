@@ -27,7 +27,7 @@
       <a-form-item :label="$t('ThirdPartyLogin.icon')" name="logoUrl">
         <div class="icon-control-row">
           <div class="icon-preview" :class="`icon-preview--${draft.method}`">
-            <img :src="draft.logoUrl || methodIcons[draft.method]" alt="" />
+            <img :src="getFileReadUrl(draft.logoUrl) || methodIcons[draft.method]" alt="" />
           </div>
           <a-upload
             accept="image/png,image/svg+xml"
@@ -87,7 +87,7 @@
 import { computed, nextTick, reactive, ref, watch, type PropType } from 'vue'
 import { message, type FormInstance, type UploadChangeParam, type UploadProps } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { fileUpload } from '@jetlinks-web-core/api/comm'
+import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import ProviderFields from './ProviderFields.vue'
 import UserCreationFields from './UserCreationFields.vue'
 import { copyText } from '../clipboard'

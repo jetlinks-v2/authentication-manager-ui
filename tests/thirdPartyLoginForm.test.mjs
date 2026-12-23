@@ -10,7 +10,7 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 
 const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const { outputFiles } = await build({
-  entryPoints: [new URL('../views/system/ThirdPartyLogin/components/ConfigDrawer.vue', import.meta.url).pathname],
+  entryPoints: [fileURLToPath(new URL('../views/system/ThirdPartyLogin/components/ConfigDrawer.vue', import.meta.url))],
   bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{
     name: 'login-drawer-boundaries',
@@ -29,7 +29,7 @@ const { outputFiles } = await build({
           : path === '@jetlinks-web-core/locales' ? 'export default { global: { t: key => key } }'
           : path === 'ant-design-vue' ? 'export const message = { success() {}, error() {} }'
             : path === '../methodIcons' ? 'export const methodIcons = {}'
-              : 'export const fileUpload = () => { throw new Error("Unexpected upload") }',
+              : 'export const getFileReadUrl = value => value; export const fileUpload = () => { throw new Error("Unexpected upload") }',
         resolveDir: moduleRoot,
       }))
     },

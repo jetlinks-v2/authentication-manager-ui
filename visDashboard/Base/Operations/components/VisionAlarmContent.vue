@@ -1,7 +1,7 @@
 <template>
   <div class="vision-alarm-content">
     <div class="vision-alarm-snapshot">
-      <a-image v-if="alarm.imageUrl && !imageFailed" :src="alarm.imageUrl" :alt="alarm.title"
+      <a-image v-if="alarm.imageUrl && !imageFailed" :src="getFileReadUrl(alarm.imageUrl)" :alt="alarm.title"
         :preview="false" width="100%" height="100%" @error="imageFailed = true" />
       <CloudEmpty v-else :description="t(imageFailed ? 'packages.ProjectHome.alarmSnapshotError' : 'packages.ProjectHome.alarmNoSnapshot')" />
     </div>
@@ -13,6 +13,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
