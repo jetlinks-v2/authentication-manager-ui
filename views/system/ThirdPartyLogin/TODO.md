@@ -2,6 +2,16 @@
 
 当前页面已复用应用管理 `/application` 接口，支持管理当前登录页使用的微信公众号、钉钉和通用 OAuth2 SSO 应用，登录图标通过应用的 `logoUrl` 保存。企业微信、微信开放平台网站应用、小程序、组织同步和独立登录页展示开关不属于当前登录方式，页面不展示这些入口。
 
+## OAuth2 自定义参数回调
+
+运行时「第三方登录 → OAuth2」在回调地址上方提供“开启自定义参数回调”。`components/ConfigDrawer.vue` 和 `model.ts` 通过现有 `/application` 接口读写布尔字段 `sso.configuration.oauth2.customCallbackParams`，新建默认关闭，旧记录缺字段时按开启回显。页面复制的始终是登记用的固定地址。
+
+上线时先将包含新版 `application-component` 的运行时认证服务与 `runtime-ui` 的 `authentication-manager-ui` 一起升级。严格匹配回调地址的存量应用需手动关闭开关、保存并重新发起授权。关闭时 `ThirdPartyApplication` 使用固定回调地址，开启时附加动态 `_param`。两种模式都要求第三方原样返回标准 `state`，授权与换令牌使用相同的 `redirect_uri`。微信、钉钉、CAS、独立身份源和权限不变。
+
+本地验证通过 36 项模型、表单、授权链接和权限测试，三语资源与模块生产构建通过。Chrome 使用实际抽屉表单、保存逻辑和模拟接口确认旧配置开启、关闭保存、再开启保存及两次重新打开的回显，登记地址保持固定。后端组件 102 项测试通过。未部署到 33.61，真实第三方授权仍待联调。
+
+工作区未配置 lint 脚本。在 `runtime-ui` 重跑 `./node_modules/.bin/vue-tsc -p modules/authentication-manager-ui/tsconfig.json --noEmit --pretty false` 的 490 项诊断与修改前完全相同，第三方登录文件无诊断。模块内 `node --test tests/thirdPartyLoginMenu.test.mjs` 通过 4/6，已有断言期望登录菜单归属为 `cloud`（实际为 `iot`）和 `system/Apply` 父节点为 `application-center`（未取到）。本次未改菜单或菜单测试。
+
 ## 类型快捷筛选布局
 
 目标与范围：运营端 `ui/modules/authentication-manager-ui` 的管理员通过搜索和类型筛选查找登录配置，列表和类型数量沿用当前 `/application` 数据。将 `views/system/ThirdPartyLogin/index.vue` 的左侧类型栏移至搜索右侧、新增按钮左侧；参考设备列表状态筛选的 `a-button-group`，展示微信、钉钉、OAuth2 及数量，重复点击当前类型恢复全部。列表使用完整内容宽度。

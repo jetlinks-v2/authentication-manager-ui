@@ -133,6 +133,39 @@ const existing = (overrides = {}) => ({
   roleIdList: ['role-1'], orgIdList: ['org-1'], ...overrides,
 })
 
+const callbackSwitch = form => form.find(item => item.props['aria-label'] === 'ThirdPartyLogin.customCallbackParams')
+
+test('the callback switch is only visible for OAuth2 and resets when changing methods', async t => {
+  const form = await mount(t)
+  assert.equal(callbackSwitch(form), undefined)
+  const methods = form.byTag('a-radio-group')
+  methods.props.setValue('oauth2')
+  await settle()
+  assert.equal(callbackSwitch(form).props.checked, false)
+  callbackSwitch(form).props.setChecked(true)
+  await settle()
+  assert.equal(callbackSwitch(form).props.checked, true)
+  methods.props.setValue('dingtalk')
+  await settle()
+  assert.equal(callbackSwitch(form), undefined)
+  methods.props.setValue('oauth2')
+  await settle()
+  assert.equal(callbackSwitch(form).props.checked, false)
+})
+
+test('editing OAuth2 shows the saved switch and submits explicit false', async t => {
+  const form = await mount(t, existing({
+    method: 'oauth2', customCallbackParams: true, clientId: 'example', userIdField: 'id',
+    authorizationUrl: 'https://example.test/authorize', tokenUrl: 'https://example.test/token',
+    userInfoUrl: 'https://example.test/user',
+  }))
+  assert.equal(callbackSwitch(form).props.checked, true)
+  callbackSwitch(form).props.setChecked(false)
+  await settle()
+  await form.save()
+  assert.equal(form.saves[0].customCallbackParams, false)
+})
+
 test('the drawer still copies the provider callback rather than the external authorization link', async t => {
   const form = await mount(t, existing())
   const writes = []

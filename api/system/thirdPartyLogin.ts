@@ -28,6 +28,7 @@ export interface OAuth2Configuration {
   clientSecret?: string
   userInfoUrl?: string
   scope?: string
+  customCallbackParams?: boolean
   userProperty?: OAuth2UserProperty
   grantType?: string
   tokenUrl?: string

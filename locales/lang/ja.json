@@ -687,6 +687,8 @@
   "ThirdPartyLogin.defaultRoleRequired": "デフォルトロールを1つ以上選択してください",
   "ThirdPartyLogin.organization": "所属組織",
   "ThirdPartyLogin.callbackAddress": "コールバックURL",
+  "ThirdPartyLogin.customCallbackParams": "カスタムコールバックパラメータを有効にする",
+  "ThirdPartyLogin.oauth2CallbackHint": "このURLを認証プロバイダーに登録してください。有効にすると、認可時にコールバックURLに動的なパラメータ _param が追加されます。URLの完全一致が必要な場合は無効にしてください。",
   "ThirdPartyLogin.callbackPending": "保存後に生成されます",
   "ThirdPartyLogin.callbackHint": "プラットフォームが自動生成します。サードパーティ側の管理画面に完全に同一のURLを入力してください。そうしないとコールバックが拒否されます。",
   "ThirdPartyLogin.copy": "コピー",

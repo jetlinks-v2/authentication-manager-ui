@@ -54,6 +54,10 @@
         <span>{{ $t('ThirdPartyLogin.showOnLogin') }}</span>
       </div>
       <UserCreationFields :draft="draft" />
+      <div v-if="draft.method === 'oauth2'" class="login-entry-switch">
+        <a-switch v-model:checked="draft.customCallbackParams" :aria-label="$t('ThirdPartyLogin.customCallbackParams')" />
+        <span>{{ $t('ThirdPartyLogin.customCallbackParams') }}</span>
+      </div>
       <a-form-item class="callback-field" :label="$t('ThirdPartyLogin.callbackAddress')">
         <div class="callback-row">
           <a-input
@@ -65,7 +69,9 @@
             {{ $t('ThirdPartyLogin.copy') }}
           </a-button>
         </div>
-        <div class="form-help">{{ $t('ThirdPartyLogin.callbackHint') }}</div>
+        <div class="form-help">
+          {{ $t(draft.method === 'oauth2' ? 'ThirdPartyLogin.oauth2CallbackHint' : 'ThirdPartyLogin.callbackHint') }}
+        </div>
       </a-form-item>
     </a-form>
     <template #foot>
