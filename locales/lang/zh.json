@@ -691,6 +691,8 @@
   "ThirdPartyLogin.defaultRoleRequired": "请选择至少一个默认角色",
   "ThirdPartyLogin.organization": "所属组织",
   "ThirdPartyLogin.callbackAddress": "回调地址",
+  "ThirdPartyLogin.customCallbackParams": "开启自定义参数回调",
+  "ThirdPartyLogin.oauth2CallbackHint": "请在第三方后台登记此地址。开启后，授权时会在回调地址中附加动态参数 _param。若第三方要求地址完全匹配，请关闭此开关。",
   "ThirdPartyLogin.callbackPending": "保存后生成",
   "ThirdPartyLogin.callbackHint": "平台自动生成，需在第三方后台填入完全一致的地址，否则回调会被拒绝。",
   "ThirdPartyLogin.copy": "复制",
