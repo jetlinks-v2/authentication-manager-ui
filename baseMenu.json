@@ -1,6 +1,6 @@
 [
   {
-    "code": "project/Workbench",
+    "code": "workbench-group",
     "name": "工作台",
     "owner": "iot",
     "i18nMessages": {
@@ -12,65 +12,116 @@
         "ja_JP": "ワークベンチ"
       }
     },
-    "id": "project-workbench",
-    "url": "/workbench",
+    "id": "workbench-group",
+    "url": "/project-workbench",
     "icon": "AppstoreOutlined",
     "sortIndex": 0,
-    "meta": {
-      "componentCode": "project/Workbench"
-    },
-    "options": {
-      "componentCode": "project/Workbench",
-      "meta": {
-        "componentCode": "project/Workbench"
-      }
-    },
     "permissions": [],
     "buttons": [],
-    "showPage": ["menu"]
-  },
-  {
-    "code": "project/Overview",
-    "name": "概览",
-    "owner": "iot",
-    "i18nMessages": {
-      "name": {
-        "zh_CN": "概览",
-        "en_US": "Overview",
-        "en": "Overview",
-        "ja": "概要",
-        "ja_JP": "概要"
-      }
-    },
-    "id": "project-overview",
-    "url": "/overview",
-    "icon": "icon-gailan",
-    "sortIndex": 1,
-    "meta": {
-      "componentCode": "project/Overview"
-    },
-    "options": {
-      "componentCode": "project/Overview",
-      "meta": {
-        "componentCode": "project/Overview"
-      }
-    },
-    "permissions": [
+    "children": [
       {
-        "permission": "rule-scene",
-        "actions": [
-          "query"
-        ]
-      },
-      {
-        "permission": "ai-edge-task-operation-execution",
-        "actions": [
-          "query"
+        "code": "workbench-pages",
+        "name": "工作台",
+        "owner": "iot",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "工作台",
+            "en_US": "Workbench",
+            "en": "Workbench",
+            "ja": "ワークベンチ",
+            "ja_JP": "ワークベンチ"
+          }
+        },
+        "id": "workbench-pages",
+        "url": "/project-workbench/pages",
+        "icon": "AppstoreOutlined",
+        "sortIndex": 0,
+        "permissions": [],
+        "buttons": [],
+        "children": [
+          {
+            "code": "project/Workbench",
+            "name": "工作台",
+            "owner": "iot",
+            "i18nMessages": {
+              "name": {
+                "zh_CN": "工作台",
+                "en_US": "Workbench",
+                "en": "Workbench",
+                "ja": "ワークベンチ",
+                "ja_JP": "ワークベンチ"
+              }
+            },
+            "id": "project-workbench",
+            "url": "/workbench",
+            "icon": "AppstoreOutlined",
+            "sortIndex": 0,
+            "meta": {
+              "componentCode": "project/Workbench"
+            },
+            "options": {
+              "componentCode": "project/Workbench",
+              "meta": {
+                "componentCode": "project/Workbench"
+              },
+              "previousParent": ""
+            },
+            "permissions": [],
+            "buttons": [],
+            "showPage": ["menu"]
+          },
+          {
+            "code": "project/Overview",
+            "name": "数据概览",
+            "owner": "iot",
+            "i18nMessages": {
+              "name": {
+                "zh_CN": "数据概览",
+                "en_US": "Data Overview",
+                "en": "Data Overview",
+                "ja": "データ概要",
+                "ja_JP": "データ概要"
+              }
+            },
+            "id": "project-overview",
+            "url": "/overview",
+            "icon": "icon-gailan",
+            "sortIndex": 1,
+            "meta": {
+              "componentCode": "project/Overview"
+            },
+            "options": {
+              "componentCode": "project/Overview",
+              "meta": {
+                "componentCode": "project/Overview"
+              },
+              "previousParent": "",
+              "previousNames": [
+                "概览",
+                "Overview",
+                "概要"
+              ]
+            },
+            "permissions": [
+              {
+                "permission": "rule-scene",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "ai-edge-task-operation-execution",
+                "actions": [
+                  "query"
+                ]
+              }
+            ],
+            "buttons": [],
+            "showPage": ["menu"]
+          }
         ]
       }
-    ],
-    "buttons": [],
-    "showPage": ["menu"]
+    ]
   },
   {
     "code": "resources",
@@ -137,255 +188,783 @@
       }
     ]
   },
-    {
-        "code": "link",
-        "name": "运维中心",
+  {
+    "code": "link",
+    "name": "运维中心",
+    "i18nMessages": {
+      "name": {
+        "zh_CN": "运维中心",
+        "en_US": "Infrastructure",
+        "en": "Infrastructure",
+        "ja": "運用センター",
+        "ja_JP": "運用センター"
+      }
+    },
+    "owner": "iot",
+    "id": "bd55cdc9d0c1700afe628f572f91c22e",
+    "url": "/infrastructure",
+    "icon": "icon-yunweizhongxin",
+    "permissions": [],
+    "sortIndex": 10,
+    "options": {
+      "app": { "code":"ops" }
+    },
+    "children": [
+      {
+        "code": "system/Log",
+        "name": "日志管理",
         "i18nMessages": {
           "name": {
-            "zh_CN": "运维中心",
-            "en_US": "Infrastructure",
-            "en": "Infrastructure",
-            "ja": "運用センター",
-            "ja_JP": "運用センター"
+            "zh_CN": "日志管理",
+            "en_US": "Logs",
+            "en": "Logs",
+            "ja": "ログ管理",
+            "ja_JP": "ログ管理"
           }
         },
         "owner": "iot",
-        "id": "bd55cdc9d0c1700afe628f572f91c22e",
-        "url": "/infrastructure",
-        "icon": "icon-yunweizhongxin",
+        "id": "7bfca91e0accad83c96ad8b3a79153c0",
+        "sortIndex": 16,
+        "url": "/infrastructure/logs",
+        "icon": "icon-rizhiguanli",
+        "showPage": [
+          "system-logger",
+          "access-logger"
+        ],
         "permissions": [],
-        "sortIndex": 10,
-      "options": {
-        "app": { "code":"ops" }
-      },
+        "buttons": [],
         "children": [
           {
-            "code": "system/Log",
-            "name": "日志管理",
+            "id": "645fe54e5ca9e70988ff20f1e55e2261",
+            "sortIndex": 1,
+            "level": 3,
+            "owner": "iot",
+            "name": "访问日志",
             "i18nMessages": {
               "name": {
-                "zh_CN": "日志管理",
-                "en_US": "Logs",
-                "en": "Logs",
-                "ja": "ログ管理",
-                "ja_JP": "ログ管理"
+                "zh_CN": "访问日志",
+                "en_US": "Access",
+                "en": "Access",
+                "ja": "アクセスログ",
+                "ja_JP": "アクセスログ"
               }
             },
-            "owner": "iot",
-            "id": "7bfca91e0accad83c96ad8b3a79153c0",
-            "sortIndex": 70,
-            "url": "/infrastructure/logs",
-            "icon": "icon-rizhiguanli",
+            "code": "system/Log/Access",
+            "icon": "icon-yuandian",
+            "url": "/infrastructure/logs/access",
+            "describe": "",
             "showPage": [
-              "system-logger",
               "access-logger"
             ],
-            "permissions": [],
-            "buttons": [],
-            "children": [
+            "accessSupport": {
+              "text": "支持",
+              "value": "support"
+            },
+            "supportDataAccess": true,
+            "assetType": "accessLogger",
+            "permissions": [
               {
-                "id": "645fe54e5ca9e70988ff20f1e55e2261",
-                "sortIndex": 1,
-                "level": 3,
-                "owner": "iot",
-                "name": "访问日志",
-                "i18nMessages": {
-                  "name": {
-                    "zh_CN": "访问日志",
-                    "en_US": "Access",
-                    "en": "Access",
-                    "ja": "アクセスログ",
-                    "ja_JP": "アクセスログ"
-                  }
-                },
-                "code": "system/Log/Access",
-                "icon": "icon-yuandian",
-                "url": "/infrastructure/logs/access",
-                "describe": "",
-                "showPage": [
-                  "access-logger"
-                ],
-                "accessSupport": {
-                  "text": "支持",
-                  "value": "support"
-                },
-                "supportDataAccess": true,
-                "assetType": "accessLogger",
-                "permissions": [
-                  {
-                    "permission": "access-logger",
-                    "actions": [
-                      "query",
-                      "self-data"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "57e5bdaaee37a611424cfc1f5ab02d1f",
-                "sortIndex": 2,
-                "level": 3,
-                "owner": "iot",
-                "name": "系统日志",
-                "i18nMessages": {
-                  "name": {
-                    "zh_CN": "系统日志",
-                    "en_US": "System",
-                    "en": "System",
-                    "ja": "システムログ",
-                    "ja_JP": "システムログ"
-                  }
-                },
-                "showPage": [
-                  "system-logger"
-                ],
-                "code": "system/Log/System",
-                "icon": "icon-yuandian",
-                "url": "/infrastructure/logs/system",
-                "describe": "",
-                "accessSupport": {
-                  "text": "不支持",
-                  "value": "unsupported"
-                },
-                "assetAccesses": [],
-                "permissions": [
-                  {
-                    "permission": "system-logger",
-                    "actions": [
-                      "query"
-                    ]
-                  }
+                "permission": "access-logger",
+                "actions": [
+                  "query",
+                  "self-data"
                 ]
               }
             ]
           },
           {
-            "code": "application-center/Template",
-            "name": "应用模版",
+            "id": "57e5bdaaee37a611424cfc1f5ab02d1f",
+            "sortIndex": 2,
+            "level": 3,
             "owner": "iot",
+            "name": "系统日志",
             "i18nMessages": {
               "name": {
-                "zh_CN": "应用模版",
-                "en_US": "App Templates",
-                "en": "App Templates",
-                "ja": "アプリテンプレート",
-                "ja_JP": "アプリテンプレート"
+                "zh_CN": "系统日志",
+                "en_US": "System",
+                "en": "System",
+                "ja": "システムログ",
+                "ja_JP": "システムログ"
               }
             },
-            "id": "9b8016a4e7d24af08fa34ab939ef4f5d",
-            "url": "/infrastructure/app-template",
-            "icon": "icon-yingyongmobanku",
-            "sortIndex": 80,
-            "showPage": ["business-application-template"],
-            "permissions": [
-              {
-                "permission": "business-application-template",
-                "actions": ["query"]
-              }
+            "showPage": [
+              "system-logger"
             ],
-            "buttons": [
-              {
-                "id": "view",
-                "name": "查看",
-                "i18nMessages": {
-                  "zh_CN": "查看",
-                  "en_US": "View",
-                  "en": "View",
-                  "ja": "表示",
-                  "ja_JP": "表示"
-                },
-                "permissions": [
-                  {
-                    "permission": "business-application-template",
-                    "actions": ["query"]
-                  },
-                  {
-                    "permission": "menu",
-                    "actions": ["query"]
-                  }
-                ]
-              },
-              {
-                "id": "add",
-                "name": "新增",
-                "i18nMessages": {
-                  "zh_CN": "新增",
-                  "en_US": "Add",
-                  "en": "Add",
-                  "ja": "追加",
-                  "ja_JP": "追加"
-                },
-                "permissions": [
-                  {
-                    "permission": "business-application-template",
-                    "actions": ["query", "save"]
-                  }
-                ]
-              },
-              {
-                "id": "update",
-                "name": "编辑",
-                "i18nMessages": {
-                  "zh_CN": "编辑",
-                  "en_US": "Edit",
-                  "en": "Edit",
-                  "ja": "編集",
-                  "ja_JP": "編集"
-                },
-                "permissions": [
-                  {
-                    "permission": "business-application-template",
-                    "actions": ["query", "save", "grant"]
-                  },
-                  {
-                    "permission": "menu",
-                    "actions": ["grant"]
-                  }
-                ]
-              },
-              {
-                "id": "delete",
-                "name": "删除",
-                "i18nMessages": {
-                  "zh_CN": "删除",
-                  "en_US": "Delete",
-                  "en": "Delete",
-                  "ja": "削除",
-                  "ja_JP": "削除"
-                },
-                "permissions": [
-                  {
-                    "permission": "business-application-template",
-                    "actions": ["query", "delete"]
-                  }
-                ]
-              },
-              {
-                "id": "action",
-                "name": "启用/停用",
-                "i18nMessages": {
-                  "zh_CN": "启用/停用",
-                  "en_US": "Enable/Disable",
-                  "en": "Enable/Disable",
-                  "ja": "有効化/無効化",
-                  "ja_JP": "有効化/無効化"
-                },
-                "permissions": [
-                  {
-                    "permission": "business-application-template",
-                    "actions": ["query", "save"]
-                  }
-                ]
-              }
-            ],
+            "code": "system/Log/System",
+            "icon": "icon-yuandian",
+            "url": "/infrastructure/logs/system",
+            "describe": "",
             "accessSupport": {
               "text": "不支持",
               "value": "unsupported"
             },
-            "supportDataAccess": false
+            "assetAccesses": [],
+            "permissions": [
+              {
+                "permission": "system-logger",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          }
+        ],
+        "options": {
+          "previousSortIndex": 70
+        }
+      },
+      {
+        "code": "application-center/Template",
+        "name": "应用模版",
+        "owner": "iot",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "应用模版",
+            "en_US": "App Templates",
+            "en": "App Templates",
+            "ja": "アプリテンプレート",
+            "ja_JP": "アプリテンプレート"
+          }
+        },
+        "id": "9b8016a4e7d24af08fa34ab939ef4f5d",
+        "url": "/infrastructure/app-template",
+        "icon": "icon-yingyongmobanku",
+        "sortIndex": 80,
+        "showPage": ["business-application-template"],
+        "permissions": [
+          {
+            "permission": "business-application-template",
+            "actions": ["query"]
+          }
+        ],
+        "buttons": [
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "business-application-template",
+                "actions": ["query"]
+              },
+              {
+                "permission": "menu",
+                "actions": ["query"]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "business-application-template",
+                "actions": ["query", "save"]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "business-application-template",
+                "actions": ["query", "save", "grant"]
+              },
+              {
+                "permission": "menu",
+                "actions": ["grant"]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "business-application-template",
+                "actions": ["query", "delete"]
+              }
+            ]
+          },
+          {
+            "id": "action",
+            "name": "启用/停用",
+            "i18nMessages": {
+              "zh_CN": "启用/停用",
+              "en_US": "Enable/Disable",
+              "en": "Enable/Disable",
+              "ja": "有効化/無効化",
+              "ja_JP": "有効化/無効化"
+            },
+            "permissions": [
+              {
+                "permission": "business-application-template",
+                "actions": ["query", "save"]
+              }
+            ]
+          }
+        ],
+        "accessSupport": {
+          "text": "不支持",
+          "value": "unsupported"
+        },
+        "supportDataAccess": false
+      }
+    ]
+  },
+  {
+    "code": "system/Department",
+    "name": "组织架构",
+    "i18nMessages": {
+      "name": {
+        "zh_CN": "组织架构",
+        "en_US": "Organization",
+        "en": "Organization",
+        "ja": "組織構成",
+        "ja_JP": "組織構成"
+      }
+    },
+    "owner": "iot",
+    "id": "3962ec0835f3b4a68c1f63b955625046",
+    "sortIndex": 90,
+    "url": "/system/ou/department",
+    "icon": "icon-yuandian",
+    "showPage": [
+      "organization"
+    ],
+    "permissions": [],
+    "buttons": [
+      {
+        "id": "view",
+        "name": "查看",
+        "i18nMessages": {
+          "zh_CN": "查看",
+          "en_US": "View",
+          "en": "View",
+          "ja": "表示",
+          "ja_JP": "表示"
+        },
+        "permissions": [
+          {
+            "permission": "relation",
+            "actions": ["query"]
+          },
+          {
+            "permission": "organization",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "user",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "role",
+            "actions": [
+              "query"
+            ]
           }
         ]
+      },
+      {
+        "id": "view-person",
+        "name": "查看人员",
+        "i18nMessages": {
+          "zh_CN": "查看人员",
+          "en_US": "View People",
+          "en": "View People",
+          "ja": "人員を表示",
+          "ja_JP": "人員を表示"
+        },
+        "permissions": [
+          { "permission": "person", "actions": ["query"] },
+          { "permission": "organization", "actions": ["query"] },
+          { "permission": "position", "actions": ["query"] }
+        ]
+      },
+      {
+        "id": "save-person",
+        "name": "维护人员",
+        "i18nMessages": {
+          "zh_CN": "维护人员",
+          "en_US": "Manage People",
+          "en": "Manage People",
+          "ja": "人員を管理",
+          "ja_JP": "人員を管理"
+        },
+        "permissions": [
+          { "permission": "person", "actions": ["save"] }
+        ]
+      },
+      {
+        "id": "delete-person",
+        "name": "删除人员",
+        "i18nMessages": {
+          "zh_CN": "删除人员",
+          "en_US": "Delete People",
+          "en": "Delete People",
+          "ja": "人員を削除",
+          "ja_JP": "人員を削除"
+        },
+        "permissions": [
+          { "permission": "person", "actions": ["delete"] }
+        ]
+      },
+      {
+        "id": "view-person-users",
+        "name": "查看人员关联用户",
+        "i18nMessages": {
+          "zh_CN": "查看人员关联用户",
+          "en_US": "View Linked Users",
+          "en": "View Linked Users",
+          "ja": "関連ユーザーを表示",
+          "ja_JP": "関連ユーザーを表示"
+        },
+        "permissions": [
+          { "permission": "user", "actions": ["query"] },
+          { "permission": "relation", "actions": ["query"] }
+        ]
+      },
+      {
+        "id": "bind-person-user",
+        "name": "维护人员关联用户",
+        "i18nMessages": {
+          "zh_CN": "维护人员关联用户",
+          "en_US": "Manage Linked Users",
+          "en": "Manage Linked Users",
+          "ja": "関連ユーザーを管理",
+          "ja_JP": "関連ユーザーを管理"
+        },
+        "permissions": [
+          { "permission": "person", "actions": ["save"] },
+          { "permission": "user", "actions": ["query", "save"] },
+          { "permission": "relation", "actions": ["query"] }
+        ]
+      },
+      {
+        "id": "bind",
+        "name": "资产解绑",
+        "i18nMessages": {
+          "zh_CN": "资产解绑",
+          "en_US": "Assets Unbind",
+          "en": "Assets Unbind",
+          "ja": "アセットのバインド解除",
+          "ja_JP": "アセットのバインド解除"
+        },
+        "permissions": [
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "unbind",
+              "query"
+            ]
+          },
+          {
+            "permission": "user",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "organization",
+            "actions": [
+              "unbind-user",
+              "query",
+              "save"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bind-user",
+        "name": "绑定用户",
+        "i18nMessages": {
+          "zh_CN": "绑定用户",
+          "en_US": "Bind User",
+          "en": "Bind User",
+          "ja": "ユーザーをバンド",
+          "ja_JP": "ユーザーをバンド"
+        },
+        "permissions": [
+          {
+            "permission": "organization",
+            "actions": [
+              "unbind-user",
+              "query",
+              "bind-user",
+              "save"
+            ]
+          },
+          {
+            "permission": "user",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "role",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "role-group",
+            "actions": [
+              "query"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "assert",
+        "name": "资产分配",
+        "i18nMessages": {
+          "zh_CN": "资产分配",
+          "en_US": "Assets Allocation",
+          "en": "Assets Allocation",
+          "ja": "アセット割り当て",
+          "ja_JP": "アセット割り当て"
+        },
+        "permissions": [
+          {
+            "permission": "user",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query",
+              "export"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-category",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "bind",
+              "unbind",
+              "query",
+              "permission"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "delete",
+        "name": "删除",
+        "i18nMessages": {
+          "zh_CN": "删除",
+          "en_US": "Delete",
+          "en": "Delete",
+          "ja": "削除",
+          "ja_JP": "削除"
+        },
+        "permissions": [
+          {
+            "permission": "organization",
+            "actions": [
+              "delete"
+            ]
+          },
+          {
+            "permission": "user",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "query"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "update",
+        "name": "编辑",
+        "i18nMessages": {
+          "zh_CN": "编辑",
+          "en_US": "Edit",
+          "en": "Edit",
+          "ja": "編集",
+          "ja_JP": "編集"
+        },
+        "permissions": [
+          {
+            "permission": "relation",
+            "actions": ["query", "save"]
+          },
+          {
+            "permission": "organization",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "user",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "query"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "add",
+        "name": "新增",
+        "i18nMessages": {
+          "zh_CN": "新增",
+          "en_US": "Add",
+          "en": "Add",
+          "ja": "追加",
+          "ja_JP": "追加"
+        },
+        "permissions": [
+          {
+            "permission": "relation",
+            "actions": ["query"]
+          },
+          {
+            "permission": "organization",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "user",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "assets-bind",
+            "actions": [
+              "query"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bind-position",
+        "name": "绑定职位",
+        "i18nMessages": {
+          "zh_CN": "绑定职位",
+          "en_US": "Bind Position",
+          "en": "Bind Position",
+          "ja": "役職をバインド",
+          "ja_JP": "役職をバインド"
+        },
+        "permissions": [
+          {
+            "permission": "position",
+            "actions": [
+              "query",
+              "save"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "delete-position",
+        "name": "删除职位",
+        "i18nMessages": {
+          "zh_CN": "删除职位",
+          "en_US": "Delete Position",
+          "en": "Delete Position",
+          "ja": "役職を削除",
+          "ja_JP": "役職を削除"
+        },
+        "permissions": [
+          {
+            "permission": "position",
+            "actions": [
+              "delete"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "update-position",
+        "name": "更新职位",
+        "i18nMessages": {
+          "zh_CN": "更新职位",
+          "en_US": "Update Position",
+          "en": "Update Position",
+          "ja": "役職を更新",
+          "ja_JP": "役職を更新"
+        },
+        "permissions": [
+          {
+            "permission": "position",
+            "actions": [
+              "query",
+              "save"
+            ]
+          }
+        ]
+      }
+    ],
+    "accessSupport": {
+      "text": "支持",
+      "value": "support"
     },
+    "supportDataAccess": true,
+    "assetType": "",
+    "assetTypes": [
+      "organization",
+      "user",
+      "role",
+      "roleGroup",
+      "person"
+    ],
+    "options": {
+      "previousParent": "Org-And-Users",
+      "previousNames": [
+        "组织管理",
+        "Organization Management",
+        "組織管理"
+      ],
+      "previousSortIndex": 20
+    }
+  },
   {
     "code": "system",
     "name": "系统设置",
@@ -406,6 +985,568 @@
     "permissions": [],
     "buttons": [],
     "children": [
+      {
+        "code": "platform-config",
+        "name": "平台配置",
+        "owner": "iot",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "平台配置",
+            "en_US": "Platform Configuration",
+            "en": "Platform Configuration",
+            "ja": "プラットフォーム構成",
+            "ja_JP": "プラットフォーム構成"
+          }
+        },
+        "id": "platform-config",
+        "url": "/system/platform-config",
+        "icon": "SettingOutlined",
+        "sortIndex": 10,
+        "permissions": [],
+        "buttons": [],
+        "children": [
+          {
+            "code": "system/Basis",
+            "name": "基础配置",
+            "i18nMessages": {
+              "name": {
+                "zh_CN": "基础配置",
+                "en_US": "Basic Info",
+                "en": "Basic Info",
+                "ja": "基本設定",
+                "ja_JP": "基本設定"
+              }
+            },
+            "owner": "iot",
+            "id": "96e4bd287adbe0486e2168c59450841f",
+            "sortIndex": 10,
+            "url": "/system/Basis",
+            "icon": "icon-jibenxinxi",
+            "showPage": [
+              "system_config"
+            ],
+            "permissions": [
+              {
+                "permission": "system_config",
+                "actions": [
+                  "query"
+                ]
+              }
+            ],
+            "buttons": [
+              {
+                "id": "view",
+                "name": "查看",
+                "i18nMessages": {
+                  "zh_CN": "查看",
+                  "en_US": "View",
+                  "en": "View",
+                  "ja": "表示",
+                  "ja_JP": "表示"
+                },
+                "permissions": [
+                  {
+                    "permission": "system_config",
+                    "actions": [
+                      "query"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "update",
+                "name": "保存",
+                "i18nMessages": {
+                  "zh_CN": "保存",
+                  "en_US": "Save",
+                  "en": "Save",
+                  "ja": "保存",
+                  "ja_JP": "保存"
+                },
+                "permissions": [
+                  {
+                    "permission": "system_config",
+                    "actions": [
+                      "query",
+                      "save"
+                    ]
+                  },
+                  {
+                    "permission": "file",
+                    "actions": [
+                      "upload-static"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "accessSupport": {
+              "text": "不支持",
+              "value": "unsupported"
+            },
+            "supportDataAccess": false,
+            "options": {
+              "previousParent": "system"
+            }
+          }
+        ]
+      },
+      {
+        "code": "system/Role",
+        "name": "角色管理",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "角色管理",
+            "en_US": "Role Management",
+            "en": "Role Management",
+            "ja": "ロール管理",
+            "ja_JP": "ロール管理"
+          }
+        },
+        "owner": "iot",
+        "id": "9d1e96f17649ef5e7b8e7c6bb8e7b775",
+        "sortIndex": 20,
+        "url": "/system/ou/role",
+        "icon": "icon-yuandian",
+        "showPage": [
+          "role"
+        ],
+        "permissions": [
+          {
+            "permission": "role",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "business-application",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "business-application-template",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "role-group",
+            "actions": [
+              "query"
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "role",
+                "actions": [
+                  "delete"
+                ]
+              },
+              {
+                "permission": "role-group",
+                "actions": [
+                  "delete"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "role",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "business-application",
+                "actions": ["save"]
+              },
+              {
+                "permission": "business-application-template",
+                "actions": ["query", "grant"]
+              },
+              {
+                "permission": "menu",
+                "actions": [
+                  "grant"
+                ]
+              },
+              {
+                "permission": "role-group",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "copy",
+            "name": "复制",
+            "i18nMessages": {
+              "zh_CN": "复制",
+              "en_US": "Copy",
+              "en": "Copy",
+              "ja": "コピー",
+              "ja_JP": "コピー"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "role",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "menu",
+                "actions": [
+                  "grant"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "role",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "menu",
+                "actions": [
+                  "grant"
+                ]
+              },
+              {
+                "permission": "role-group",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "role",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "role-group",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          }
+        ],
+        "accessSupport": {
+          "text": "支持",
+          "value": "support"
+        },
+        "supportDataAccess": true,
+        "assetTypes": ["role", "roleGroup", "business_application", "user"],
+        "options": {
+          "previousParent": "Org-And-Users",
+          "previousSortIndex": 10
+        }
+      },
+      {
+        "code": "system/User",
+        "name": "用户管理",
+        "owner": "iot",
+        "id": "fe2e557bcf09a5503cbb5bebeb0b7f1c",
+        "sortIndex": 25,
+        "url": "/system/ou/user",
+        "icon": "icon-yuandian",
+        "showPage": [
+          "user"
+        ],
+        "permissions": [],
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "用户管理",
+            "en_US": "User Management",
+            "en": "User Management",
+            "ja": "ユーザー管理",
+            "ja_JP": "ユーザー管理"
+          }
+        },
+        "buttons": [
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "action",
+            "name": "启/禁用",
+            "i18nMessages": {
+              "zh_CN": "启/禁用",
+              "en_US": "Enable/Disable",
+              "en": "Enable/Disable",
+              "ja": "有効化/無効化",
+              "ja_JP": "有効化/無効化"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query",
+                  "save",
+                  "update-self-info"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query",
+                  "save",
+                  "update-self-info",
+                  "update-self-pwd"
+                ]
+              },
+              {
+                "permission": "role",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "organization",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "role",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "role-group",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "organization",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "position",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "export",
+            "name": "批量导出",
+            "i18nMessages": {
+              "zh_CN": "批量导出",
+              "en_US": "Export",
+              "en": "Export",
+              "ja": "エクスポート",
+              "ja_JP": "エクスポート"
+            },
+            "permissions": [
+              {
+                "permission": "user",
+                "actions": [
+                  "export",
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "import",
+            "name": "批量导入",
+            "i18nMessages": {
+              "zh_CN": "批量导入",
+              "en_US": "Import",
+              "en": "Import",
+              "ja": "インポート",
+              "ja_JP": "インポート"
+            },
+            "permissions": [
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "user",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              }
+            ]
+          }
+        ],
+        "accessSupport": {
+          "text": "支持",
+          "value": "support"
+        },
+        "supportDataAccess": true,
+        "assetType": "",
+        "assetTypes": ["user", "role", "roleGroup", "organization"],
+        "options": {
+          "previousParent": "Org-And-Users",
+          "previousSortIndex": 30
+        }
+      },
       {
         "code": "system/Announcement",
         "name": "系统公告管理",
@@ -556,1071 +1697,6 @@
         },
         "supportDataAccess": true,
         "assetType": "systemBulletin"
-      },
-      {
-        "code": "system/Basis",
-        "name": "基础配置",
-        "i18nMessages": {
-          "name": {
-            "zh_CN": "基础配置",
-            "en_US": "Basic Info",
-            "en": "Basic Info",
-            "ja": "基本設定",
-            "ja_JP": "基本設定"
-          }
-        },
-        "owner": "iot",
-        "id": "96e4bd287adbe0486e2168c59450841f",
-        "sortIndex": 10,
-        "url": "/system/Basis",
-        "icon": "icon-jibenxinxi",
-        "showPage": [
-          "system_config"
-        ],
-        "permissions": [
-          {
-            "permission": "system_config",
-            "actions": [
-              "query"
-            ]
-          }
-        ],
-        "buttons": [
-          {
-            "id": "view",
-            "name": "查看",
-            "i18nMessages": {
-              "zh_CN": "查看",
-              "en_US": "View",
-              "en": "View",
-              "ja": "表示",
-              "ja_JP": "表示"
-            },
-            "permissions": [
-              {
-                "permission": "system_config",
-                "actions": [
-                  "query"
-                ]
-              }
-            ]
-          },
-          {
-            "id": "update",
-            "name": "保存",
-            "i18nMessages": {
-              "zh_CN": "保存",
-              "en_US": "Save",
-              "en": "Save",
-              "ja": "保存",
-              "ja_JP": "保存"
-            },
-            "permissions": [
-              {
-                "permission": "system_config",
-                "actions": [
-                  "query",
-                  "save"
-                ]
-              },
-              {
-                "permission": "file",
-                "actions": [
-                  "upload-static"
-                ]
-              }
-            ]
-          }
-        ],
-        "accessSupport": {
-          "text": "不支持",
-          "value": "unsupported"
-        },
-        "supportDataAccess": false
-      },
-      {
-        "code": "Org-And-Users",
-        "name": "组织与用户",
-        "owner": "iot",
-        "i18nMessages": {
-          "name": {
-            "zh_CN": "组织与用户",
-            "en_US": "Org & Users",
-            "en": "Org & Users",
-            "ja": "組織とユーザー",
-            "ja_JP": "組織とユーザー"
-          }
-        },
-        "id": "fe2e589bcf09a5353cbb5bebeb0b7f1c",
-        "sortIndex": 20,
-        "url": "/system/ou",
-        "icon": "icon-zuzhi",
-        "children": [
-          {
-            "code": "system/Role",
-            "name": "角色管理",
-            "i18nMessages": {
-              "name": {
-                "zh_CN": "角色管理",
-                "en_US": "Role Management",
-                "en": "Role Management",
-                "ja": "ロール管理",
-                "ja_JP": "ロール管理"
-              }
-            },
-            "owner": "iot",
-            "id": "9d1e96f17649ef5e7b8e7c6bb8e7b775",
-            "sortIndex": 10,
-            "url": "/system/ou/role",
-            "icon": "icon-yuandian",
-            "showPage": [
-              "role"
-            ],
-            "permissions": [
-              {
-                "permission": "role",
-                "actions": [
-                  "query"
-                ]
-              },
-              {
-                "permission": "business-application",
-                "actions": [
-                  "query"
-                ]
-              },
-              {
-                "permission": "business-application-template",
-                "actions": [
-                  "query"
-                ]
-              },
-              {
-                "permission": "role-group",
-                "actions": [
-                  "query"
-                ]
-              }
-            ],
-            "buttons": [
-              {
-                "id": "delete",
-                "name": "删除",
-                "i18nMessages": {
-                  "zh_CN": "删除",
-                  "en_US": "Delete",
-                  "en": "Delete",
-                  "ja": "削除",
-                  "ja_JP": "削除"
-                },
-                "permissions": [
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "delete"
-                    ]
-                  },
-                  {
-                    "permission": "role-group",
-                    "actions": [
-                      "delete"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "update",
-                "name": "编辑",
-                "i18nMessages": {
-                  "zh_CN": "编辑",
-                  "en_US": "Edit",
-                  "en": "Edit",
-                  "ja": "編集",
-                  "ja_JP": "編集"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "business-application",
-                    "actions": ["save"]
-                  },
-                  {
-                    "permission": "business-application-template",
-                    "actions": ["query", "grant"]
-                  },
-                  {
-                    "permission": "menu",
-                    "actions": [
-                      "grant"
-                    ]
-                  },
-                  {
-                    "permission": "role-group",
-                    "actions": [
-                      "save"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "copy",
-                "name": "复制",
-                "i18nMessages": {
-                  "zh_CN": "复制",
-                  "en_US": "Copy",
-                  "en": "Copy",
-                  "ja": "コピー",
-                  "ja_JP": "コピー"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "menu",
-                    "actions": [
-                      "grant"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "add",
-                "name": "新增",
-                "i18nMessages": {
-                  "zh_CN": "新增",
-                  "en_US": "Add",
-                  "en": "Add",
-                  "ja": "追加",
-                  "ja_JP": "追加"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "menu",
-                    "actions": [
-                      "grant"
-                    ]
-                  },
-                  {
-                    "permission": "role-group",
-                    "actions": [
-                      "save"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "view",
-                "name": "查看",
-                "i18nMessages": {
-                  "zh_CN": "查看",
-                  "en_US": "View",
-                  "en": "View",
-                  "ja": "表示",
-                  "ja_JP": "表示"
-                },
-                "permissions": [
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role-group",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              }
-            ],
-            "accessSupport": {
-              "text": "支持",
-              "value": "support"
-            },
-            "supportDataAccess": true,
-            "assetTypes": ["role", "roleGroup", "business_application", "user"]
-          },
-          {
-            "code": "system/Department",
-            "name": "组织管理",
-            "i18nMessages": {
-              "name": {
-                "zh_CN": "组织管理",
-                "en_US": "Organization Management",
-                "en": "Organization Management",
-                "ja": "組織管理",
-                "ja_JP": "組織管理"
-              }
-            },
-            "owner": "iot",
-            "id": "3962ec0835f3b4a68c1f63b955625046",
-            "sortIndex": 20,
-            "url": "/system/ou/department",
-            "icon": "icon-yuandian",
-            "showPage": [
-              "organization"
-            ],
-            "permissions": [],
-            "buttons": [
-              {
-                "id": "view",
-                "name": "查看",
-                "i18nMessages": {
-                  "zh_CN": "查看",
-                  "en_US": "View",
-                  "en": "View",
-                  "ja": "表示",
-                  "ja_JP": "表示"
-                },
-                "permissions": [
-                  {
-                    "permission": "relation",
-                    "actions": ["query"]
-                  },
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "view-person",
-                "name": "查看人员",
-                "i18nMessages": {
-                  "zh_CN": "查看人员",
-                  "en_US": "View People",
-                  "en": "View People",
-                  "ja": "人員を表示",
-                  "ja_JP": "人員を表示"
-                },
-                "permissions": [
-                  { "permission": "person", "actions": ["query"] },
-                  { "permission": "organization", "actions": ["query"] },
-                  { "permission": "position", "actions": ["query"] }
-                ]
-              },
-              {
-                "id": "save-person",
-                "name": "维护人员",
-                "i18nMessages": {
-                  "zh_CN": "维护人员",
-                  "en_US": "Manage People",
-                  "en": "Manage People",
-                  "ja": "人員を管理",
-                  "ja_JP": "人員を管理"
-                },
-                "permissions": [
-                  { "permission": "person", "actions": ["save"] }
-                ]
-              },
-              {
-                "id": "delete-person",
-                "name": "删除人员",
-                "i18nMessages": {
-                  "zh_CN": "删除人员",
-                  "en_US": "Delete People",
-                  "en": "Delete People",
-                  "ja": "人員を削除",
-                  "ja_JP": "人員を削除"
-                },
-                "permissions": [
-                  { "permission": "person", "actions": ["delete"] }
-                ]
-              },
-              {
-                "id": "view-person-users",
-                "name": "查看人员关联用户",
-                "i18nMessages": {
-                  "zh_CN": "查看人员关联用户",
-                  "en_US": "View Linked Users",
-                  "en": "View Linked Users",
-                  "ja": "関連ユーザーを表示",
-                  "ja_JP": "関連ユーザーを表示"
-                },
-                "permissions": [
-                  { "permission": "user", "actions": ["query"] },
-                  { "permission": "relation", "actions": ["query"] }
-                ]
-              },
-              {
-                "id": "bind-person-user",
-                "name": "维护人员关联用户",
-                "i18nMessages": {
-                  "zh_CN": "维护人员关联用户",
-                  "en_US": "Manage Linked Users",
-                  "en": "Manage Linked Users",
-                  "ja": "関連ユーザーを管理",
-                  "ja_JP": "関連ユーザーを管理"
-                },
-                "permissions": [
-                  { "permission": "person", "actions": ["save"] },
-                  { "permission": "user", "actions": ["query", "save"] },
-                  { "permission": "relation", "actions": ["query"] }
-                ]
-              },
-              {
-                "id": "bind",
-                "name": "资产解绑",
-                "i18nMessages": {
-                  "zh_CN": "资产解绑",
-                  "en_US": "Assets Unbind",
-                  "en": "Assets Unbind",
-                  "ja": "アセットのバインド解除",
-                  "ja_JP": "アセットのバインド解除"
-                },
-                "permissions": [
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "unbind",
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "unbind-user",
-                      "query",
-                      "save"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "bind-user",
-                "name": "绑定用户",
-                "i18nMessages": {
-                  "zh_CN": "绑定用户",
-                  "en_US": "Bind User",
-                  "en": "Bind User",
-                  "ja": "ユーザーをバンド",
-                  "ja_JP": "ユーザーをバンド"
-                },
-                "permissions": [
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "unbind-user",
-                      "query",
-                      "bind-user",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role-group",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "assert",
-                "name": "资产分配",
-                "i18nMessages": {
-                  "zh_CN": "资产分配",
-                  "en_US": "Assets Allocation",
-                  "en": "Assets Allocation",
-                  "ja": "アセット割り当て",
-                  "ja_JP": "アセット割り当て"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query",
-                      "export"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-category",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "bind",
-                      "unbind",
-                      "query",
-                      "permission"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "delete",
-                "name": "删除",
-                "i18nMessages": {
-                  "zh_CN": "删除",
-                  "en_US": "Delete",
-                  "en": "Delete",
-                  "ja": "削除",
-                  "ja_JP": "削除"
-                },
-                "permissions": [
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "delete"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "update",
-                "name": "编辑",
-                "i18nMessages": {
-                  "zh_CN": "编辑",
-                  "en_US": "Edit",
-                  "en": "Edit",
-                  "ja": "編集",
-                  "ja_JP": "編集"
-                },
-                "permissions": [
-                  {
-                    "permission": "relation",
-                    "actions": ["query", "save"]
-                  },
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "add",
-                "name": "新增",
-                "i18nMessages": {
-                  "zh_CN": "新增",
-                  "en_US": "Add",
-                  "en": "Add",
-                  "ja": "追加",
-                  "ja_JP": "追加"
-                },
-                "permissions": [
-                  {
-                    "permission": "relation",
-                    "actions": ["query"]
-                  },
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-instance",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "assets-bind",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "bind-position",
-                "name": "绑定职位",
-                "i18nMessages": {
-                  "zh_CN": "绑定职位",
-                  "en_US": "Bind Position",
-                  "en": "Bind Position",
-                  "ja": "役職をバインド",
-                  "ja_JP": "役職をバインド"
-                },
-                "permissions": [
-                  {
-                    "permission": "position",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "delete-position",
-                "name": "删除职位",
-                "i18nMessages": {
-                  "zh_CN": "删除职位",
-                  "en_US": "Delete Position",
-                  "en": "Delete Position",
-                  "ja": "役職を削除",
-                  "ja_JP": "役職を削除"
-                },
-                "permissions": [
-                  {
-                    "permission": "position",
-                    "actions": [
-                      "delete"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "update-position",
-                "name": "更新职位",
-                "i18nMessages": {
-                  "zh_CN": "更新职位",
-                  "en_US": "Update Position",
-                  "en": "Update Position",
-                  "ja": "役職を更新",
-                  "ja_JP": "役職を更新"
-                },
-                "permissions": [
-                  {
-                    "permission": "position",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  }
-                ]
-              }
-            ],
-            "accessSupport": {
-              "text": "支持",
-              "value": "support"
-            },
-            "supportDataAccess": true,
-            "assetType": "",
-            "assetTypes": [
-              "organization",
-              "user",
-              "role",
-              "roleGroup",
-              "person"
-            ]
-          },
-          {
-            "code": "system/User",
-            "name": "用户管理",
-            "owner": "iot",
-            "id": "fe2e557bcf09a5503cbb5bebeb0b7f1c",
-            "sortIndex": 30,
-            "url": "/system/ou/user",
-            "icon": "icon-yuandian",
-            "showPage": [
-              "user"
-            ],
-            "permissions": [],
-            "i18nMessages": {
-              "name": {
-                "zh_CN": "用户管理",
-                "en_US": "User Management",
-                "en": "User Management",
-                "ja": "ユーザー管理",
-                "ja_JP": "ユーザー管理"
-              }
-            },
-            "buttons": [
-              {
-                "id": "view",
-                "name": "查看",
-                "i18nMessages": {
-                  "zh_CN": "查看",
-                  "en_US": "View",
-                  "en": "View",
-                  "ja": "表示",
-                  "ja_JP": "表示"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "action",
-                "name": "启/禁用",
-                "i18nMessages": {
-                  "zh_CN": "启/禁用",
-                  "en_US": "Enable/Disable",
-                  "en": "Enable/Disable",
-                  "ja": "有効化/無効化",
-                  "ja_JP": "有効化/無効化"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "save",
-                      "update-self-info"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "delete",
-                "name": "删除",
-                "i18nMessages": {
-                  "zh_CN": "删除",
-                  "en_US": "Delete",
-                  "en": "Delete",
-                  "ja": "削除",
-                  "ja_JP": "削除"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "delete"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "update",
-                "name": "编辑",
-                "i18nMessages": {
-                  "zh_CN": "编辑",
-                  "en_US": "Edit",
-                  "en": "Edit",
-                  "ja": "編集",
-                  "ja_JP": "編集"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "save",
-                      "update-self-info",
-                      "update-self-pwd"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "file",
-                    "actions": [
-                      "upload-static"
-                    ]
-                  },
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "add",
-                "name": "新增",
-                "i18nMessages": {
-                  "zh_CN": "新增",
-                  "en_US": "Add",
-                  "en": "Add",
-                  "ja": "追加",
-                  "ja_JP": "追加"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "role",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "role-group",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "file",
-                    "actions": [
-                      "upload-static"
-                    ]
-                  },
-                  {
-                    "permission": "organization",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "position",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "export",
-                "name": "批量导出",
-                "i18nMessages": {
-                  "zh_CN": "批量导出",
-                  "en_US": "Export",
-                  "en": "Export",
-                  "ja": "エクスポート",
-                  "ja_JP": "エクスポート"
-                },
-                "permissions": [
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "export",
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "import",
-                "name": "批量导入",
-                "i18nMessages": {
-                  "zh_CN": "批量导入",
-                  "en_US": "Import",
-                  "en": "Import",
-                  "ja": "インポート",
-                  "ja_JP": "インポート"
-                },
-                "permissions": [
-                  {
-                    "permission": "file",
-                    "actions": [
-                      "upload-static"
-                    ]
-                  },
-                  {
-                    "permission": "user",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  }
-                ]
-              }
-            ],
-            "accessSupport": {
-              "text": "支持",
-              "value": "support"
-            },
-            "supportDataAccess": true,
-            "assetType": "",
-            "assetTypes": ["user", "role", "roleGroup", "organization"]
-          }
-        ]
       },
       {
         "code": "platform/settings",
@@ -2301,6 +2377,59 @@
         ],
         "buttons": [],
         "children": [
+          {
+            "code": "system/ThirdPartyLogin",
+            "name": "单点登录",
+            "i18nMessages": {
+              "name": {
+                "zh_CN": "单点登录",
+                "en_US": "Single Sign-On",
+                "en": "Single Sign-On",
+                "ja": "シングルサインオン",
+                "ja_JP": "シングルサインオン"
+              }
+            },
+            "owner": "iot",
+            "id": "system-third-party-login",
+            "sortIndex": 0,
+            "url": "/system/third-party-login",
+            "icon": "icon-yingyongguanli",
+            "showPage": ["application"],
+            "permissions": [
+              {
+                "permission": "application",
+                "actions": ["query"]
+              }
+            ],
+            "buttons": [
+              {
+                "id": "query",
+                "name": "查看",
+                "i18nMessages": { "zh_CN": "查看", "en_US": "Query", "en": "Query", "ja": "検索", "ja_JP": "検索" },
+                "permissions": [{ "permission": "application", "actions": ["query"] }]
+              },
+              {
+                "id": "save",
+                "name": "保存",
+                "i18nMessages": { "zh_CN": "保存", "en_US": "Save", "en": "Save", "ja": "保存", "ja_JP": "保存" },
+                "permissions": [{ "permission": "application", "actions": ["save"] }]
+              },
+              {
+                "id": "delete",
+                "name": "删除",
+                "i18nMessages": { "zh_CN": "删除", "en_US": "Delete", "en": "Delete", "ja": "削除", "ja_JP": "削除" },
+                "permissions": [{ "permission": "application", "actions": ["delete"] }]
+              }
+            ],
+            "options": {
+              "previousNames": [
+                "第三方登录",
+                "Third-Party Login",
+                "サードパーティログイン"
+              ],
+              "previousSortIndex": 5
+            }
+          },
           {
             "code": "application-center/ProjectApplication",
             "name": "应用管理",
@@ -2990,55 +3119,10 @@
             },
             "permissions": [],
             "buttons": []
-          },
-          {
-            "code": "system/ThirdPartyLogin",
-            "name": "第三方登录",
-            "i18nMessages": {
-              "name": {
-                "zh_CN": "第三方登录",
-                "en_US": "Third-Party Login",
-                "en": "Third-Party Login",
-                "ja": "サードパーティログイン",
-                "ja_JP": "サードパーティログイン"
-              }
-            },
-            "owner": "iot",
-            "id": "system-third-party-login",
-            "sortIndex": 5,
-            "url": "/system/third-party-login",
-            "icon": "icon-yingyongguanli",
-            "showPage": ["application"],
-            "permissions": [
-              {
-                "permission": "application",
-                "actions": ["query"]
-              }
-            ],
-            "buttons": [
-              {
-                "id": "query",
-                "name": "查看",
-                "i18nMessages": { "zh_CN": "查看", "en_US": "Query", "en": "Query", "ja": "検索", "ja_JP": "検索" },
-                "permissions": [{ "permission": "application", "actions": ["query"] }]
-              },
-              {
-                "id": "save",
-                "name": "保存",
-                "i18nMessages": { "zh_CN": "保存", "en_US": "Save", "en": "Save", "ja": "保存", "ja_JP": "保存" },
-                "permissions": [{ "permission": "application", "actions": ["save"] }]
-              },
-              {
-                "id": "delete",
-                "name": "删除",
-                "i18nMessages": { "zh_CN": "删除", "en_US": "Delete", "en": "Delete", "ja": "削除", "ja_JP": "削除" },
-                "permissions": [{ "permission": "application", "actions": ["delete"] }]
-              }
-            ]
           }
         ]
       }
-      ],
+    ],
     "options": {
       "app": { "code":"system" }
     }

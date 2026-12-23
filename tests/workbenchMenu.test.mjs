@@ -16,7 +16,10 @@ function loadAuthentication(type) {
     '@jetlinks-web-core/utils/project-runtime': { getApplicationRuntimeEntry: () => ({ type }) },
     '@jetlinks-web-core/utils/consts': { USER_CENTER_MENU_CODE: 'account-center' },
     '@jetlinks-web-core/utils/module-registry': {},
+    '@jetlinks-web-core/utils': {},
     '@jetlinks-web-core/layout/BasicLayoutPage.vue': { name: 'BasicLayoutPage' },
+    '../layout/BasicLayoutPage.vue': { name: 'BasicLayoutPage' },
+    '../layout/BlankLayoutPage.vue': { name: 'BlankLayoutPage' },
     '@jetlinks-web/utils': {},
     './navigation': {},
     './register': {},
@@ -34,19 +37,23 @@ function loadAuthentication(type) {
     registration: load(moduleFile('index.ts')).default,
     catalog: load(moduleFile('baseMenu.ts')).default(),
     handleMenus: load('utils/menu.ts').handleMenus,
+    reuseWorkbenchRoute: load('store/menuHelpers.ts').reuseWorkbenchRoute,
   }
 }
 
-test('工作台是概览前的独立项目菜单，不授予额外业务权限', () => {
+test('工作台和数据概览同组，工作台排在首位且不授予额外业务权限', () => {
   const { catalog, registration } = loadAuthentication('project')
-  const entries = catalog.filter(item => item.url === '/workbench' || item.code === 'project/Workbench')
+  const [area] = catalog.find(item => item.code === 'workbench-group').children
+  assert.equal(area.code, 'workbench-pages')
+  assert.deepEqual(area.children.map(item => item.name), ['工作台', '数据概览'])
+  const entries = area.children.filter(item => item.url === '/workbench' || item.code === 'project/Workbench')
   assert.equal(entries.length, 1)
   const [entry] = entries
   assert.equal(entry.owner, 'iot')
   assert.equal(entry.name, '工作台')
   assert.equal(entry.options.componentCode, 'project/Workbench')
   assert.equal(entry.options.meta.componentCode, entry.code)
-  assert.ok(entry.sortIndex < catalog.find(item => item.code === 'project/Overview').sortIndex)
+  assert.ok(entry.sortIndex < area.children.find(item => item.code === 'project/Overview').sortIndex)
   assert.deepEqual(entry.showPage, ['menu'])
   assert.deepEqual(entry.permissions, [])
   assert.deepEqual(entry.buttons, [])
@@ -54,7 +61,7 @@ test('工作台是概览前的独立项目菜单，不授予额外业务权限',
 })
 
 test('旧项目仍可直达工作台，同步菜单后复用同一路由且侧栏仅出现一次', async () => {
-  const { catalog, registration, handleMenus } = loadAuthentication('project')
+  const { catalog, registration, handleMenus, reuseWorkbenchRoute } = loadAuthentication('project')
   const router = createRouter({ history: createMemoryHistory(), routes: registration.getCoreRouteOverrides() })
   await router.push('/workbench')
   const current = router.currentRoute.value
@@ -63,17 +70,44 @@ test('旧项目仍可直达工作台，同步菜单后复用同一路由且侧�
   assert.equal(current.meta.hideInMenu, true)
   assert.equal(current.matched.at(-1).components.default.name, page.name)
 
-  const entry = catalog.find(item => item.code === current.name)
-  const { menuRoutes, menus, menuMap } = handleMenus([entry], {}, { [entry.code]: async () => page })
-  assert.ok(router.hasRoute(menuRoutes[0].name))
-  assert.deepEqual(menus.map(item => item.path), ['/workbench'])
-  assert.equal(menus[0].meta.hideInMenu, false)
-  assert.equal(router.resolve({ name: menuMap.get(entry.code).routeName }).path, current.path)
+  const group = catalog.find(item => item.code === 'workbench-group')
+  const { menuRoutes, menus, menuMap } = handleMenus([group], {}, {
+    [current.name]: async () => page,
+    'project/Overview': async () => ({ name: 'OverviewPage' }),
+  })
+  const dispose = router.addRoute(reuseWorkbenchRoute(menuRoutes[0]))
+  assert.deepEqual(menus[0].children[0].children.map(item => item.path), ['/workbench', '/overview'])
+  assert.equal(menus[0].children[0].children[0].meta.hideInMenu, false)
+  assert.equal(router.resolve({ name: menuMap.get(current.name).routeName }).path, current.path)
+  await router.push('/overview')
+  await router.push(group.url)
+  assert.equal(router.currentRoute.value.name, current.name)
+  assert.equal(router.currentRoute.value.meta.security, 'authenticated')
+  dispose()
+  assert.equal(router.hasRoute('project/Overview'), false)
+  assert.equal(router.resolve('/workbench').name, current.name)
 })
 
 test('应用端和租户端不注册项目工作台路由', () => {
   for (const type of ['application', 'tenant']) {
     const { registration } = loadAuthentication(type)
     assert.equal(registration.getCoreRouteOverrides().some(route => route.path === '/workbench'), false)
+  }
+})
+
+test('独立组织架构入口仍可直达人员和岗位详情', () => {
+  const { catalog, registration, handleMenus } = loadAuthentication('project')
+  const entry = catalog.find(item => item.code === 'system/Department')
+  const { menuRoutes, menus } = handleMenus([entry], registration.getExtraRoutesMap(), {
+    [entry.code]: async () => ({ name: 'Department' }),
+    'system/Department/positions/Detail': async () => ({ name: 'Position' }),
+  })
+  const router = createRouter({ history: createMemoryHistory(), routes: menuRoutes })
+  assert.deepEqual(menus.map(item => item.path), ['/system/ou/department'])
+  for (const type of ['person', 'positions']) {
+    const detail = router.resolve('/system/ou/department/' + type + '/Detail/u1')
+    assert.equal(detail.name, 'system/Department/' + type + '/Detail')
+    assert.equal(detail.meta.hideInMenu, true)
+    assert.equal(detail.params.id, 'u1')
   }
 })
