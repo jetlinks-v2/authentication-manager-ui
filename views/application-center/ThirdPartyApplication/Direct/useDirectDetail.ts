@@ -6,7 +6,7 @@ import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { mergeLinks, validLink, type ThirdPartyLink } from './thirdPartyLinks'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { deleteApiApplication, getApiApplication, updateApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
-import type { ApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
+import type { ApiApplication, UserAuthorization } from '@authentication-manager-ui/api/application-center/apiApplication'
 import { apiState, applicationError, responseBody } from '../applicationUtils'
 import type { AccessDebugMode, ApplicationLogFilter } from './accessDebugUtils'
 
@@ -16,7 +16,7 @@ export const useDirectDetail = () => {
   const route = useRoute()
   const menu = useMenuStore()
   const auth = useAuthStore()
-  const canSaveLinks = computed(() => auth.hasPermission('application-center/ThirdPartyApplication:save'))
+  const canSaveConfiguration = computed(() => auth.hasPermission('application-center/ThirdPartyApplication:save'))
   const { t } = useI18n()
   const application = ref<ApiApplication>()
   const loading = ref(false)
@@ -103,7 +103,16 @@ export const useDirectDetail = () => {
     } finally { if (current === generation) saving.value = false }
   }
   const saveLinks = async (changes: ThirdPartyLink[]) => {
-    if (!canSaveLinks.value || !changes.length || changes.some(link => link.url && !validLink(link.url))) return false
+    if (!changes.length || changes.some(link => link.url && !validLink(link.url))) return false
+    return saveConfigurations(latest => mergeLinks(latest, changes))
+  }
+  const saveAuthorization = (authorization: UserAuthorization) =>
+    saveConfigurations(latest => ({
+      ...latest.configurations,
+      userAuthorization: { ...latest.configurations?.userAuthorization, ...authorization },
+    }))
+  const saveConfigurations = async (merge: (latest: ApiApplication) => NonNullable<ApiApplication['configurations']>) => {
+    if (!canSaveConfiguration.value) return false
     const current = generation
     return mutate(async id => {
       // PUT 整体替换 configurations，保存前读取最新配置，避免覆盖其他页面更新的授权。
@@ -111,8 +120,8 @@ export const useDirectDetail = () => {
       if (!latest || latest.id !== id || latest.provider !== 'api-application') {
         throw new Error('ThirdPartyApplication.direct.notFound')
       }
-      if (!canSaveLinks.value || current !== generation) throw new Error('ThirdPartyApplication.detailLoadError')
-      const configurations = mergeLinks(latest, changes)
+      if (!canSaveConfiguration.value || current !== generation) throw new Error('ThirdPartyApplication.detailLoadError')
+      const configurations = merge(latest)
       await updateApiApplication(id, { configurations })
       return configurations
     }, configurations => {
@@ -132,5 +141,5 @@ export const useDirectDetail = () => {
     logFilter.value = undefined
     void load()
   }, { immediate: true })
-  return { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveLinks, saveLinks, toggle, remove }
+  return { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveConfiguration, saveLinks, saveAuthorization, toggle, remove }
 }

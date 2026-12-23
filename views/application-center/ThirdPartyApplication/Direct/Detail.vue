@@ -70,8 +70,12 @@
           <CredentialPanel v-if="activeTab === 'basic'" :key="application.id" :application-id="application.id" :active="true" compact>
             <template #applicationFields>
               <a-descriptions-item :label="$t('ThirdPartyApplication.links.address')">
-                <ThirdPartyLinkField :application="application" :can-save="canSaveLinks"
+                <ThirdPartyLinkField :application="application" :can-save="canSaveConfiguration"
                   :busy="saving || textSaving" :save="saveLinks" />
+              </a-descriptions-item>
+              <a-descriptions-item :label="$t('ThirdPartyApplication.oauth.title')">
+                <UserAuthorizationField :value="application.configurations?.userAuthorization" :error="error" :can-save="canSaveConfiguration"
+                  :busy="saving || textSaving" :save="saveAuthorization" />
               </a-descriptions-item>
             </template>
           </CredentialPanel>
@@ -106,11 +110,12 @@ import AccessDebug from './AccessDebug.vue'
 import { applicationDetailPoint } from './thirdPartyLinks'
 import ThirdPartyLinkDialog from './ThirdPartyLinkDialog.vue'
 import ThirdPartyLinkField from './ThirdPartyLinkField.vue'
+import UserAuthorizationField from './UserAuthorizationField.vue'
 import CallLogs from './CallLogs.vue'
 
 defineOptions({ name: 'DirectThirdPartyDetail' })
 const { t: $t } = useI18n()
-const { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveLinks, saveLinks, toggle, remove } = useDirectDetail()
+const { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveConfiguration, saveLinks, saveAuthorization, toggle, remove } = useDirectDetail()
 const showPlatforms = ref(false)
 watch(() => application.value?.id, () => { showPlatforms.value = false })
 const [DefineTextFeedback, TextFeedback] = createReusableTemplate<{ field: ApplicationTextField }>()
