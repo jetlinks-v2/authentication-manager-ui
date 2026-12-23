@@ -14,7 +14,7 @@
     <div v-if="data.bound.length" class="camera-grid">
       <article v-for="camera in data.bound" :key="camera.id" class="camera-card">
         <div class="camera-preview">
-          <img v-if="camera.previewUrl" :src="camera.previewUrl" :alt="camera.name" />
+          <img v-if="camera.previewUrl" :src="getFileReadUrl(camera.previewUrl)" :alt="camera.name" />
           <AIcon v-else type="VideoCameraOutlined" />
           <MetaChip class="camera-status" :tone="statusTone(camera.status)">{{ camera.statusText }}</MetaChip>
         </div>
@@ -49,7 +49,7 @@
     >
       <div v-if="activeCamera" class="settings-panel">
         <div class="settings-preview">
-          <img v-if="activeCamera.previewUrl" :src="activeCamera.previewUrl" :alt="activeCamera.name" />
+          <img v-if="activeCamera.previewUrl" :src="getFileReadUrl(activeCamera.previewUrl)" :alt="activeCamera.name" />
           <AIcon v-else type="VideoCameraOutlined" />
           <MetaChip class="settings-status" :tone="statusTone(activeCamera.status)">{{ activeCamera.statusText }}</MetaChip>
         </div>
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import type { PropType } from 'vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

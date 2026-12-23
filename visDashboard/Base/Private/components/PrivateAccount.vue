@@ -5,7 +5,7 @@
     </template>
     <div class="private-account">
       <div class="private-account__identity">
-        <a-avatar :size="48" :src="profile.avatar" class="private-account__avatar">
+        <a-avatar :size="48" :src="getFileReadUrl(profile.avatar)" class="private-account__avatar">
           {{ profile.name.slice(0, 1) }}
         </a-avatar>
         <div class="private-account__info">
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'

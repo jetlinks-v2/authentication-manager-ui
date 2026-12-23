@@ -20,6 +20,7 @@ const fixtures = {
   `,
   '@jetlinks-web-core/locales': "export { i18n as default } from 'test-runtime';",
   '@jetlinks-web/utils': 'export const onlyMessage = () => {};',
+  '@jetlinks-web-core/api/comm': "export const getFileReadUrl = url => '/preview?' + new URLSearchParams({ url })",
   '@jetlinks-web-core/store/menu': 'export const useMenuStore = () => ({ jumpPage() {} });',
   '@jetlinks-web-core/store/auth': 'export const useAuthStore = () => ({ hasPermission: () => false });',
   '@jetlinks-web-core/store/user': "export const useUserStore = () => ({ userInfo: { id: 'user' } });",
@@ -210,13 +211,25 @@ test('parallel initial loading fills the card provider when templates finish las
 async function renderCard(item, actions = { edit: false, remove: false, toggleStatus: false }) {
   const app = createSSRApp(Card, { item, actions })
   app.use(i18n)
-  const shell = { setup: (_, { slots }) => () => h('span', slots.default?.()) }
+  const shell = { setup: (_, { slots }) => () => h('span', [slots.cover?.(), slots.default?.()]) }
   for (const name of ['a-card', 'a-tag', 'j-ellipsis', 'TableActions', 'TableActionsItem', 'a-popconfirm', 'a-button']) {
     app.component(name, shell)
   }
-  for (const name of ['AIcon', 'a-image', 'j-badge-status']) app.component(name, { render: () => null })
+  app.component('a-image', { render: () => h('img') })
+  for (const name of ['AIcon', 'j-badge-status']) app.component(name, { render: () => null })
   return renderToString(app)
 }
+
+test('card resolves both the application image and template fallback without rewriting them', async () => {
+  const icon = 'http://old.example/file/application.jpg'
+  const coverImage = 'http://old.example/file/template.png'
+  const item = { application: { name: 'App', icon }, template: { name: 'Template', coverImage } }
+  assert.ok((await renderCard(item)).includes('/preview?' + new URLSearchParams({ url: icon })))
+  assert.equal(item.application.icon, icon)
+  item.application.icon = ''
+  assert.ok((await renderCard(item)).includes('/preview?' + new URLSearchParams({ url: coverImage })))
+  assert.equal(item.template.coverImage, coverImage)
+})
 
 test('card renders only granted menu actions and keeps open available independently', async () => {
   const item = { application: { name: 'App', status: 'enabled' }, template: { name: 'Template' } }

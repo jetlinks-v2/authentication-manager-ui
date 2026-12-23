@@ -14,7 +14,7 @@
     <template #name="resource">
       <span class="resource-picker-table__name-cell">
         <span class="resource-picker-table__avatar" :class="{ 'is-camera': type === 'camera' }">
-          <img v-if="type === 'camera' && resource.previewUrl" :src="resource.previewUrl" :alt="resource.name" />
+          <img v-if="type === 'camera' && resource.previewUrl" :src="getFileReadUrl(resource.previewUrl)" :alt="resource.name" />
           <AIcon v-else :type="type === 'camera' ? 'VideoCameraOutlined' : 'RadarChartOutlined'" />
         </span>
         <span>
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import type { PropType } from 'vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
