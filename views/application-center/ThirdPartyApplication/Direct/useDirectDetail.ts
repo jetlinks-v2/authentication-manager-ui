@@ -106,10 +106,10 @@ export const useDirectDetail = () => {
     if (!changes.length || changes.some(link => link.url && !validLink(link.url))) return false
     return saveConfigurations(latest => mergeLinks(latest, changes))
   }
-  const saveAuthorization = (authorization: UserAuthorization) =>
+  const saveAuthorization = (change: Partial<UserAuthorization>) =>
     saveConfigurations(latest => ({
       ...latest.configurations,
-      userAuthorization: { ...latest.configurations?.userAuthorization, ...authorization },
+      userAuthorization: { enabled: false, ...latest.configurations?.userAuthorization, ...change },
     }))
   const saveConfigurations = async (merge: (latest: ApiApplication) => NonNullable<ApiApplication['configurations']>) => {
     if (!canSaveConfiguration.value) return false
