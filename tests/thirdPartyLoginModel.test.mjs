@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
+import ts from 'typescript'
+import { computed, ref } from 'vue'
 import { coreI18nPlugin } from '../../../jetlinks-web-core/tests/helpers/coreI18nPlugin.mjs'
 
 const { outputFiles } = await build({
@@ -11,6 +14,7 @@ const { outputFiles } = await build({
   format: 'esm',
   plugins: [coreI18nPlugin()],
 })
+const model = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 const {
   createDraft,
   filterConfigs,
@@ -19,10 +23,10 @@ const {
   isSupportedApplication,
   loginMethods,
   toApplicationPayload,
-} = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
+} = model
 
 test('only exposes login methods backed by existing providers', () => {
-  assert.deepEqual(loginMethods, ['wechat', 'dingtalk', 'oauth2'])
+  assert.deepEqual(loginMethods, ['wechat', 'dingtalk', 'oauth2', 'oidc'])
   const draft = createDraft('wechat')
   assert.equal(draft.name, '')
   assert.equal(draft.logoUrl, '')
@@ -34,6 +38,222 @@ test('only exposes login methods backed by existing providers', () => {
   assert.deepEqual(draft.roleIdList, [])
   assert.deepEqual(draft.orgIdList, [])
   assert.equal('syncOrganization' in draft, false)
+})
+
+const oidcApplication = (oidc, configurations) => ({
+  id: 'oidc-1', name: 'Identity', provider: 'third-party', configurations,
+  sso: { defaultPasswd: 'SavedPass123', configuration: { type: 'oidc', oidc } },
+})
+
+test('new OIDC uses discovery and Basic without carrying over unrelated protocol settings', () => {
+  const draft = createDraft('oidc')
+  assert.equal(draft.discovery, true)
+  assert.equal(draft.fetchUserInfo, false)
+  assert.equal(draft.authenticationMethod, 'client_secret_basic')
+  assert.equal(draft.scope, 'openid profile email')
+  assert.equal(draft.hasSecretRef, false)
+  assert.equal(draft.usingSharedClient, false)
+  assert.equal(draft.customCallbackParams, false)
+  assert.equal(draft.autoCreateUser, true)
+  assert.equal(draft.showOnLogin, true)
+  assert.equal(draft.enabled, false)
+  const payload = toApplicationPayload({
+    ...draft, issuer: ' https://issuer.test ', clientId: ' client ', secret: 'client-secret',
+    userIdField: 'sub', customCallbackParams: true, authorizationUrl: 'https://old.test',
+  })
+  assert.equal(payload.provider, 'third-party')
+  assert.deepEqual(payload.sso.configuration, {
+    type: 'oidc', oidc: {
+      issuer: 'https://issuer.test', discovery: true, fetchUserInfo: false, scope: 'openid profile email',
+      client: { clientId: 'client', clientSecret: 'client-secret', authenticationMethod: 'client_secret_basic' },
+    },
+  })
+  for (const method of ['wechat', 'dingtalk', 'oauth2']) {
+    const other = toApplicationPayload({ ...createDraft(method), issuer: 'https://old.test' })
+    assert.equal('oidc' in other.sso.configuration, false)
+  }
+})
+
+test('only OIDC normalizes runs of ASCII scope whitespace on save', () => {
+  const scope = '  profile\t\nopenid\r\f\v  email '
+  const oidc = toApplicationPayload({ ...createDraft('oidc'), scope })
+  const oauth2 = toApplicationPayload({ ...createDraft('oauth2'), scope })
+  assert.equal(oidc.sso.configuration.oidc.scope, 'profile openid email')
+  assert.equal(oauth2.sso.configuration.oauth2.scope, scope.trim())
+})
+
+test('protocol and authentication enums accept backend value objects and reject unknown methods', () => {
+  const current = oidcApplication({ useSharedClient: true }, { authentication: {} })
+  for (const type of ['OAuth2', { value: 'OAUTH2' }]) {
+    current.sso.configuration.type = type
+    assert.equal(fromApplication(current).method, 'oauth2')
+    assert.equal(fromApplication(current).usingSharedClient, false)
+  }
+  current.sso.configuration.type = { value: 'OIDC', text: 'OpenID Connect' }
+  assert.equal(isSupportedApplication(current), true)
+  for (const method of ['client_secret_basic', 'client_secret_post', 'none', 'other']) {
+    current.configurations.authentication.authenticationMethod = { value: method }
+    const draft = fromApplication(current)
+    assert.equal(draft.method, 'oidc')
+    assert.equal(draft.authenticationMethod, method === 'other' ? 'client_secret_basic' : method)
+    assert.equal(toApplicationPayload(draft, current).configurations.authentication.authenticationMethod, draft.authenticationMethod)
+  }
+  current.configurations.authentication.authenticationMethod = 'unsupported'
+  assert.equal(fromApplication(current).authenticationMethod, 'client_secret_basic')
+})
+
+test('the login list counts supported protocols separately and searches OIDC by client ID', async () => {
+  const data = [
+    oidcApplication({ client: { clientId: ' oidc-CLIENT ' } }),
+    { id: 'oauth', provider: 'third-party', name: 'OAuth', sso: { configuration: { type: 'oauth2' } } },
+    { id: 'other', provider: 'third-party', name: 'Unknown', sso: { configuration: { type: 'other' } } },
+    { id: 'empty', provider: 'third-party', name: 'No SSO' },
+  ]
+  const imports = {
+    vue: { computed, ref, onMounted() {} },
+    '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
+    '@authentication-manager-ui/api/system/thirdPartyLogin': { queryThirdPartyApplications: async () => ({ result: { data } }) },
+    './model': model,
+  }
+  const source = readFileSync(new URL('../views/system/ThirdPartyLogin/useThirdPartyLogin.ts', import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  const exported = {}
+  new Function('require', 'exports', outputText)(id => imports[id], exported)
+  const page = exported.useThirdPartyLogin()
+  await page.loadRecords()
+  assert.equal(page.countFor('all'), 2)
+  assert.equal(page.countFor('oidc'), 1)
+  assert.equal(page.countFor('oauth2'), 1)
+  page.selectedMethod.value = 'oidc'
+  page.filterTerms.value = [{ value: 'OIDC-client' }]
+  assert.deepEqual(page.visibleRecords.value.map(identifierOf), ['oidc-CLIENT'])
+  page.openCreate()
+  assert.equal(page.creatingMethod.value, 'oidc')
+  assert.equal(fromApplication(data[2]), undefined)
+})
+
+test('OIDC detail preserves manual endpoints, opaque fields and references without exposing list secrets', () => {
+  const client = { clientId: 'client', authenticationMethod: 'client_secret_post', secretRef: 'ref-1', extra: true }
+  const oidc = {
+    issuer: 'issuer-id', discovery: false, fetchUserInfo: true, scope: 'email openid', client,
+    authorizationUrl: 'https://id.test/auth', tokenUrl: 'https://id.test/token',
+    jwksUrl: 'https://id.test/keys', userInfoUrl: 'https://id.test/me',
+    signatureAlgorithm: 'RS256', trustedAudiences: ['other'], useSharedClient: false,
+  }
+  const current = oidcApplication(oidc, { retained: true })
+  const inline = oidcApplication({ client: { clientSecret: 'stored' } })
+  const record = fromApplication(inline)
+  assert.equal(record.secret, '')
+  assert.equal(record.defaultPasswd, '')
+  assert.equal(record.discovery, true)
+  assert.equal(record.fetchUserInfo, false)
+  assert.equal(record.authenticationMethod, 'client_secret_basic')
+  assert.equal(fromApplication(inline, true).secret, 'stored')
+  const draft = fromApplication(current, true)
+  assert.equal(draft.method, 'oidc')
+  assert.equal(draft.hasSecretRef, true)
+  assert.equal(draft.secret, '')
+  assert.equal(draft.customCallbackParams, false)
+  assert.equal(draft.defaultPasswd, current.sso.defaultPasswd)
+  assert.equal(draft.authenticationMethod, 'client_secret_post')
+  for (const field of ['issuer', 'scope', 'discovery', 'fetchUserInfo', 'authorizationUrl', 'tokenUrl', 'jwksUrl', 'userInfoUrl']) {
+    assert.equal(draft[field], oidc[field], field)
+  }
+  const saved = toApplicationPayload(draft, current)
+  assert.deepEqual(saved.sso.configuration, current.sso.configuration)
+  assert.deepEqual(saved.configurations, current.configurations)
+  const changed = toApplicationPayload({
+    ...draft, discovery: true, issuer: 'https://new.test', secret: 'new-secret',
+    authorizationUrl: '', tokenUrl: '', jwksUrl: '', userInfoUrl: '',
+  }, current)
+  assert.equal(changed.sso.configuration.oidc.discovery, true)
+  assert.equal(changed.sso.configuration.oidc.issuer, 'https://new.test')
+  for (const field of ['authorizationUrl', 'tokenUrl', 'jwksUrl', 'userInfoUrl']) {
+    assert.equal(changed.sso.configuration.oidc[field], oidc[field], field)
+  }
+  assert.equal(changed.sso.configuration.oidc.client.clientSecret, 'new-secret')
+  assert.equal('secretRef' in changed.sso.configuration.oidc.client, false)
+  assert.equal(client.secretRef, 'ref-1')
+})
+
+test('shared OIDC credentials stay in configurations.authentication and retain their reference on blank input', () => {
+  const authentication = { clientId: 'shared', authenticationMethod: 'client_secret_post', secretRef: 'shared-ref', extra: 1 }
+  const current = oidcApplication({ useSharedClient: true, client: { clientId: 'local' } }, { authentication, other: true })
+  const draft = fromApplication(current, true)
+  assert.equal(draft.clientId, 'shared')
+  assert.equal(draft.usingSharedClient, true)
+  assert.equal(draft.authenticationMethod, 'client_secret_post')
+  assert.equal(draft.hasSecretRef, true)
+  const saved = toApplicationPayload(draft, current)
+  assert.doesNotMatch(JSON.stringify(saved), /"usingSharedClient":/)
+  assert.deepEqual(saved.configurations, current.configurations)
+  assert.equal(saved.sso.configuration.oidc.useSharedClient, true)
+  assert.deepEqual(saved.sso.configuration.oidc.client, { clientId: 'local' })
+  const rotated = toApplicationPayload({ ...draft, clientId: 'updated', authenticationMethod: 'client_secret_basic', secret: 'replacement' }, current)
+  assert.equal(rotated.configurations.authentication.clientId, 'updated')
+  assert.equal(rotated.configurations.authentication.authenticationMethod, 'client_secret_basic')
+  assert.equal(rotated.configurations.authentication.clientSecret, 'replacement')
+  assert.equal('secretRef' in rotated.configurations.authentication, false)
+  assert.equal(authentication.secretRef, 'shared-ref')
+  const noSecret = toApplicationPayload({ ...draft, authenticationMethod: 'none', secret: 'hidden' }, current)
+  assert.equal(noSecret.configurations.authentication.secretRef, 'shared-ref')
+  assert.equal('clientSecret' in noSecret.configurations.authentication, false)
+})
+
+test('missing shared authentication disables sharing and saves the independent OIDC client', () => {
+  for (const configurations of [undefined, { other: true }]) {
+    const current = oidcApplication({ useSharedClient: true, client: { clientId: 'local' } }, configurations)
+    const draft = fromApplication(current, true)
+    assert.equal(draft.clientId, 'local')
+    const saved = toApplicationPayload({ ...draft, secret: 'replacement' }, current)
+    assert.equal(saved.sso.configuration.oidc.useSharedClient, false)
+    assert.equal(draft.usingSharedClient, false)
+    assert.deepEqual(saved.sso.configuration.oidc.client, {
+      clientId: 'local', authenticationMethod: 'client_secret_basic', clientSecret: 'replacement',
+    })
+    assert.deepEqual(saved.configurations, configurations)
+    assert.equal(current.sso.configuration.oidc.useSharedClient, true)
+  }
+})
+
+test('empty OIDC references do not hide an inline secret or allow retaining a missing secret', () => {
+  for (const secretRef of ['', '  ', {}]) {
+    const current = oidcApplication({ client: { secretRef, clientSecret: 'stored' } })
+    const draft = fromApplication(current, true)
+    assert.equal(draft.hasSecretRef, false)
+    assert.equal(draft.secret, 'stored')
+    const saved = toApplicationPayload(draft, current)
+    assert.equal('secretRef' in saved.sso.configuration.oidc.client, false)
+    assert.equal(saved.sso.configuration.oidc.client.clientSecret, 'stored')
+    assert.equal(toApplicationPayload(fromApplication(current), current).sso.configuration.oidc.client.clientSecret, 'stored')
+  }
+})
+
+test('independent OIDC keeps its reference through none and back to Basic', () => {
+  const secretRef = { id: 'stored-ref' }
+  const current = oidcApplication({ client: { clientId: 'local', secretRef, clientSecret: 'stale' } }, { authentication: { clientId: 'other' } })
+  const draft = fromApplication(current, true)
+  assert.equal(draft.usingSharedClient, false)
+  assert.equal(draft.hasSecretRef, true)
+  assert.equal(draft.secret, '')
+  const saved = toApplicationPayload({ ...draft, authenticationMethod: 'none' }, current)
+  assert.deepEqual(saved.sso.configuration.oidc.client, { clientId: 'local', authenticationMethod: 'none', secretRef })
+  const reopened = fromApplication(saved, true)
+  assert.equal(reopened.hasSecretRef, true)
+  const restored = toApplicationPayload({ ...reopened, authenticationMethod: 'client_secret_basic' }, saved)
+  assert.deepEqual(restored.sso.configuration.oidc.client, { clientId: 'local', authenticationMethod: 'client_secret_basic', secretRef })
+  assert.deepEqual(restored.configurations, current.configurations)
+})
+
+test('OIDC none does not resubmit a hidden client secret', () => {
+  const current = oidcApplication({ client: { clientId: 'public', authenticationMethod: 'none', clientSecret: 'stale' } })
+  const draft = fromApplication(current, true)
+  assert.equal(draft.authenticationMethod, 'none')
+  assert.equal(draft.secret, '')
+  const saved = toApplicationPayload({ ...draft, secret: 'hidden' }, current)
+  assert.deepEqual(saved.sso.configuration.oidc.client, { clientId: 'public', authenticationMethod: 'none' })
 })
 
 test('OAuth2 callback parameters default off for new applications and on for legacy records', () => {
