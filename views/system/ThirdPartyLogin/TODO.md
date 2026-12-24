@@ -1,6 +1,6 @@
 # 第三方登录后续待办
 
-当前页面已复用应用管理 `/application` 接口，支持管理当前登录页使用的微信公众号、钉钉和通用 OAuth2 SSO 应用，登录图标通过应用的 `logoUrl` 保存。企业微信、微信开放平台网站应用、小程序、组织同步和独立登录页展示开关不属于当前登录方式，页面不展示这些入口。
+当前页面复用应用管理 `/application` 接口，支持配置微信公众号、钉钉、通用 OAuth2 和 OIDC SSO 应用，登录图标通过应用的 `logoUrl` 保存。企业微信、微信开放平台网站应用、小程序、组织同步和独立登录页展示开关不属于当前登录方式，页面不展示这些入口。
 
 ## 应用第三方登录选择 OAuth2 或 OIDC（M，前端已实现，待联调）
 
@@ -8,11 +8,13 @@
 
 `../../../api/system/thirdPartyLogin.ts` 与 `model.ts` 按 `sso.configuration.type` 区分 `third-party` 应用，复用 `/application`、列表筛选和计数。列表不回显密钥和默认密码。OIDC 默认自动发现，签发方须为 HTTP(S) 地址；关闭发现后签发方非空即可，需手填授权、Token 和 JWKS 地址，启用获取用户信息时还需填写用户信息地址。授权范围须包含独立的 `openid`。客户端支持 Basic、表单 POST 和无密钥；编辑保留其他配置，按 `useSharedClient` 读写共享或独立客户端，已有密钥引用时留空保留、输入新密钥则替换。
 
-2026-12-24 本地验证（模块基线 `a0d78d8`）：
+PR #224 评审修复（2026-12-24，模块基线 `1e02506`）：
 
-- 在 `ui/modules/authentication-manager-ui` 执行 `node --test tests/thirdPartyLoginModel.test.mjs tests/thirdPartyLoginForm.test.mjs tests/thirdPartyLoginAuthLink.test.mjs tests/thirdPartyButtonPermissions.test.mjs tests/accountBinding.test.mjs`：54/54 通过。`node --test tests/thirdPartyLoginMenu.test.mjs`：4/6 通过，原有两项失败不变（owner 为 `iot` 而非 `cloud`，`system/Apply` 父节点未匹配 `application-center`）。
-- 在 `ui` 执行 `pnpm --config.verify-deps-before-run=false check:ui-style -- --files modules/authentication-manager-ui/views/system/ThirdPartyLogin/components/{ConfigDrawer,ProviderFields}.vue`：2/2 通过。`node --input-type=module` 调用 `vue/compiler-sfc` 编译两份 SFC 通过；`JSON.parse` 与键集比对通过，三语 `ThirdPartyLogin.*` 各 100 键（各新增 12），其他业务原有键差异未改动。
-- 在 `ui` 执行 `./node_modules/.bin/vue-tsc -p modules/authentication-manager-ui/tsconfig.json --noEmit --pretty false`：模块检查未通过，改前与构建后均为 543 条非本功能诊断，`ThirdPartyLogin` / `thirdPartyLogin` 为 0。`pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name authentication-manager-ui`：构建通过（12.92 秒）。构建会清理 `dist`，类型检查与构建需串行运行。
+- OIDC 拒绝非 ASCII 空白，保存时将连续 ASCII 空白合并为单个空格。切回自动发现即使更换签发方，也保留已保存的授权、Token、JWKS 和用户信息地址，发现模式不使用这些地址。
+- 共用客户端时，抽屉提示修改客户端 ID、认证方式或密钥会同步影响开放接口认证，保存更新 `configurations.authentication`。共享标记为真但缺少该配置时，改存 `oidc.client` 并关闭共享。`usingSharedClient` 仅用于前端提示。
+- 协议类型和认证方式兼容字符串与枚举对象，未知认证方式按 Basic 处理。空白字符串和空对象不算密钥引用；有效引用允许留空，不接受仅填空白。切到 `none` 移除明文密钥，保留引用供回切。
+
+本次实测：五组定向测试 **63/63 通过**；两个组件的样式门禁及 SFC 脚本、模板、Less 编译通过。三语 `ThirdPartyLogin.*` 各 103 键，其他键无改动。隔离 Chrome 使用实际选择器模板和 Ant Radio，在三语、375/600/601/1440/3839/3840px 下均无按钮横向溢出，窄屏和 4K 为两列。模块 `vue-tsc` 退出 2，前后 543 条诊断输出完全一致，目标文件 0 条；定向生产构建通过（8.88 秒）。本次未重跑菜单测试，上轮记录的菜单归属和父节点问题不在本次范围。
 
 待确认菜单交付宿主及目标认证服务的 OIDC 装配，实际登录、回调和持久化尚未联调。未变更团队企业登录、旧应用表单、菜单、权限或后端。普通 OAuth2 的 Basic 换码和用户信息请求定制仍需另行配套后端，不能通过选择 OIDC 替代。
 

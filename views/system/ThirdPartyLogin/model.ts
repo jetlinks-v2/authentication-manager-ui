@@ -30,6 +30,7 @@ export interface LoginConfigDraft {
   userInfoUrl: string
   clientId: string
   authenticationMethod: OidcClientAuthenticationMethod
+  usingSharedClient: boolean
   hasSecretRef: boolean
   secret: string
   scope: string
@@ -65,6 +66,7 @@ export function createDraft(method: LoginMethod): LoginConfigDraft {
     userInfoUrl: '',
     clientId: '',
     authenticationMethod: 'client_secret_basic',
+    usingSharedClient: false,
     hasSecretRef: false,
     secret: '',
     scope: method === 'oidc' ? 'openid profile email' : '',
@@ -113,7 +115,7 @@ function enumValue(value?: string | EnumValue): string {
 function methodOf({ provider, sso }: ThirdPartyApplication): LoginMethod | undefined {
   if (provider === wechatProvider) return 'wechat'
   if (provider === 'dingtalk-ent-app') return 'dingtalk'
-  const type = sso?.configuration?.type
+  const type = enumValue(sso?.configuration?.type).toLowerCase()
   if (provider === 'third-party' && (type === 'oauth2' || type === 'oidc')) return type
   return undefined
 }
@@ -121,6 +123,11 @@ function methodOf({ provider, sso }: ThirdPartyApplication): LoginMethod | undef
 /** 只接入后端已存在的登录 provider，不依赖是否已展示在登录页。 */
 export function isSupportedApplication(application: ThirdPartyApplication): boolean {
   return methodOf(application) !== undefined
+}
+
+function hasSecretReference(ref: OAuth2ClientSettings['secretRef']): boolean {
+  if (typeof ref === 'string') return ref.trim().length > 0
+  return ref != null && typeof ref === 'object' && Object.keys(ref).length > 0
 }
 
 /** 将应用管理实体转换为当前页面的统一展示模型。 */
@@ -137,11 +144,15 @@ export function fromApplication(
   const endpoints = oidc || oauth2
   const sharedClient = oidc?.useSharedClient ? application.configurations?.authentication : undefined
   const client = sharedClient ?? oidc?.client
-  const authenticationMethod = client?.authenticationMethod || 'client_secret_basic'
+  const authMethod = enumValue(client?.authenticationMethod)
+  const authenticationMethod = authMethod === 'client_secret_post' || authMethod === 'none'
+    ? authMethod
+    : 'client_secret_basic'
+  const hasSecretRef = hasSecretReference(client?.secretRef)
   let secret = ''
   if (includeSecret) {
     if (method === 'oidc') {
-      if (authenticationMethod !== 'none' && !client?.secretRef) secret = client?.clientSecret || ''
+      if (authenticationMethod !== 'none' && !hasSecretRef) secret = client?.clientSecret || ''
     } else {
       secret = (method === 'oauth2' ? oauth2?.clientSecret : configuration.appSecret) || ''
     }
@@ -165,7 +176,8 @@ export function fromApplication(
     userInfoUrl: endpoints?.userInfoUrl || '',
     clientId: client?.clientId || oauth2?.clientId || '',
     authenticationMethod,
-    hasSecretRef: Boolean(client?.secretRef),
+    usingSharedClient: Boolean(sharedClient),
+    hasSecretRef,
     secret,
     scope: (method === 'oauth2' || method === 'oidc' ? endpoints?.scope : configuration.scope) || '',
     customCallbackParams: method === 'oauth2' && (oauth2?.customCallbackParams ?? true),
@@ -188,7 +200,7 @@ function oidcClientPayload(draft: LoginConfigDraft, current?: OAuth2ClientSettin
   if (draft.authenticationMethod !== 'none' && draft.secret.trim()) {
     client.clientSecret = draft.secret
     delete client.secretRef
-  } else if (draft.authenticationMethod === 'none' || client.secretRef) {
+  } else if (draft.authenticationMethod === 'none' || hasSecretReference(client.secretRef)) {
     delete client.clientSecret
   }
   return client
@@ -230,7 +242,7 @@ export function toApplicationPayload(
       issuer: draft.issuer.trim(),
       discovery: draft.discovery,
       fetchUserInfo: draft.fetchUserInfo,
-      scope: draft.scope.trim(),
+      scope: draft.scope.trim().replace(/[ \t\n\r\f\v]+/g, ' '),
     }
     if (!draft.discovery) {
       oidc.authorizationUrl = draft.authorizationUrl.trim()
@@ -241,6 +253,7 @@ export function toApplicationPayload(
     if (oidc.useSharedClient && configurations?.authentication) {
       configurations = { ...configurations, authentication: oidcClientPayload(draft, configurations.authentication) }
     } else {
+      if (oidc.useSharedClient) oidc.useSharedClient = false
       oidc.client = oidcClientPayload(draft, oidc.client)
     }
     configuration = { ...configuration, type: 'oidc', oidc }

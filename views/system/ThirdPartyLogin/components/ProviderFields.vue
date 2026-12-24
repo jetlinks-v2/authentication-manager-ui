@@ -47,6 +47,11 @@
     >
       <a-input v-model:value="draft.userInfoUrl" placeholder="https://example.com/oauth/userinfo" />
     </a-form-item>
+    <a-alert
+      v-if="isOidc && draft.usingSharedClient"
+      type="warning" show-icon :message="$t('ThirdPartyLogin.sharedClientNotice')"
+      class="shared-client-alert"
+    />
     <a-form-item :label="$t('ThirdPartyLogin.clientId')" name="clientId" :rules="requiredRules">
       <a-input v-model:value="draft.clientId" />
     </a-form-item>
@@ -57,7 +62,7 @@
 
   <a-form-item
     v-if="!isOidc || draft.authenticationMethod !== 'none'"
-    :label="secretLabel" name="secret" :rules="keepSecret ? [] : requiredRules"
+    :label="secretLabel" name="secret" :rules="keepSecret ? keepSecretRules : requiredRules"
   >
     <a-input-password
       v-model:value="draft.secret" autocomplete="new-password"
@@ -107,12 +112,27 @@ const urlValidator = (_rule: unknown, value: string) => {
   return Promise.reject(new Error(t('ThirdPartyLogin.invalidUrl')))
 }
 const urlRules = computed(() => [...requiredRules.value, { validator: urlValidator }])
-const oidcScopeRules = computed(() => [
-  ...requiredRules.value,
-  { pattern: /(?:^|\s)openid(?:\s|$)/, message: t('ThirdPartyLogin.openidRequired') },
-])
+const oidcScopeValidator = async (_rule: unknown, value: string) => {
+  if (!value) return
+  if (/[^\S \t\n\r\f\v]/.test(value)) throw new Error(t('ThirdPartyLogin.scopeWhitespaceInvalid'))
+  if (!value.trim().split(/[ \t\n\r\f\v]+/).includes('openid')) {
+    throw new Error(t('ThirdPartyLogin.openidRequired'))
+  }
+}
+const oidcScopeRules = computed(() => [...requiredRules.value, { validator: oidcScopeValidator }])
 const keepSecret = computed(() => isOidc.value && props.draft.hasSecretRef)
+const keepSecretRules = [{
+  async validator(_rule: unknown, value: string) {
+    if (value && !value.trim()) throw new Error(t('ThirdPartyLogin.secretBlankInvalid'))
+  },
+}]
 const secretLabel = computed(() => t(`ThirdPartyLogin.${props.draft.method === 'oauth2' || isOidc.value
   ? 'clientSecret'
   : 'appSecret'}`))
 </script>
+
+<style scoped lang="less">
+.shared-client-alert {
+  margin-bottom: var(--space-3);
+}
+</style>

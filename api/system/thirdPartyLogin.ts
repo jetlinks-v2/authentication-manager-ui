@@ -40,7 +40,7 @@ export type OidcClientAuthenticationMethod = 'client_secret_basic' | 'client_sec
 
 export interface OAuth2ClientSettings {
   clientId?: string
-  authenticationMethod?: OidcClientAuthenticationMethod
+  authenticationMethod?: OidcClientAuthenticationMethod | EnumValue
   clientSecret?: string
   secretRef?: string | Record<string, unknown>
   [key: string]: unknown
@@ -67,7 +67,7 @@ interface ApplicationConfigurations extends Record<string, unknown> {
 }
 
 export interface SsoConfiguration {
-  type?: string
+  type?: string | EnumValue
   appId?: string
   appKey?: string
   appSecret?: string

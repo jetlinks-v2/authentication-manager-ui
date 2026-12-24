@@ -6,7 +6,7 @@ import test from 'node:test'
 import { build } from 'esbuild'
 import { Form } from 'ant-design-vue'
 import { createRenderer, h, nextTick, reactive } from 'vue'
-import { compileScript, parse } from 'vue/compiler-sfc'
+import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
 
 const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const { outputFiles } = await build({
@@ -80,6 +80,7 @@ async function mount(t, editing) {
   }) })
   app.config.globalProperties.$t = key => key
   app.component('a-form', Form)
+  app.component('a-alert', { setup: (_, { attrs }) => () => h('a-alert', attrs) })
   // Keep Ant's real registration/validation; omit DOM-only error animations in this renderer.
   app.component('a-form-item', {
     inheritAttrs: false,
@@ -153,6 +154,49 @@ const oidc = (overrides = {}) => existing({
   ...overrides,
 })
 
+test('the method picker uses two columns on small and 4K screens and clips long labels', async t => {
+  const form = await mount(t)
+  const labels = walk(form.field('method')).filter(item => item.props.class === 'method-picker__label')
+  assert.equal(labels.length, 4)
+  for (const label of labels) assert.ok(label.children.some(child => child.tag === 'span' && textOf(child)))
+  const filename = 'views/system/ThirdPartyLogin/components/ConfigDrawer.vue'
+  const { descriptor } = parse(await readFile(`${moduleRoot}${filename}`, 'utf8'), { filename })
+  const [style] = descriptor.styles
+  assert.equal(style.lang, 'less')
+  assert.equal(style.scoped, true)
+  const { code, errors } = await compileStyleAsync({ filename, source: style.content, preprocessLang: style.lang, id: 'drawer' })
+  assert.deepEqual(errors, [])
+  assert.match(code, /@media \(max-width: 600px\),\s*\(min-width: 3840px\)\s*\{\s*\.method-picker\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.match(code, /\.method-picker__label[^{}]*span[^{}]*\{[^}]*text-overflow: ellipsis/)
+  assert.match(code, /\.icon-preview--oidc\s*\{[^}]*var\(--primary-color-1\)/)
+})
+
+test('all login translations mention OIDC icons and include validation and shared client messages', async () => {
+  for (const lang of ['zh', 'en', 'ja']) {
+    const messages = JSON.parse(await readFile(`${moduleRoot}locales/lang/${lang}.json`, 'utf8'))
+    assert.match(messages['ThirdPartyLogin.iconHint'], /OIDC/)
+    for (const key of ['scopeWhitespaceInvalid', 'secretBlankInvalid', 'sharedClientNotice']) {
+      assert.ok(messages[`ThirdPartyLogin.${key}`]?.trim(), `${lang}: ${key}`)
+    }
+  }
+})
+
+test('only shared OIDC shows the Open API warning before the client ID', async t => {
+  const form = await mount(t, oidc({ usingSharedClient: true }))
+  const alert = form.byTag('a-alert')
+  assert.equal(alert?.props.type, 'warning')
+  assert.equal(alert.props.message, 'ThirdPartyLogin.sharedClientNotice')
+  const nodes = walk(form.root)
+  assert.ok(nodes.indexOf(alert) < nodes.indexOf(form.field('clientId')))
+  for (const editing of [oidc({ usingSharedClient: false }), existing({ method: 'oauth2', usingSharedClient: true })]) {
+    await form.cancel()
+    form.props.editing = editing
+    form.props.open = true
+    await settle()
+    assert.ok(!form.byTag('a-alert'))
+  }
+})
+
 test('switching between OAuth2 and OIDC keeps the name but resets credentials and callback settings', async t => {
   const form = await mount(t)
   assert.match(textOf(form.field('method')), /ThirdPartyLogin\.oidc/)
@@ -214,6 +258,18 @@ test('OIDC discovery validates the issuer, client ID and exact openid scope toke
   assert.equal(form.saves[0].userInfoUrl, 'unused')
 })
 
+test('OIDC rejects non-ASCII whitespace anywhere in scope before trimming', async t => {
+  const form = await mount(t, oidc())
+  for (const scope of ['profile\u3000openid', 'openid\u00a0email', '\ufeffopenid', 'openid email\u2028']) {
+    await form.set('scope', scope)
+    await form.save()
+    assert.equal(form.saves.length, 0, JSON.stringify(scope))
+  }
+  await form.set('scope', 'profile\t\nopenid\r\f\vemail')
+  await form.save()
+  assert.equal(form.saves.length, 1)
+})
+
 test('manual OIDC requires a nonblank issuer and HTTP(S) endpoints only while visible', async t => {
   const form = await mount(t, oidc({
     discovery: false, issuer: 'urn:issuer', authorizationUrl: 'https://issuer.test/auth',
@@ -273,6 +329,11 @@ test('OIDC requires secrets for Basic and POST but not for none or a saved refer
   await form.save()
   assert.equal(form.saves[2].secret, '')
   assert.equal(form.saves[2].hasSecretRef, true)
+  for (const value of ['   ', '\t\u3000']) {
+    await form.set('secret', value)
+    await form.save()
+    assert.equal(form.saves.length, 3, 'only an empty field keeps the reference')
+  }
   await form.set('secret', 'replacement')
   await form.save()
   assert.equal(form.saves[3].secret, 'replacement')
