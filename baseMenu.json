@@ -63,8 +63,7 @@
               "componentCode": "project/Workbench",
               "meta": {
                 "componentCode": "project/Workbench"
-              },
-              "previousParent": ""
+              }
             },
             "permissions": [],
             "buttons": [],
@@ -94,13 +93,7 @@
               "componentCode": "project/Overview",
               "meta": {
                 "componentCode": "project/Overview"
-              },
-              "previousParent": "",
-              "previousNames": [
-                "概览",
-                "Overview",
-                "概要"
-              ]
+              }
             },
             "permissions": [
               {
@@ -308,10 +301,7 @@
               }
             ]
           }
-        ],
-        "options": {
-          "previousSortIndex": 70
-        }
+        ]
       },
       {
         "code": "application-center/Template",
@@ -954,16 +944,7 @@
       "role",
       "roleGroup",
       "person"
-    ],
-    "options": {
-      "previousParent": "Org-And-Users",
-      "previousNames": [
-        "组织管理",
-        "Organization Management",
-        "組織管理"
-      ],
-      "previousSortIndex": 20
-    }
+    ]
   },
   {
     "code": "system",
@@ -1084,10 +1065,7 @@
               "text": "不支持",
               "value": "unsupported"
             },
-            "supportDataAccess": false,
-            "options": {
-              "previousParent": "system"
-            }
+            "supportDataAccess": false
           }
         ]
       },
@@ -1310,11 +1288,7 @@
           "value": "support"
         },
         "supportDataAccess": true,
-        "assetTypes": ["role", "roleGroup", "business_application", "user"],
-        "options": {
-          "previousParent": "Org-And-Users",
-          "previousSortIndex": 10
-        }
+        "assetTypes": ["role", "roleGroup", "business_application", "user"]
       },
       {
         "code": "system/User",
@@ -1541,11 +1515,7 @@
         },
         "supportDataAccess": true,
         "assetType": "",
-        "assetTypes": ["user", "role", "roleGroup", "organization"],
-        "options": {
-          "previousParent": "Org-And-Users",
-          "previousSortIndex": 30
-        }
+        "assetTypes": ["user", "role", "roleGroup", "organization"]
       },
       {
         "code": "system/Announcement",
@@ -2420,15 +2390,7 @@
                 "i18nMessages": { "zh_CN": "删除", "en_US": "Delete", "en": "Delete", "ja": "削除", "ja_JP": "削除" },
                 "permissions": [{ "permission": "application", "actions": ["delete"] }]
               }
-            ],
-            "options": {
-              "previousNames": [
-                "第三方登录",
-                "Third-Party Login",
-                "サードパーティログイン"
-              ],
-              "previousSortIndex": 5
-            }
+            ]
           },
           {
             "code": "application-center/ProjectApplication",

@@ -6,7 +6,7 @@ import { getModuleRoutesMap } from '@jetlinks-web/utils'
 import { RouteSecurityLevel, type ModuleRouteOverride } from '@jetlinks-web-core/router/types'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
-import type { MenuFilterDefinition, MenuItem, RegistryAction } from '@jetlinks-web-core/types/module'
+import type { RegistryAction } from '@jetlinks-web-core/types/module'
 import registerSetting from './register'
 import { name } from './package.json'
 import './views/system/list-page.less'
@@ -162,20 +162,6 @@ const getExtraRoutesMap = () => {
   }
 }
 
-// 只统一本模块入口的显示名称，不改服务端菜单的归属、路由、按钮或权限。
-const getMenuFilters = (): MenuFilterDefinition[] => [{
-  code: 'third-party-subscription-title',
-  filter: (menus) => {
-    const title = i18n.global.t('ThirdPartyApplication.title')
-    const renameMenu = (items: MenuItem[]): MenuItem[] => items.map(item => ({
-      ...item,
-      ...(item.code === 'application-center/ThirdPartyApplication' ? { name: title, i18nName: title } : {}),
-      ...(item.children ? { children: renameMenu(item.children) } : {}),
-    }))
-    return renameMenu(menus)
-  },
-}]
-
 const getComponents = () => ({})
 
 const register = () => {
@@ -204,7 +190,6 @@ export default {
   getAsyncRoutesMap: () => getModuleRoutesMap(routerModules),
   getCoreRouteOverrides,
   getExtraRoutesMap,
-  getMenuFilters,
   getComponents,
   getContentPanelOverrides,
   getRegisterComponents,
