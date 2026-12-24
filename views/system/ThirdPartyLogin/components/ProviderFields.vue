@@ -11,23 +11,58 @@
     </a-form-item>
   </template>
 
-  <template v-else>
-    <a-form-item :label="$t('ThirdPartyLogin.authorizeUrl')" name="authorizationUrl" :rules="urlRules">
-      <a-input v-model:value="draft.authorizationUrl" placeholder="https://example.com/oauth/authorize" />
+  <template v-else-if="draft.method === 'oauth2' || isOidc">
+    <template v-if="isOidc">
+      <a-form-item :label="$t('ThirdPartyLogin.discovery')" name="discovery">
+        <a-switch v-model:checked="draft.discovery" />
+      </a-form-item>
+      <a-form-item
+        :key="String(draft.discovery)"
+        :label="$t('ThirdPartyLogin.issuer')" name="issuer"
+        :rules="draft.discovery ? urlRules : requiredRules"
+      >
+        <a-input v-model:value="draft.issuer" placeholder="https://example.com" />
+      </a-form-item>
+    </template>
+    <template v-if="!isOidc || !draft.discovery">
+      <a-form-item :label="$t('ThirdPartyLogin.authorizeUrl')" name="authorizationUrl" :rules="urlRules">
+        <a-input v-model:value="draft.authorizationUrl" placeholder="https://example.com/oauth/authorize" />
+      </a-form-item>
+      <a-form-item :label="$t('ThirdPartyLogin.tokenUrl')" name="tokenUrl" :rules="urlRules">
+        <a-input v-model:value="draft.tokenUrl" placeholder="https://example.com/oauth/token" />
+      </a-form-item>
+      <a-form-item v-if="isOidc" :label="$t('ThirdPartyLogin.jwksUrl')" name="jwksUrl" :rules="urlRules">
+        <a-input v-model:value="draft.jwksUrl" placeholder="https://example.com/jwks" />
+      </a-form-item>
+    </template>
+    <a-form-item
+      v-if="isOidc" :label="$t('ThirdPartyLogin.fetchUserInfo')" name="fetchUserInfo"
+      :extra="draft.discovery ? $t('ThirdPartyLogin.discoveryHint') : undefined"
+    >
+      <a-switch v-model:checked="draft.fetchUserInfo" />
     </a-form-item>
-    <a-form-item :label="$t('ThirdPartyLogin.tokenUrl')" name="tokenUrl" :rules="urlRules">
-      <a-input v-model:value="draft.tokenUrl" placeholder="https://example.com/oauth/token" />
-    </a-form-item>
-    <a-form-item :label="$t('ThirdPartyLogin.userInfoUrl')" name="userInfoUrl" :rules="urlRules">
+    <a-form-item
+      v-if="!isOidc || (!draft.discovery && draft.fetchUserInfo)"
+      :label="$t('ThirdPartyLogin.userInfoUrl')" name="userInfoUrl" :rules="urlRules"
+    >
       <a-input v-model:value="draft.userInfoUrl" placeholder="https://example.com/oauth/userinfo" />
     </a-form-item>
     <a-form-item :label="$t('ThirdPartyLogin.clientId')" name="clientId" :rules="requiredRules">
       <a-input v-model:value="draft.clientId" />
     </a-form-item>
+    <a-form-item v-if="isOidc" :label="$t('ThirdPartyLogin.authenticationMethod')" name="authenticationMethod" :rules="requiredRules">
+      <a-select v-model:value="draft.authenticationMethod" :options="authenticationMethods" />
+    </a-form-item>
   </template>
 
-  <a-form-item :label="secretLabel" name="secret" :rules="secretRules">
-    <a-input-password v-model:value="draft.secret" :placeholder="$t('ThirdPartyLogin.secretPlaceholder')" autocomplete="new-password" />
+  <a-form-item
+    v-if="!isOidc || draft.authenticationMethod !== 'none'"
+    :label="secretLabel" name="secret" :rules="keepSecret ? [] : requiredRules"
+  >
+    <a-input-password
+      v-model:value="draft.secret" autocomplete="new-password"
+      :placeholder="$t(keepSecret ? 'ThirdPartyLogin.keepSecretPlaceholder' : 'ThirdPartyLogin.secretPlaceholder')"
+    />
   </a-form-item>
 
   <a-row v-if="draft.method === 'oauth2'" :gutter="16">
@@ -42,6 +77,9 @@
       </a-form-item>
     </a-col>
   </a-row>
+  <a-form-item v-else-if="isOidc" :label="$t('ThirdPartyLogin.scope')" name="scope" :rules="oidcScopeRules">
+    <a-input v-model:value="draft.scope" placeholder="openid profile email" />
+  </a-form-item>
 </template>
 
 <script setup lang="ts">
@@ -54,6 +92,12 @@ const props = defineProps({
   draft: { type: Object as PropType<LoginConfigDraft>, required: true },
 })
 
+const isOidc = computed(() => props.draft.method === 'oidc')
+const authenticationMethods = computed(() => [
+  { value: 'client_secret_basic', label: t('ThirdPartyLogin.authBasic') },
+  { value: 'client_secret_post', label: t('ThirdPartyLogin.authPost') },
+  { value: 'none', label: t('ThirdPartyLogin.authNone') },
+])
 const requiredRules = computed(() => [{ required: true, whitespace: true, message: t('ThirdPartyLogin.required') }])
 const urlValidator = (_rule: unknown, value: string) => {
   if (!value) return Promise.resolve()
@@ -63,8 +107,12 @@ const urlValidator = (_rule: unknown, value: string) => {
   return Promise.reject(new Error(t('ThirdPartyLogin.invalidUrl')))
 }
 const urlRules = computed(() => [...requiredRules.value, { validator: urlValidator }])
-const secretRules = requiredRules
-const secretLabel = computed(() => t(`ThirdPartyLogin.${props.draft.method === 'oauth2'
+const oidcScopeRules = computed(() => [
+  ...requiredRules.value,
+  { pattern: /(?:^|\s)openid(?:\s|$)/, message: t('ThirdPartyLogin.openidRequired') },
+])
+const keepSecret = computed(() => isOidc.value && props.draft.hasSecretRef)
+const secretLabel = computed(() => t(`ThirdPartyLogin.${props.draft.method === 'oauth2' || isOidc.value
   ? 'clientSecret'
   : 'appSecret'}`))
 </script>

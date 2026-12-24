@@ -192,7 +192,7 @@ async function submit() {
 </script>
 
 <style scoped>
-.method-picker { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.method-picker { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
 .method-picker :deep(.ant-radio-button-wrapper) { min-width: 0; padding: 0; border-inline-start-width: 1px; border-radius: var(--r-2); text-align: center; }
 .method-picker :deep(.ant-radio-button-wrapper::before) { display: none; }
 .method-picker__label, .method-locked { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -220,6 +220,7 @@ async function submit() {
 .icon-preview--wechat { background: #eefbf3; }
 .icon-preview--dingtalk { background: #eef7ff; }
 .icon-preview--oauth2 { background: #f4f0ff; }
+.icon-preview--oidc { background: var(--jet-theme-primary-1); }
 .form-help { color: var(--ink-4); font-size: var(--fs-12); margin-top: var(--space-1); }
 .login-entry-switch { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 .callback-field { margin-bottom: 0; }

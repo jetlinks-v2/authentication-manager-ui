@@ -2,6 +2,20 @@
 
 当前页面已复用应用管理 `/application` 接口，支持管理当前登录页使用的微信公众号、钉钉和通用 OAuth2 SSO 应用，登录图标通过应用的 `logoUrl` 保存。企业微信、微信开放平台网站应用、小程序、组织同步和独立登录页展示开关不属于当前登录方式，页面不展示这些入口。
 
+## 应用第三方登录选择 OAuth2 或 OIDC（M，前端已实现，待联调）
+
+「系统设置 → 开放与集成 → 第三方登录」新增抽屉并列提供 OAuth2、OIDC、微信公众号和钉钉。新建时切换方式只保留名称，编辑时锁定方式。`components/ConfigDrawer.vue`、`components/ProviderFields.vue`、`methodIcons.ts` 和 `../../../locales/lang/{zh,en,ja}.json` 承载交互、图标和文案。OAuth2 保留用户标识映射和自定义参数回调，OIDC 使用固定回调。
+
+`../../../api/system/thirdPartyLogin.ts` 与 `model.ts` 按 `sso.configuration.type` 区分 `third-party` 应用，复用 `/application`、列表筛选和计数。列表不回显密钥和默认密码。OIDC 默认自动发现，签发方须为 HTTP(S) 地址；关闭发现后签发方非空即可，需手填授权、Token 和 JWKS 地址，启用获取用户信息时还需填写用户信息地址。授权范围须包含独立的 `openid`。客户端支持 Basic、表单 POST 和无密钥；编辑保留其他配置，按 `useSharedClient` 读写共享或独立客户端，已有密钥引用时留空保留、输入新密钥则替换。
+
+2026-12-24 本地验证（模块基线 `a0d78d8`）：
+
+- 在 `ui/modules/authentication-manager-ui` 执行 `node --test tests/thirdPartyLoginModel.test.mjs tests/thirdPartyLoginForm.test.mjs tests/thirdPartyLoginAuthLink.test.mjs tests/thirdPartyButtonPermissions.test.mjs tests/accountBinding.test.mjs`：54/54 通过。`node --test tests/thirdPartyLoginMenu.test.mjs`：4/6 通过，原有两项失败不变（owner 为 `iot` 而非 `cloud`，`system/Apply` 父节点未匹配 `application-center`）。
+- 在 `ui` 执行 `pnpm --config.verify-deps-before-run=false check:ui-style -- --files modules/authentication-manager-ui/views/system/ThirdPartyLogin/components/{ConfigDrawer,ProviderFields}.vue`：2/2 通过。`node --input-type=module` 调用 `vue/compiler-sfc` 编译两份 SFC 通过；`JSON.parse` 与键集比对通过，三语 `ThirdPartyLogin.*` 各 100 键（各新增 12），其他业务原有键差异未改动。
+- 在 `ui` 执行 `./node_modules/.bin/vue-tsc -p modules/authentication-manager-ui/tsconfig.json --noEmit --pretty false`：模块检查未通过，改前与构建后均为 543 条非本功能诊断，`ThirdPartyLogin` / `thirdPartyLogin` 为 0。`pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name authentication-manager-ui`：构建通过（12.92 秒）。构建会清理 `dist`，类型检查与构建需串行运行。
+
+待确认菜单交付宿主及目标认证服务的 OIDC 装配，实际登录、回调和持久化尚未联调。未变更团队企业登录、旧应用表单、菜单、权限或后端。普通 OAuth2 的 Basic 换码和用户信息请求定制仍需另行配套后端，不能通过选择 OIDC 替代。
+
 ## OAuth2 自定义参数回调
 
 运行时「第三方登录 → OAuth2」在回调地址上方提供“开启自定义参数回调”。`components/ConfigDrawer.vue` 和 `model.ts` 通过现有 `/application` 接口读写布尔字段 `sso.configuration.oauth2.customCallbackParams`，新建默认关闭，旧记录缺字段时按开启回显。页面复制的始终是登记用的固定地址。
