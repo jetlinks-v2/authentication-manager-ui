@@ -58,7 +58,7 @@
 | 模块 | 菜单编码 / 跳转目标 | 关键接口 / 能力来源 | 约束与修正点 |
 | --- | --- | --- | --- |
 | 告警 | `iot-user/device/alarm`、`machine-vision/VisualAlarm`，规则配置还支持 `rule-engine/Scene` | `/alarm/record/_query`、`/alarm/record/_count`、`queryLevel()` 和已授权来源的配置计数 | 明细按来源传 `recordId`。隐藏引导不影响配置计数，任一已授权来源存在配置即判为已配置。计数缺失时不推断为零。 |
-| 设备 / 边缘网关 | `iot-user-device-list`、`iot-user/device/list`、`device/Instance/Detail`、`iot-user-device-list/GatewayDetail` | `/device/instance/_count`、`/device/instance/detail/_query`、`/space/data-bind/_query/no-paging`、可选的 `/device/group/device/_summary` | 顶部离线入口使用 `status=offline`。区分未启用与离线。仅有空间权限时才显示空间列和查询绑定，查询失败不误报未绑定。最近活动取上报、上线和离线时间的最大值，缺失时显示暂无记录。 |
+| 设备 / 边缘网关 | `iot-user-device-list`、`iot-user/device/list`、`device/Instance/Detail`、`iot-user-edge-node-list/GatewayDetail` | `/device/instance/_count`、`/device/instance/detail/_query`、`/space/data-bind/_query/no-paging`、可选的 `/device/group/device/_summary` | 顶部离线入口使用 `status=offline`。区分未启用与离线。仅有空间权限时才显示空间列和查询绑定，查询失败不误报未绑定。最近活动取上报、上线和离线时间的最大值，缺失时显示暂无记录。 |
 | 空间 | `space/Situation`、`space/AreaManagement` 及项目路由别名 | `POST /space/_query/tree`、`POST /space/data-bind/_count` | 标题进入空间页。行点击用 `spaceId` 定位态势或用 `space` 定位管理页。管理入口传 `view=management`，新建额外传 `action=create`。 |
 | 视联（引导计数） | `video/resources`、`media/Device`、`video/live`；SaaS 添加：`video/resources?perspective=edge-node&action=access`；私有化：`iot-user-device-list?type=video&action=create` | `POST /media/device/_query`（`pageSize: 1`） | 仅用于引导与入口准入，不扫描全量通道 |
 | 模板中心 | 设备库：`iot-user-device-list?type=device&action=create`<br>场景包：`machine-vision/VisualScene`<br>模板中心还有：`visualization/resource/template`（回退 `visualization/resource`）、`rule-engine/Instance`、`iot-user/device/alarm`（回退 `rule-engine/Scene`）、`algorithm-center`、`application-center/ProjectApplication?action=create` | `hasCommandSupport('marketplaceService')`（`GET /command-supports/service/marketplaceService/exists`，因服务端 `RuntimeCapabilityMarketplaceCommandService` 声明了 `@Hidden`，不能走 `/services` 目录）；SaaS 优先 `POST /marketplace/capabilities/version/_query`（`SaasMarketplaceCapabilityQueryController`，含 `total`），私有化或降级走 `POST /marketplace/capabilities/version/_search`（`401/403` 直接返回空），均带 `hiddenError: true` | 设备库传 `type: 'device-template'`（12 条），场景包传 `type: 'AiTaskScene'`（8 条），算法标签取 `version.dependencyDetails` 中 `provider === 'AiModel'` 项；点击具体模板额外传 `templateId=resource.id`；市场不可用或卡片隐藏时不查询模板列表；不调用 `MarketplacePublicService#checkUpdates`（服务端返回 `Flux.empty()`） |
@@ -138,7 +138,7 @@
 2. **清理占位项与布局微调**：删除 `WorkbenchMobileCard` 引用与静态二维码逻辑；移除 `WorkbenchActivityCard` 的「工单」Tab 并设为默认隐藏；移除 `WorkbenchUsageCard` 的假「续费/扩容」toast，改为跳 `system/ProjectUsage`（受菜单权限控制）；`WorkbenchSpaceCard` 加入自定义隐藏开关，单卡时占满主栏。
 3. **修复告警、设备、空间、AI 口径与跳转**：
    - 告警：保留 `targetType` 分流物联/视觉页，传 `query.recordId`；展示 `queryLevel()` 真实等级名；Hero 胶囊按最高级未处理告警置前。
-   - 设备：保留整行 5 列表格；有离线时默认选 `offline`；明确 `notActive` 不计入在线；修正「最后上报」字段与文案；边缘网关详情跳 `iot-user-device-list/GatewayDetail`（`params.gatewayId`）。
+   - 设备：保留整行 5 列表格；有离线时默认选 `offline`；明确 `notActive` 不计入在线；修正「最后上报」字段与文案；边缘网关详情跳 `iot-user-edge-node-list/GatewayDetail`（`params.gatewayId`）。
    - 空间：补齐 `space/Situation` 候选菜单，行点击携带定位参数。
    - AI：结合 `AiDialogueWorkspace` 注册状态、`hasCommandService('aiAgentService')` 与 `queryProjectGeneralAgentDeployment()` 控制 `WorkbenchAskBar` 显隐；推荐问题沿用 AI 模块动态能力池，不硬编码。
 4. **重写通知卡片加载与已读逻辑**：复用 `noticeListHandler.ts` 的 `filterSupportedNoticeProviders`、`queryNoticeUnreadSummary`、`markNoticeProvidersRead`、`changeNoticeReadState`；主栏展示告警卡时默认优先展示非告警/公告分组，「全部已读」仅作用于当前分组。

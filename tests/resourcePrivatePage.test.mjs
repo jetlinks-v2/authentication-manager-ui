@@ -32,7 +32,7 @@ const mod = { exports: {} }
 const context = { calls: [] }
 Function('module', 'exports', 'require', 'context', compiled.outputFiles[0].text)(mod, mod.exports, require, context)
 const { resolveResourcePageAccess: resolve, buildResourcePageLayout: layout, buildResourcePageWidgets: widgets, getResourceSummaryKinds: kinds, createResourceSummaryCards, loadResourceSummary } = mod.exports
-const allMenus = ['iot-user-device-list', 'video/resources', 'algorithm-center', 'video/event', 'visualization/project', 'device/Product', 'data-collect', 'iot-card/CardManagement', 'iot-card/TrafficPoolManagement']
+const allMenus = ['iot-user-device-list', 'iot-user-edge-node-list', 'video/resources', 'algorithm-center', 'video/event', 'visualization/project', 'device/Product', 'data-collect', 'iot-card/CardManagement', 'iot-card/TrafficPoolManagement']
 const baseModules = ['device-manager-ui', 'jetlinks-ai-ui', 'visualization-manager-ui']
 const optionalModules = ['jetlinks-media-ui', 'edge-master-ui', 'network-card-manager-ui', 'data-collector-ui']
 const access = (menus, installed) => resolve({ edgeSupported: true, saas: false, menus: [{ code: 'root', children: menus.map(code => ({ code })) }], installed: name => installed.includes(name) })
@@ -129,9 +129,7 @@ test('menu-granted role profiles produce only their authorized summaries and pan
     ['none', [], [], []],
   ]
   for (const [name, menus, expectedSummary, expectedPanels] of fixtures) {
-    // Gateway and IoT share their menu code; use an unavailable edge module to
-    // represent the prototype's device-only capability without inventing a role permission.
-    const value = access(menus, ['ops', 'device'].includes(name) ? installed.filter(item => item !== 'edge-master-ui') : installed)
+    const value = access(menus, installed)
     assert.deepEqual(kinds(value), expectedSummary, `${name} summaries`)
     assert.deepEqual(panels(layout(value, 2)), expectedPanels, `${name} panels`)
   }
@@ -164,7 +162,7 @@ test('collection-only summary loading calls only the authorized collection endpo
 })
 
 test('few nodes pair with online trend when collection is available without vision', () => {
-  const value = access(['iot-user-device-list', 'data-collect'], ['device-manager-ui', 'edge-master-ui', 'data-collector-ui'])
+  const value = access(['iot-user-device-list', 'iot-user-edge-node-list', 'data-collect'], ['device-manager-ui', 'edge-master-ui', 'data-collector-ui'])
   const few = layout(value, 3), many = layout(value, 4)
   assert.deepEqual(ids(few), ['message', 'map', 'gateway', 'online', 'points', 'protocols'])
   assert.deepEqual(ids(many), ['message', 'map', 'gateway', 'collection'])

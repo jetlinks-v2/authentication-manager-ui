@@ -58,7 +58,7 @@ test('unauthorized or unresolved menu tree creates no requests', async () => {
 })
 
 test('resource rows isolate failure and distinguish a real zero from invalid health', async () => {
-  const c = fixture(['iot-user-device-list', 'video/resources'])
+  const c = fixture(['iot-user-device-list', 'iot-user-edge-node-list', 'video/resources'])
   c.health = async id => { c.calls.push({ health: id }); if (id === 'gateway') throw Error('offline'); return { total: 0, online: 0 } }
   c.videoBreakdown = async () => [{ id: 'onvif', total: undefined, online: 0 }]
   const rows = byId(await c.api.loadSaasResourceRows())
@@ -276,7 +276,7 @@ test('algorithm and event permissions cannot introduce a SaaS task resource', as
 })
 
 test('administrator resource summary contains four ordered resources and skips removed metrics', async () => {
-  const c = fixture(['iot-user-device-list', 'video/resources', 'visualization/project', 'space/AreaManagement', 'rule-engine/Scene', 'algorithm-center'])
+  const c = fixture(['iot-user-device-list', 'iot-user-edge-node-list', 'video/resources', 'visualization/project', 'space/AreaManagement', 'rule-engine/Scene', 'algorithm-center'])
   const rows = await c.api.loadSaasResourceRows()
   assert.deepEqual(rows.map(row => row.id), ['devices', 'video', 'gateway', 'screen'])
   assert.ok(c.calls.every(call => !call.algorithms && !call.url?.includes('/space/') && !call.url?.includes('/scene/')))

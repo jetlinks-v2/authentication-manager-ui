@@ -20,7 +20,7 @@ const compiled = await build({ entryPoints: [path.join(root, 'views/resources/Da
     './useResourceSummary': 'export const useResourceSummary=()=>({})',
     './services/resourceSummary': 'export const getResourceSummaryKinds=a=>[a.iot&&"iot",a.video&&"video",a.edge&&"edge",a.collection&&"collection"].filter(Boolean)',
     '../../../../api/overview': 'export const buildOverviewDeviceTerms=kind=>[{column:"kind",value:kind}]',
-    '../../../../visDashboard/Base/shared/navigation': 'export const HOME_TARGETS={devices:{menus:["iot-user-device-list"]},video:{menus:["video/resources"]},gateway:{menus:["iot-user-device-list"]},screen:{menus:["visualization/project"]},collector:{menus:["data-collect"]},card:{menus:["iot-card/CardManagement"]}}',
+    '../../../../visDashboard/Base/shared/navigation': 'export const HOME_TARGETS={devices:{menus:["iot-user-device-list"]},video:{menus:["video/resources"]},gateway:{menus:["iot-user-edge-node-list"]},screen:{menus:["visualization/project"]},collector:{menus:["data-collect"]},card:{menus:["iot-card/CardManagement"]}}',
     './components/ResourceDashboardWidget.vue': 'export default {}',
   }
   api.onResolve({ filter: /.*/ }, args => stubs[args.path] ? { path: args.path, namespace: 'stub' } : undefined)

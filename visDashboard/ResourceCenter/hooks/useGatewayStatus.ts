@@ -43,8 +43,8 @@ export function useGatewayStatus(info: Ref<ResourceInfo | undefined>, isEdit: Re
   const availableMetrics = computed(() => gatewayMetrics.filter(value => value !== 'queue' || visionEnabled.value))
   const tabs = computed(() => availableMetrics.value.map(value => ({ value, label: t(`resourceDashboard.gatewayStatus.${value}`) })))
   const available = computed(() => modules.value.edge)
-  const canOpenList = computed(() => available.value && !preview.value && !!menu.getMenu('iot-user-device-list'))
-  const canOpenGateway = computed(() => available.value && !preview.value && !!menu.getMenu('iot-user-device-list/GatewayDetail'))
+  const canOpenList = computed(() => available.value && !preview.value && !!menu.getMenu('iot-user-edge-node-list'))
+  const canOpenGateway = computed(() => available.value && !preview.value && !!menu.getMenu('iot-user-edge-node-list/GatewayDetail'))
   const emptyDescription = computed(() => t(visionEnabled.value
     ? 'resourceDashboard.gatewayStatus.emptyDescription'
     : 'resourceDashboard.gatewayStatus.loadEmptyDescription'))
@@ -145,12 +145,12 @@ export function useGatewayStatus(info: Ref<ResourceInfo | undefined>, isEdit: Re
   onScopeDispose(() => { ++generation; clearTimeout(timer) })
 
   function openList() {
-    if (canOpenList.value) menu.jumpPage('iot-user-device-list', { query: { type: 'gateway' } })
+    if (canOpenList.value) menu.jumpPage('iot-user-edge-node-list')
   }
   /** 表格与排行共用真实目录身份校验，指标缺失不阻止查看节点详情。 */
   function openGateway(row: GatewayStatus) {
     if (!canOpenGateway.value || !gateways.value.some(item => item.id === row.id)) return
-    menu.jumpPage('iot-user-device-list/GatewayDetail', { params: { gatewayId: row.id }, query: { type: 'gateway' } })
+    menu.jumpPage('iot-user-edge-node-list/GatewayDetail', { params: { gatewayId: row.id } })
   }
   return { title, metric, tabs, rows, loading, error, partialError, refresh, available, emptyDescription,
     nodeCount, tableMode, tableRows, tableColumns, nodeSummary, canOpenList, canOpenGateway, openList, openGateway }

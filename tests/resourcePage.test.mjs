@@ -27,7 +27,7 @@ const module = { exports: {} }
 Function('module', 'exports', 'require', 'context', bundled.outputFiles[0].text)(module, module.exports, require, context)
 const { resolveResourcePageAccess: resolve, buildResourcePageLayout: layout, rangeOf, loadMessageTrend } = module.exports
 const granted = codes => [{ code: 'root', children: codes.map(code => ({ code })) }]
-const menus = ['iot-user-device-list', 'video/resources', 'algorithm-center', 'visualization/project', 'device/Product', 'data-collect', 'iot-card/CardManagement']
+const menus = ['iot-user-device-list', 'iot-user-edge-node-list', 'video/resources', 'algorithm-center', 'visualization/project', 'device/Product', 'data-collect', 'iot-card/CardManagement']
 const modules = ['device-manager-ui', 'jetlinks-media-ui', 'edge-master-ui', 'jetlinks-ai-ui', 'visualization-manager-ui', 'data-collector-ui', 'network-card-manager-ui']
 const access = (saas, codes = menus, installed = modules) => resolve({ edgeSupported: true, saas, menus: granted(codes), installed: name => installed.includes(name) })
 const ids = value => layout(value).flatMap(cell => cell.panels)

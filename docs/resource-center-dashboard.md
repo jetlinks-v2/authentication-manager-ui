@@ -287,7 +287,7 @@ SaaS 设备运维和视频监控由实际授权菜单装配，不匹配角色名
 
 接入现有菜单 `resources/Dashboard`、路径 `/resources/dashboard`。页面位于 `views/resources/Dashboard/index.vue`，由模块已有 `getModuleRoutesMap` 自动发现，不增加兼容路由或修改已下发菜单。页面交互使用 `editable=false`、`layoutEditable=true` 和按当前范围生成的 v6 `storageKey`：允许调整已有组件的位置和大小，布局保存在当前浏览器 localStorage，不显示画布设置、组件编辑、添加或删除入口。保留组件自身的时间/类型筛选、重试和快捷跳转，继续遵守 SaaS/私有化可见规则。外层页面负责滚动，画布不增加内层滚动条。
 
-快速开始仅复用目标页已有能力，不为快捷入口新增按钮或弹窗。边缘节点携带 `type=gateway` 进入统一设备列表对应分类，仅用于查看和管理，不触发新增弹层；物联设备以一次性 `action=create` 打开已有新增弹层；大屏进入可视化作品列表并打开已有创建弹窗，默认选择“大屏”。目标页消费创建动作后移除参数，避免刷新时重复打开。“接入视频”复用概览导航配置：私有化进入统一设备列表的 `type=video` 分类，SaaS 携带 `perspective=edge-node&action=access` 进入 `video/resources` 并打开接入提示；私有化采集器/物联网卡入口保持原有跳转。
+快速开始仅复用目标页已有能力，不为快捷入口新增按钮或弹窗。边缘节点通过 `iot-user-edge-node-list` 进入独立列表，仅用于查看和管理，不触发新增弹层；物联设备以一次性 `action=create` 打开已有新增弹层；大屏进入可视化作品列表并打开已有创建弹窗，默认选择“大屏”。目标页消费创建动作后移除参数，避免刷新时重复打开。“接入视频”复用概览导航配置：私有化进入统一设备列表的 `type=video` 分类，SaaS 携带 `perspective=edge-node&action=access` 进入 `video/resources` 并打开接入提示；私有化采集器/物联网卡入口保持原有跳转。
 
 入口配置位于 `visDashboard/ResourceCenter/hooks/useQuickStart.ts`；私有化视频入口由设备列表的 `type=video` 分类承接，SaaS 接入动作由 `jetlinks-media-ui/views/video/components/resources/useVideoGatewayNavigation.ts` 承接，展示组件只传递共享菜单目标。边缘节点入口不携带 `action=create`，其余创建入口继续沿用目标页已有能力。部署分流已由定向测试覆盖，浏览器交互、真实创建保存及私有化构建仍待人工验收。
 
@@ -515,7 +515,7 @@ const { catalog, dashboard, loading, errors } = useResourceDashboard(preview)
    - 因后端暂无视频播放统计真实接口，移除原先用于原型演示的模拟数据，统一直接展示 0；
    - 保持图表与时间切换器正常交互并渲染 0 刻度柱形，防止假数据引起业务歧义。
 8. **算法覆盖统计（AlgorithmCoverage）路由跳转与条目间距优化**：
-   - 卡片头部“算法配置”快捷入口跳转路由精准对齐至 `#/resources/devices/list/batch?type=gateway&gatewayScope=query`，在 `ResourceWidget.vue` 中调用 `menuStore.jumpPage('iot-user-device-list/Batch', { query: { type: 'gateway', gatewayScope: 'query' } })`；
+   - 卡片头部的“算法配置”优先进入算法中心，缺少该菜单时按授权进入独立的边缘节点列表。
    - 优化 `AlgorithmCoveragePanel.vue` 条目垂直布局：将原有的 `justify-content: space-around` 改为 `justify-content: flex-start` 并设置统一间距 `gap: 16px`，彻底解决条目数量较少（如仅有 1 种已配置算法 + 未配置算法共 2 项）时条目被过度拉伸分置顶部与底部、中间留下大面积空白的问题。
 
 ### 视觉任务运行状态排行
@@ -538,7 +538,7 @@ const { catalog, dashboard, loading, errors } = useResourceDashboard(preview)
 - 排行查询只含一个LAST指标，thingIds来自当前项目网关列表的全部分页，groupBy为thingId，按指标别名DESC排序，limit=10。名称、产品名称和在线状态来自业务目录。网关总体查询不带任务标签。
 - 节点状态与设备列表保持在线、离线、禁用三态；`notActive` 归为禁用，优先显示接口枚举文案。排行与少节点表格中离线为红色、禁用为灰色，两者均不查询当前指标、不参与排名，不能统一标为离线。SaaS 资源中心顶部边缘节点摘要也分别按原始 `state` 计数并展示三态，不能用总数减在线数作为离线数。
 - 复判排行取最近20分钟（覆盖5分钟采集周期，与云端staleAfter一致），系统指标取最近2分钟；查询时间不冒充最后采样时间。
-- 卡片仅展示排行，不再加载单网关历史趋势或轮换选中行。点击整行复用 `iot-user-device-list/GatewayDetail`，使用真实网关 ID 和 `type=gateway`，打开默认运行概览；右上“节点列表”使用 `iot-user-device-list?type=gateway`。预览、模块不可用或目标菜单缺失时禁止对应跳转。
+- 卡片仅展示排行，不再加载单网关历史趋势或轮换选中行。点击整行通过 `iot-user-edge-node-list/GatewayDetail` 和真实网关 ID 打开运行概览，右上“节点列表”使用 `iot-user-edge-node-list`。预览、模块不可用或目标菜单缺失时禁止对应跳转。
 - 单位按文档固定：复判积压为“条”，system.*.usage 为“%”。后端配置的系统点位直接映射既有使用率属性，前端不根据值小于1而自动乘100。
 - 聚合结果无采样时显示空态，请求失败提供重试。设计预览独立使用示例数据，不调用接口。
 - 专项验证：node modules/authentication-manager-ui/scripts/verify-gateway-status.cjs。覆盖四项请求契约、分页、单位、空值/零值、排行跳转、预览隔离、迟到响应、卸载与Vue编译。此验证使用契约响应模拟，不代表真实部署联调通过。

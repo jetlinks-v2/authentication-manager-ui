@@ -131,7 +131,7 @@ export const navigateWorkbenchSpace = (
   return false
 }
 
-/** 跳转到设备或边缘节点详情页；先校验设备列表菜单授权，网关复用 GatewayDetail + gatewayId。 */
+/** 跳转到设备或边缘节点详情页；仅跳转到对应的已授权路由。 */
 export const navigateWorkbenchDeviceDetail = (
   deviceId: string,
   isEdgeGateway: boolean,
@@ -139,14 +139,12 @@ export const navigateWorkbenchDeviceDetail = (
 ): boolean => {
   const menuStore = useMenuStore()
   const codes = grantedCodes ?? collectGrantedMenuCodes()
-  if (!hasGrantedWorkbenchTarget(WORKBENCH_TARGETS.devices, codes)) {
-    return false
-  }
-
-  if (isEdgeGateway && menuStore.getMenu('iot-user-device-list/GatewayDetail')) {
-    menuStore.jumpPage('iot-user-device-list/GatewayDetail', { params: { gatewayId: deviceId } })
+  if (isEdgeGateway) {
+    if (!codes.has('iot-user-edge-node-list') || !menuStore.getMenu('iot-user-edge-node-list/GatewayDetail')) return false
+    menuStore.jumpPage('iot-user-edge-node-list/GatewayDetail', { params: { gatewayId: deviceId } })
     return true
   }
+  if (!hasGrantedWorkbenchTarget(WORKBENCH_TARGETS.devices, codes)) return false
 
   if (menuStore.getMenu('device/Instance/Detail')) {
     menuStore.jumpPage('device/Instance/Detail', { params: { id: deviceId } })

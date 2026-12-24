@@ -33,7 +33,7 @@ function fixture(t, allowed = true, privateDeployment = false) {
     translations, privateDeployment, modules: ref({ edge:true, model:true, vision:true, collection:true, networkCards:true }),
     menu: {
       initialized: true, loading: false,
-      menuResultCache: [{ code: 'root', children: ['space/AreaManagement', 'iot-user-device-list', 'algorithm-center', 'machine-vision/VisualAlarm', 'application-center/ProjectApplication'].map(code => ({ code })) }],
+      menuResultCache: [{ code: 'root', children: ['space/AreaManagement', 'iot-user-edge-node-list', 'iot-user-device-list', 'algorithm-center', 'machine-vision/VisualAlarm', 'application-center/ProjectApplication'].map(code => ({ code })) }],
       getMenu: code => allowed && ({ code }),
       jumpPage: (...args) => jumps.push(args),
     },
@@ -56,9 +56,11 @@ test('the six prototype steps use their business actions and the confirmed menu 
   assert.deepEqual(guide.steps.value.map(step => step.actionText), ['去配置', '去接入', '去接入', '去配置', '去配置', '去创建'])
   const alarm = guide.steps.value.find(step => step.key === 'alarm')
   const application = guide.steps.value.find(step => step.key === 'application')
+  guide.handleAction(guide.steps.value.find(step => step.key === 'gateway'))
   guide.handleAction(alarm)
   guide.handleAction({ ...application, status: 'complete' })
   assert.deepEqual(jumps, [
+    ['iot-user-edge-node-list', { params: undefined, query: { action: 'create' } }],
     ['machine-vision/VisualAlarm', { params: undefined, query: undefined }],
     ['application-center/ProjectApplication', { params: undefined, query: undefined }],
   ])

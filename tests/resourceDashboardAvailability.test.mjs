@@ -69,7 +69,7 @@ async function fixture(saas = false) {
   const calls = []
   const menu = vue.reactive({
     initialized: true, loading: false,
-    menuResultCache: [{ code: 'root', children: ['iot-user-device-list', 'visualization/resource/model', 'algorithm-center', 'data-collect', 'iot-card/CardManagement'].map(code => ({ code })) }],
+    menuResultCache: [{ code: 'root', children: ['iot-user-edge-node-list', 'iot-user-device-list', 'visualization/resource/model', 'algorithm-center', 'data-collect', 'iot-card/CardManagement'].map(code => ({ code })) }],
     menusMap: new Map([['data-collect', {}], ['iot-card/CardManagement', {}], ['iot-user-device-list', {}]]),
     getMenu(code) { return this.menusMap.get(code) },
     jumpPage(...args) { calls.push({ navigation: args }) },
@@ -105,7 +105,7 @@ async function fixture(saas = false) {
 
 const tick = async () => { await vue.nextTick(); await new Promise(setImmediate) }
 const moduleIds = { edge: 'edge-master-ui', model: 'visualization-model-ui', vision: 'jetlinks-ai-ui', collection: 'data-collector-ui', networkCards: 'network-card-manager-ui' }
-const menuCodes = { edge: 'iot-user-device-list', model: 'visualization/resource/model', vision: 'algorithm-center', collection: 'data-collect', networkCards: 'iot-card/CardManagement' }
+const menuCodes = { edge: 'iot-user-edge-node-list', model: 'visualization/resource/model', vision: 'algorithm-center', collection: 'data-collect', networkCards: 'iot-card/CardManagement' }
 const flags = enabled => Object.fromEntries(Object.keys(moduleIds).map(key => [key, enabled.includes(key)]))
 
 test('private capabilities follow registration individually without backend probes', async () => {
@@ -312,7 +312,7 @@ test('gateway status makes no request without the edge module and rejects a late
 
 test('revoking SaaS gateway permission discards a late status response', async () => {
   const context = await fixture(true)
-  context.menu.menuResultCache = [{ code: 'iot-user-device-list' }, { code: 'algorithm-center' }]
+  context.menu.menuResultCache = [{ code: 'iot-user-edge-node-list' }, { code: 'algorithm-center' }]
   let finish
   context.gatewayLoad = metric => { context.calls.push({ gateway: metric }); return new Promise(resolve => { finish = resolve }) }
   const scope = vue.effectScope()
@@ -356,7 +356,8 @@ test('gateway queue is unavailable without vision and never requested, including
 test('gateway ranking navigates by a current row id and respects preview, module and menu guards', async () => {
   const context = await fixture()
   context.setModules('edge-master-ui', 'jetlinks-ai-ui')
-  context.menu.menusMap.set('iot-user-device-list/GatewayDetail', {})
+  context.menu.menusMap.set('iot-user-edge-node-list', {})
+  context.menu.menusMap.set('iot-user-edge-node-list/GatewayDetail', {})
   context.gatewayLoad = async metric => ({ gateways: [{ id: 'actual-id', name: 'Gateway', productName: 'Product', online: true,
     metrics: { [metric]: { property: metric, value: 42 } } }], unit: metric === 'queue' ? '条' : '%' })
   const scope = vue.effectScope(), edit = vue.ref(false)
@@ -368,16 +369,16 @@ test('gateway ranking navigates by a current row id and respects preview, module
   state.openGateway(state.rows.value[0])
   state.openList()
   assert.deepEqual(context.calls.filter(call => call.navigation).map(call => call.navigation), [
-    ['iot-user-device-list/GatewayDetail', { params: { gatewayId: 'actual-id' }, query: { type: 'gateway' } }],
-    ['iot-user-device-list', { query: { type: 'gateway' } }],
+    ['iot-user-edge-node-list/GatewayDetail', { params: { gatewayId: 'actual-id' } }],
+    ['iot-user-edge-node-list'],
   ])
   const count = context.calls.length
-  context.menu.menusMap.delete('iot-user-device-list/GatewayDetail')
-  context.menu.menusMap.delete('iot-user-device-list')
+  context.menu.menusMap.delete('iot-user-edge-node-list/GatewayDetail')
+  context.menu.menusMap.delete('iot-user-edge-node-list')
   state.openGateway(state.rows.value[0]); state.openList()
   assert.equal(context.calls.length, count)
-  context.menu.menusMap.set('iot-user-device-list/GatewayDetail', {})
-  context.menu.menusMap.set('iot-user-device-list', {})
+  context.menu.menusMap.set('iot-user-edge-node-list/GatewayDetail', {})
+  context.menu.menusMap.set('iot-user-edge-node-list', {})
   edit.value = true; await tick()
   state.openGateway(state.rows.value[0]); state.openList()
   assert.equal(context.calls.length, count)

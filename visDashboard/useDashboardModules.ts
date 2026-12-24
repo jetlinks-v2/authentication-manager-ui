@@ -13,9 +13,8 @@ export interface DashboardModules {
 
 const moduleRequirements = {
   model: { module: 'visualization-model-ui', menus: ['visualization/resource/model'] },
-  // 当前设备列表统一承载物联设备与边缘节点，不再使用旧的独立网关菜单。
-  // 与页面准入保留相同的已发布菜单编码；别名也必须来自服务端授权树。
-  edge: { module: 'edge-master-ui', menus: ['iot-user-device-list', 'iot-user/device/list'] },
+  // 边缘统计会查询节点目录和运行状态，不能用设备菜单推断授权。
+  edge: { module: 'edge-master-ui', menus: ['iot-user-edge-node-list'] },
   vision: { module: 'jetlinks-ai-ui', menus: ['algorithm-center', 'project/algorithm-center'] },
   collection: { module: 'data-collector-ui', menus: ['data-collect'] },
   networkCards: { module: 'network-card-manager-ui', menus: ['iot-card/CardManagement'] },

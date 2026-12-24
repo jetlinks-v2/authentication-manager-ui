@@ -380,7 +380,7 @@ test('workbenchNavigation 严格授权、告警传 recordId 分流、空间传 s
       'space/Situation',
       'space/AreaManagement',
       'iot-user-device-list',
-      'iot-user-device-list/GatewayDetail',
+      'iot-user-edge-node-list/GatewayDetail',
       'device/Instance/Detail',
     ])
     grantedTree = [{ code: 'iot-user/device/alarm' }, { code: 'machine-vision/VisualAlarm' }, { code: 'space/Situation' }]
@@ -403,9 +403,11 @@ test('workbenchNavigation 严格授权、告警传 recordId 分流、空间传 s
     assert.deepEqual(jumps[3], ['space/AreaManagement', { query: { space: 'sp-2' } }])
 
     // 边缘网关走 GatewayDetail + gatewayId，普通设备走 device/Instance/Detail + id
+    assert.equal(nav.navigateWorkbenchDeviceDetail('gw-1', true), false)
+    grantedTree.push({ code: 'iot-user-edge-node-list' })
     assert.equal(nav.navigateWorkbenchDeviceDetail('gw-1', true), true)
     assert.equal(nav.navigateWorkbenchDeviceDetail('dev-1', false), true)
-    assert.deepEqual(jumps[4], ['iot-user-device-list/GatewayDetail', { params: { gatewayId: 'gw-1' } }])
+    assert.deepEqual(jumps[4], ['iot-user-edge-node-list/GatewayDetail', { params: { gatewayId: 'gw-1' } }])
     assert.deepEqual(jumps[5], ['device/Instance/Detail', { params: { id: 'dev-1' } }])
 
     // 每次点击重新检查按钮，不把工作台渲染时的权限当作跳转授权。

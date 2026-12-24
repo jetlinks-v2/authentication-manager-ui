@@ -14,7 +14,7 @@ const deviceDetailRoutes = new Set([
 
 /** 设备与边缘网关使用各自详情路由中的资源身份，其他详情的 id 不作为设备查询。 */
 export function resourceFromRecentVisit(visit: RecentVisit, routeName = visit.menuCode): RecentVisitResource | undefined {
-  const kind = routeName === 'iot-user-device-list/GatewayDetail' ? 'gateway'
+  const kind = routeName === 'iot-user-edge-node-list/GatewayDetail' ? 'gateway'
     : deviceDetailRoutes.has(routeName) ? 'device' : undefined
   if (!kind) return undefined
   const params = visit.target.params

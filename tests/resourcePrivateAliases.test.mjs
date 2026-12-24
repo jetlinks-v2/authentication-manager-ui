@@ -20,7 +20,7 @@ const mod = { exports: {} }
 Function('module', 'exports', 'require', 'context', result.outputFiles[0].text)(mod, mod.exports, require, context)
 test('published device and AI menu aliases give page and shared panels consistent authorization', () => {
   for (const device of ['iot-user-device-list', 'iot-user/device/list']) for (const ai of ['algorithm-center', 'project/algorithm-center']) {
-    context.menu.menuResultCache = [{ code: 'root', children: [device, ai, 'video/resources'].map(code => ({ code })) }]
+    context.menu.menuResultCache = [{ code: 'root', children: [device, ai, 'iot-user-edge-node-list', 'video/resources'].map(code => ({ code })) }]
     const shared = mod.exports.getDashboardModules()
     const page = mod.exports.resolveResourcePageAccess({ edgeSupported: true, saas: false, menus: context.menu.menuResultCache, installed: name => context.installed.includes(name) })
     assert.equal(shared.edge, true)
@@ -28,7 +28,7 @@ test('published device and AI menu aliases give page and shared panels consisten
     assert.equal(page.edge, shared.edge)
     assert.equal(page.vision, shared.edge && shared.vision && page.video)
   }
-  context.menu.menuResultCache = [{ code: 'iot-user/device/list/detail' }, { code: 'project/algorithm-center/detail' }]
+  context.menu.menuResultCache = [{ code: 'iot-user-device-list' }, { code: 'iot-user/device/list' }, { code: 'iot-user/device/list/detail' }, { code: 'project/algorithm-center/detail' }]
   assert.equal(mod.exports.getDashboardModules().edge, false)
   assert.equal(mod.exports.getDashboardModules().vision, false)
   const page = mod.exports.resolveResourcePageAccess({ edgeSupported: true, saas: false, menus: context.menu.menuResultCache, installed: name => context.installed.includes(name) })

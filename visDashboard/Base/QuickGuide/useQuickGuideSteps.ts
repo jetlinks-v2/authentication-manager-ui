@@ -65,7 +65,7 @@ export function useQuickGuideSteps(isEdit: () => boolean, polling?: ReturnType<t
         title: t('packages.ProjectHome.QuickGuide_step1'),
         description: t('packages.ProjectHome.QuickGuide_step1_desc'),
         actionText: t('packages.ProjectHome.QuickGuide_step1_action'),
-        target: { ...HOME_TARGETS.gateway, query: { type: 'gateway', action: 'create' } },
+        target: { ...HOME_TARGETS.gateway, query: { action: 'create' } },
       },
       {
         key: 'device',
