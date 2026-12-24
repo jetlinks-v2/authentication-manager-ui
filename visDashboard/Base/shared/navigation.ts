@@ -11,7 +11,7 @@ export const HOME_TARGETS: Record<string, HomeTarget> = {
   // 普通设备入口进入“全部”，不通过查询参数给目标页增设分类。
   devices: { menus: ['iot-user-device-list', 'iot-user/device/list'] },
   addDevice: { menus: ['iot-user-device-list'], query: { action: 'create' } },
-  video: { menus: ['video/resources', 'media/Device', 'video/live'] },
+  video: { menus: ['video/resources', 'media/Device', 'media/SplitScreen', 'video/live'] },
   addVideo: addVideoTarget,
   gateway: { menus: ['iot-user-edge-node-list'] },
   createApplication: { menus: ['application-center/ProjectApplication'], query: { action: 'create' } },

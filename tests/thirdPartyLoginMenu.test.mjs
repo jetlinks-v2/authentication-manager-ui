@@ -22,7 +22,7 @@ test('third-party login is a distinct Open & Integrate menu route', () => {
   const found = find('system/ThirdPartyLogin')
   assert.equal(found?.parent?.code, 'application-center')
   assert.equal(found?.item?.id, 'system-third-party-login')
-  assert.equal(found?.item?.owner, 'cloud')
+  assert.equal(found?.item?.owner, 'iot')
   assert.equal(found?.item?.url, '/system/third-party-login')
 })
 

@@ -150,7 +150,7 @@ test('single authorized video includes the offline plugin channel in its totals 
     ['fixed-media', 'privateOverview.videoProvider.fixed-media', 0],
     ['other', 'privateOverview.videoProvider.other', 1],
   ])
-  assert.deepEqual(row.target.menus, ['video/resources', 'media/Device', 'video/live'])
+  assert.deepEqual(row.target.menus, ['video/resources', 'media/Device', 'media/SplitScreen', 'video/live'])
   assert.deepEqual(c.calls, [{ videoBreakdown: true }])
 })
 
@@ -160,7 +160,7 @@ test('video breakdown failure remains unknown and does not request unauthorized 
   const [row] = await c.api.loadSaasResourceRows()
   assert.equal(row.failed, true); assert.equal(row.value, undefined)
   assert.ok(!row.breakdown || row.breakdown.every(item => item.value === undefined))
-  assert.deepEqual(row.target.menus, ['video/resources', 'media/Device', 'video/live'])
+  assert.deepEqual(row.target.menus, ['video/resources', 'media/Device', 'media/SplitScreen', 'video/live'])
   assert.deepEqual(c.calls, [{ videoBreakdown: true }])
 })
 
@@ -171,7 +171,7 @@ test('multiple authorized resources use the same aggregate data without showing 
     { id: 'media-plugin', total: 1, online: 0 },
   ] }
   const rows = byId(await c.api.loadSaasResourceRows())
-  assert.deepEqual(rows.video.target.menus, ['video/resources', 'media/Device', 'video/live'])
+  assert.deepEqual(rows.video.target.menus, ['video/resources', 'media/Device', 'media/SplitScreen', 'video/live'])
   assert.equal(rows.video.value, 18)
   assert.deepEqual(rows.video.statuses.map(status => status.value), [9, 9])
   assert.equal(rows.video.breakdown, undefined)

@@ -64,7 +64,7 @@ export const WORKBENCH_TARGETS = {
     menus: ['device/Product'],
   },
   video: {
-    menus: ['video/resources', 'media/Device', 'video/live'],
+    menus: ['video/resources', 'media/Device', 'media/SplitScreen', 'video/live'],
   },
   addVideoSaas: {
     menus: ['video/resources'],

@@ -45,7 +45,7 @@ const handleMenu = (menus: any[]): any[] => menus
     ...item,
     children: item.children ? handleMenu(item.children) : undefined,
     options: { appName: p.id || p.name, ...item.options },
-    runtime: ['cloud', 'app'].includes(item.owner)
+    runtime: ['iot', 'app'].includes(item.owner)
   }))
 
 export default () => {
