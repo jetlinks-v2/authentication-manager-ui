@@ -70,8 +70,40 @@
           <CredentialPanel v-if="activeTab === 'basic'" :key="application.id" :application-id="application.id" :active="true" compact>
             <template #applicationFields>
               <a-descriptions-item :label="$t('ThirdPartyApplication.links.address')">
-                <ThirdPartyLinkField :application="application" :can-save="canSaveLinks"
+                <ThirdPartyLinkField :application="application" :can-save="canSaveConfiguration"
                   :busy="saving || textSaving" :save="saveLinks" />
+              </a-descriptions-item>
+              <a-descriptions-item>
+                <template #label>
+                  {{ $t('ThirdPartyApplication.oauth.title') }}
+                  <a-tooltip :title="$t('ThirdPartyApplication.oauth.hint')">
+                    <AIcon type="InfoCircleOutlined" tabindex="0" :aria-label="$t('ThirdPartyApplication.oauth.hint')" />
+                  </a-tooltip>
+                </template>
+                <a-space v-if="canSaveConfiguration" align="center" wrap>
+                  <a-switch :checked="authorizationEnabled" :aria-label="$t('ThirdPartyApplication.oauth.allow')"
+                    :aria-describedby="redirectBlocksToggle ? 'oauth-redirect-hint' : undefined"
+                    :disabled="saving || textSaving || redirectBlocksToggle"
+                    @change="saveAuthorization({ enabled: $event === true })" />
+                  <a-typography-text v-if="redirectBlocksToggle" id="oauth-redirect-hint" type="secondary" role="status">
+                    {{ $t(redirectInput?.dirty ? 'ThirdPartyApplication.oauth.unsaved' : 'ThirdPartyApplication.oauth.required') }}
+                  </a-typography-text>
+                </a-space>
+                <a-badge v-else :status="authorizationEnabled ? 'success' : 'default'"
+                  :text="$t(authorizationEnabled ? 'ThirdPartyApplication.project.state.enabled' : 'ThirdPartyApplication.project.state.disabled')" />
+              </a-descriptions-item>
+              <a-descriptions-item :label="$t('ThirdPartyApplication.oauth.redirect')">
+                <InputEditable v-if="canSaveConfiguration" ref="redirectInput" :value="redirectUri" trigger="text" size="small" save-feedback
+                  :label="$t('ThirdPartyApplication.oauth.redirect')" :placeholder="$t('ThirdPartyApplication.links.placeholder')"
+                  :disabled="saving || textSaving" :save="saveRedirect"
+                  :error="invalidRedirect ? $t('ThirdPartyApplication.oauth.invalid') : ''"
+                  @input="invalidRedirect = false" @dirty-change="invalidRedirect = false">
+                  <template #action="{ editing }">
+                    <a-typography-text v-if="redirectUri && !editing" :copyable="{ text: redirectUri }" />
+                  </template>
+                </InputEditable>
+                <a-typography-text v-else-if="redirectUri" :content="redirectUri" copyable>{{ redirectUri }}</a-typography-text>
+                <span v-else>-</span>
               </a-descriptions-item>
             </template>
           </CredentialPanel>
@@ -87,7 +119,7 @@
   </j-page-container>
 </template>
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
@@ -95,6 +127,7 @@ import PageBack from '@jetlinks-web-core/components/PageBack/index.vue'
 import DetailHeader from '@jetlinks-web-core/components/DetailHeader/index.vue'
 import DetailMetaItem from '@jetlinks-web-core/components/DetailMetaItem'
 import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
+import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.vue'
 import { useDirectDetail, type ApplicationTextField } from './useDirectDetail'
 import { apiState } from '../applicationUtils'
 import { formatTime } from '../integrationUtils'
@@ -103,14 +136,35 @@ import SubscriptionPanel from '../components/SubscriptionPanel.vue'
 import GrantPanel from './GrantPanel.vue'
 import AccessGuide from './AccessGuide.vue'
 import AccessDebug from './AccessDebug.vue'
-import { applicationDetailPoint } from './thirdPartyLinks'
+import { applicationDetailPoint, validLink } from './thirdPartyLinks'
 import ThirdPartyLinkDialog from './ThirdPartyLinkDialog.vue'
 import ThirdPartyLinkField from './ThirdPartyLinkField.vue'
 import CallLogs from './CallLogs.vue'
 
 defineOptions({ name: 'DirectThirdPartyDetail' })
 const { t: $t } = useI18n()
-const { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveLinks, saveLinks, toggle, remove } = useDirectDetail()
+const { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveConfiguration, saveLinks, saveAuthorization, toggle, remove } = useDirectDetail()
+const userAuthorization = computed(() => application.value?.configurations?.userAuthorization)
+const authorizationEnabled = computed(() => !!userAuthorization.value?.enabled)
+const redirectUri = computed(() => userAuthorization.value?.redirectUri || '')
+const redirectInput = ref<InstanceType<typeof InputEditable>>()
+const invalidRedirect = ref(false)
+const redirectBlocksToggle = computed(() =>
+  redirectInput.value?.dirty || (!authorizationEnabled.value && !validRedirect(redirectUri.value))
+)
+
+function validRedirect(url: string) {
+  return validLink(url) && !url.includes('#')
+}
+
+async function saveRedirect(value: string) {
+  const url = value.trim()
+  invalidRedirect.value = url ? !validRedirect(url) : authorizationEnabled.value
+  if (invalidRedirect.value) return false
+  if (url === redirectUri.value) return true
+  return saveAuthorization({ redirectUri: url })
+}
+
 const showPlatforms = ref(false)
 watch(() => application.value?.id, () => { showPlatforms.value = false })
 const [DefineTextFeedback, TextFeedback] = createReusableTemplate<{ field: ApplicationTextField }>()
