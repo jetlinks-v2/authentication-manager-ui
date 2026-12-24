@@ -106,12 +106,31 @@ export const useDirectDetail = () => {
     if (!changes.length || changes.some(link => link.url && !validLink(link.url))) return false
     return saveConfigurations(latest => mergeLinks(latest, changes))
   }
-  const saveAuthorization = (change: Partial<UserAuthorization>) =>
-    saveConfigurations(latest => ({
+  const authorizationSnapshot = (value?: ApiApplication): UserAuthorization => ({
+    enabled: !!value?.configurations?.userAuthorization?.enabled,
+    redirectUri: value?.configurations?.userAuthorization?.redirectUri || '',
+  })
+  const sameAuthorization = (left: UserAuthorization, right: UserAuthorization) =>
+    left.enabled === right.enabled && (left.redirectUri || '') === (right.redirectUri || '')
+  const saveAuthorization = (change: Partial<UserAuthorization>) => {
+    const expectedAuthorization = authorizationSnapshot(application.value)
+    return saveConfigurations(latest => ({
       ...latest.configurations,
       userAuthorization: { enabled: false, ...latest.configurations?.userAuthorization, ...change },
-    }))
-  const saveConfigurations = async (merge: (latest: ApiApplication) => NonNullable<ApiApplication['configurations']>) => {
+    }), expectedAuthorization)
+  }
+  const assertSuccessful = (response: unknown) => {
+    const value = response && typeof response === 'object' && 'data' in response
+      && response.data && typeof response.data === 'object' ? response.data : response
+    if (value && typeof value === 'object' && 'success' in value && value.success === false) {
+      const message = 'message' in value && typeof value.message === 'string' ? value.message : 'ThirdPartyApplication.requestError'
+      throw new Error(message)
+    }
+  }
+  const saveConfigurations = async (
+    merge: (latest: ApiApplication) => NonNullable<ApiApplication['configurations']>,
+    expectedAuthorization?: UserAuthorization,
+  ) => {
     if (!canSaveConfiguration.value) return false
     const current = generation
     return mutate(async id => {
@@ -121,8 +140,16 @@ export const useDirectDetail = () => {
         throw new Error('ThirdPartyApplication.direct.notFound')
       }
       if (!canSaveConfiguration.value || current !== generation) throw new Error('ThirdPartyApplication.detailLoadError')
+      if (expectedAuthorization && !sameAuthorization(expectedAuthorization, authorizationSnapshot(latest))) {
+        if (application.value) application.value.configurations = latest.configurations
+        throw new Error('ThirdPartyApplication.oauth.conflict')
+      }
       const configurations = merge(latest)
-      await updateApiApplication(id, { configurations })
+      const authorization = configurations.userAuthorization
+      if (authorization?.enabled && (!authorization.redirectUri || !validLink(authorization.redirectUri) || authorization.redirectUri.includes('#'))) {
+        throw new Error('ThirdPartyApplication.oauth.required')
+      }
+      assertSuccessful(await updateApiApplication(id, { configurations }))
       return configurations
     }, configurations => {
       if (application.value) application.value.configurations = configurations

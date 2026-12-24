@@ -3427,6 +3427,7 @@
   "ProjectApplication.role.permissionLoadFailed": "メニューの権限の読み込みに失敗しました。再試行してください。",
   "ProjectApplication.role.excludedMenus": "次のページは、テンプレートのアセット権限が付与可能な範囲を超えているため、権限の対象から除外されました：{names}",
   "ThirdPartyApplication.oauth.title": "OAuth2 ユーザー認可",
+  "ThirdPartyApplication.oauth.conflict": "認可設定が別の操作で変更されました。最新の URI とスイッチを確認して再試行してください。",
   "ThirdPartyApplication.oauth.required": "認可を有効にするには、下のリダイレクト URI を入力して保存してください。",
   "ThirdPartyApplication.oauth.unsaved": "Enter キーでリダイレクト URI を保存するか、Esc キーで編集を取り消してください。",
   "ThirdPartyApplication.oauth.allow": "ユーザー認可を許可",

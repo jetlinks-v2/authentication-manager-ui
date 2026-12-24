@@ -3410,6 +3410,7 @@
   "ProjectApplication.role.permissionLoadFailed": "Failed to load menu permissions. Please retry.",
   "ProjectApplication.role.excludedMenus": "These pages were excluded because their template asset permissions exceed your grantable scope: {names}",
   "ThirdPartyApplication.oauth.title": "OAuth2 user authorization",
+  "ThirdPartyApplication.oauth.conflict": "The authorization settings changed elsewhere. Review the latest URI and switch, then try again.",
   "ThirdPartyApplication.oauth.required": "Save a valid redirect URI below to enable authorization.",
   "ThirdPartyApplication.oauth.unsaved": "Press Enter to save the redirect URI or Esc to cancel.",
   "ThirdPartyApplication.oauth.allow": "Allow user authorization",

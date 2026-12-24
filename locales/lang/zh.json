@@ -3497,6 +3497,7 @@
   "ProjectApplication.role.permissionLoadFailed": "菜单权限加载失败，请重试",
   "ProjectApplication.role.excludedMenus": "以下页面的模板资产权限超出当前可授权范围，已从授权范围排除：{names}",
   "ThirdPartyApplication.oauth.title": "OAuth2 用户授权",
+  "ThirdPartyApplication.oauth.conflict": "授权配置已被其他操作修改，请核对最新地址和开关后重试",
   "ThirdPartyApplication.oauth.required": "请先填写下方的回调地址，保存后即可启用",
   "ThirdPartyApplication.oauth.unsaved": "请按回车保存回调地址，或按 Esc 取消编辑",
   "ThirdPartyApplication.oauth.allow": "允许用户授权",
