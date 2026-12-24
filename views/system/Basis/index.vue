@@ -5,6 +5,7 @@
         <RegistryComponent page-code="system/basis" code="basic">
           <BasicForm key="basic" />
         </RegistryComponent>
+        <LoginSettings />
       </main>
     </FullPage>
   </j-page-container>
@@ -12,6 +13,7 @@
 
 <script setup lang="ts">
 import BasicForm from './Form.vue'
+import LoginSettings from './components/LoginSettings.vue'
 
 defineOptions({ name: 'Basis' })
 </script>
