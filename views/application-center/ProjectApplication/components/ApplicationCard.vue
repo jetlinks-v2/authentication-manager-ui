@@ -7,7 +7,7 @@
     <template #cover>
       <a-image
         class="application-card__cover"
-        :src="cover"
+        :src="getFileReadUrl(cover)"
         :fallback="defaultCover"
         :alt="item.application.name"
         :preview="false"
@@ -70,6 +70,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultCover from '@authentication-manager-ui/assets/application-cover.png'

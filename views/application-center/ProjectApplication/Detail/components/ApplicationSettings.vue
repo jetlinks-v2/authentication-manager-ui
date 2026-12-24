@@ -15,7 +15,7 @@
                 :custom-request="uploadByRequest"
                 @upload-change="handleImageUploadChange"
               >
-                <img :src="imageModel" :alt="application.name" class="application-image-preview" />
+                <img :src="getFileReadUrl(imageModel)" :alt="application.name" class="application-image-preview" />
               </FileUpload>
               <div v-if="imageUploading" class="application-image-loading">
                 <AIcon type="LoadingOutlined" />
@@ -25,7 +25,7 @@
           </div>
           <div v-else class="application-icon">
             <a-image
-              :src="visibleImage || defaultCover"
+              :src="getFileReadUrl(visibleImage) || defaultCover"
               :fallback="defaultCover"
               :alt="application.name"
               :preview="false"
@@ -106,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import type { PropType } from 'vue'
 import { computed, reactive, ref, watch } from 'vue'
 import type { FormInstance } from 'ant-design-vue'

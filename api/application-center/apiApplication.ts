@@ -24,6 +24,11 @@ export interface ApiServerConfig {
   options?: Record<string, unknown>
 }
 
+export interface UserAuthorization {
+  enabled: boolean
+  redirectUri?: string
+}
+
 export interface ApiApplication {
   id: string
   name: string
@@ -31,7 +36,7 @@ export interface ApiApplication {
   provider?: string
   integrationModes?: Array<string | EnumValue>
   apiServer?: ApiServerConfig
-  configurations?: Record<string, unknown>
+  configurations?: Record<string, unknown> & { userAuthorization?: UserAuthorization }
   state?: string | EnumValue
   createTime?: number
   creatorId?: string

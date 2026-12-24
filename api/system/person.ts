@@ -167,7 +167,7 @@ export const deletePersonQualification = (id: string) =>
 
 export async function downloadPersonQualificationAttachment(id: string) {
   // Use the authenticated file request and the stored ID so legacy URLs and access keys stay out of the browser link.
-  const response: unknown = await api.get(`/file/${encodeURIComponent(id)}`, { attachment: true }, {
+  const response: unknown = await api.get('/file/_read', { fileId: id, attachment: true }, {
     ...requestOptions, responseType: 'blob',
   })
   if (!(response instanceof Blob)) throw new Error('Unable to read the qualification attachment')

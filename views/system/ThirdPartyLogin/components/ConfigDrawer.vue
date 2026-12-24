@@ -27,7 +27,7 @@
       <a-form-item :label="$t('ThirdPartyLogin.icon')" name="logoUrl">
         <div class="icon-control-row">
           <div class="icon-preview" :class="`icon-preview--${draft.method}`">
-            <img :src="draft.logoUrl || methodIcons[draft.method]" alt="" />
+            <img :src="getFileReadUrl(draft.logoUrl) || methodIcons[draft.method]" alt="" />
           </div>
           <a-upload
             accept="image/png,image/svg+xml"
@@ -54,6 +54,10 @@
         <span>{{ $t('ThirdPartyLogin.showOnLogin') }}</span>
       </div>
       <UserCreationFields :draft="draft" />
+      <div v-if="draft.method === 'oauth2'" class="login-entry-switch">
+        <a-switch v-model:checked="draft.customCallbackParams" :aria-label="$t('ThirdPartyLogin.customCallbackParams')" />
+        <span>{{ $t('ThirdPartyLogin.customCallbackParams') }}</span>
+      </div>
       <a-form-item class="callback-field" :label="$t('ThirdPartyLogin.callbackAddress')">
         <div class="callback-row">
           <a-input
@@ -65,7 +69,9 @@
             {{ $t('ThirdPartyLogin.copy') }}
           </a-button>
         </div>
-        <div class="form-help">{{ $t('ThirdPartyLogin.callbackHint') }}</div>
+        <div class="form-help">
+          {{ $t(draft.method === 'oauth2' ? 'ThirdPartyLogin.oauth2CallbackHint' : 'ThirdPartyLogin.callbackHint') }}
+        </div>
       </a-form-item>
     </a-form>
     <template #foot>
@@ -81,7 +87,7 @@
 import { computed, nextTick, reactive, ref, watch, type PropType } from 'vue'
 import { message, type FormInstance, type UploadChangeParam, type UploadProps } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { fileUpload } from '@jetlinks-web-core/api/comm'
+import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import ProviderFields from './ProviderFields.vue'
 import UserCreationFields from './UserCreationFields.vue'
 import { copyText } from '../clipboard'

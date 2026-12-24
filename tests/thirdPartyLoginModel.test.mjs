@@ -36,6 +36,29 @@ test('only exposes login methods backed by existing providers', () => {
   assert.equal('syncOrganization' in draft, false)
 })
 
+test('OAuth2 callback parameters default off for new applications and on for legacy records', () => {
+  const draft = createDraft('oauth2')
+  assert.equal(draft.customCallbackParams, false)
+  assert.equal(toApplicationPayload(draft).sso.configuration.oauth2.customCallbackParams, false)
+  const legacy = {
+    id: 'legacy', provider: 'third-party', name: 'Example',
+    sso: { configuration: { type: 'oauth2', oauth2: { tokenRequestType: 'POST_URI' } } },
+  }
+  const editing = fromApplication(legacy)
+  assert.equal(editing.customCallbackParams, true)
+  for (const enabled of [true, false]) {
+    const payload = toApplicationPayload({ ...editing, customCallbackParams: enabled }, legacy)
+    assert.equal(payload.sso.configuration.oauth2.customCallbackParams, enabled)
+    assert.equal(payload.sso.configuration.oauth2.tokenRequestType, 'POST_URI')
+    assert.equal(fromApplication(payload).customCallbackParams, enabled)
+  }
+  for (const method of ['wechat', 'dingtalk']) {
+    const payload = toApplicationPayload(createDraft(method))
+    assert.equal('oauth2' in payload.sso.configuration, false)
+    assert.equal(JSON.stringify(payload).includes('customCallbackParams'), false)
+  }
+})
+
 test('method-specific identifiers use backend fields', () => {
   assert.equal(identifierOf({ ...createDraft('wechat'), appId: 'wx-1' }), 'wx-1')
   assert.equal(identifierOf({ ...createDraft('dingtalk'), appKey: 'ding-1' }), 'ding-1')

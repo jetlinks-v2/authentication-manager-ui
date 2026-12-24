@@ -13,7 +13,7 @@
             >
                 <div class="upload-image-content" :style="props.style">
                     <template v-if="imageUrl">
-                        <img :src="imageUrl" width="100%" class="upload-image" />
+                        <img :src="getFileReadUrl(imageUrl)" width="100%" class="upload-image" />
                         <div v-if="imageUrl === defaultValue" class="upload-image-mask">{{ $t('ApplyList.MUpload.561504-0') }}</div>
                         <div v-else @click.stop="onDelete" class="upload-image-mask">{{ $t('ApplyList.MUpload.561504-1') }}</div>
                     </template>
@@ -43,7 +43,7 @@
 
 <script lang="ts" setup>
 import { UploadProps } from 'ant-design-vue';
-import { FileStaticPath } from '@jetlinks-web-core/api/comm';
+import { FileStaticPath, getFileReadUrl } from '@jetlinks-web-core/api/comm';
 import { getUploadHeaders, onlyMessage } from '@jetlinks-web-core/utils/comm'
 import { getBase64ByImg } from '@jetlinks-web/utils'
 import { CSSProperties } from 'vue';

@@ -23,7 +23,7 @@
                 />
             </div>
             <div v-else>
-                <a-avatar :src="urlValue[item.value] || defaultImg[item.value]" shape="square" :size="64" />
+                <a-avatar :src="getFileReadUrl(urlValue[item.value]) || defaultImg[item.value]" shape="square" :size="64" />
             </div>
             <j-ellipsis style="margin-top: 0.5rem">{{ item.label }}</j-ellipsis>
         </div>
@@ -31,6 +31,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm';
 import { PropType } from 'vue';
 import MUpload from './MUpload.vue';
 import {systemImg} from "@authentication-manager-ui/assets";

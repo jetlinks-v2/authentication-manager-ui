@@ -56,7 +56,7 @@
                   <template #bodyCell="{ column, record }">
                     <template v-if="column.key === 'name'">
                       <div class="entry-name">
-                        <a-avatar shape="square" :size="36" :src="record.logoUrl || methodIcons[record.method as LoginMethod]" />
+                        <a-avatar shape="square" :size="36" :src="getFileReadUrl(record.logoUrl) || methodIcons[record.method as LoginMethod]" />
                         <div class="entry-copy">
                           <strong>{{ record.name }}</strong>
                         </div>
@@ -145,6 +145,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

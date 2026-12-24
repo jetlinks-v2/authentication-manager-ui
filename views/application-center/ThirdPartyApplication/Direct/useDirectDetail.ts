@@ -6,7 +6,7 @@ import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { mergeLinks, validLink, type ThirdPartyLink } from './thirdPartyLinks'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { deleteApiApplication, getApiApplication, updateApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
-import type { ApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
+import type { ApiApplication, UserAuthorization } from '@authentication-manager-ui/api/application-center/apiApplication'
 import { apiState, applicationError, responseBody } from '../applicationUtils'
 import type { AccessDebugMode, ApplicationLogFilter } from './accessDebugUtils'
 
@@ -16,7 +16,7 @@ export const useDirectDetail = () => {
   const route = useRoute()
   const menu = useMenuStore()
   const auth = useAuthStore()
-  const canSaveLinks = computed(() => auth.hasPermission('application-center/ThirdPartyApplication:save'))
+  const canSaveConfiguration = computed(() => auth.hasPermission('application-center/ThirdPartyApplication:save'))
   const { t } = useI18n()
   const application = ref<ApiApplication>()
   const loading = ref(false)
@@ -103,7 +103,35 @@ export const useDirectDetail = () => {
     } finally { if (current === generation) saving.value = false }
   }
   const saveLinks = async (changes: ThirdPartyLink[]) => {
-    if (!canSaveLinks.value || !changes.length || changes.some(link => link.url && !validLink(link.url))) return false
+    if (!changes.length || changes.some(link => link.url && !validLink(link.url))) return false
+    return saveConfigurations(latest => mergeLinks(latest, changes))
+  }
+  const authorizationSnapshot = (value?: ApiApplication): UserAuthorization => ({
+    enabled: !!value?.configurations?.userAuthorization?.enabled,
+    redirectUri: value?.configurations?.userAuthorization?.redirectUri || '',
+  })
+  const sameAuthorization = (left: UserAuthorization, right: UserAuthorization) =>
+    left.enabled === right.enabled && (left.redirectUri || '') === (right.redirectUri || '')
+  const saveAuthorization = (change: Partial<UserAuthorization>) => {
+    const expectedAuthorization = authorizationSnapshot(application.value)
+    return saveConfigurations(latest => ({
+      ...latest.configurations,
+      userAuthorization: { enabled: false, ...latest.configurations?.userAuthorization, ...change },
+    }), expectedAuthorization)
+  }
+  const assertSuccessful = (response: unknown) => {
+    const value = response && typeof response === 'object' && 'data' in response
+      && response.data && typeof response.data === 'object' ? response.data : response
+    if (value && typeof value === 'object' && 'success' in value && value.success === false) {
+      const message = 'message' in value && typeof value.message === 'string' ? value.message : 'ThirdPartyApplication.requestError'
+      throw new Error(message)
+    }
+  }
+  const saveConfigurations = async (
+    merge: (latest: ApiApplication) => NonNullable<ApiApplication['configurations']>,
+    expectedAuthorization?: UserAuthorization,
+  ) => {
+    if (!canSaveConfiguration.value) return false
     const current = generation
     return mutate(async id => {
       // PUT 整体替换 configurations，保存前读取最新配置，避免覆盖其他页面更新的授权。
@@ -111,9 +139,17 @@ export const useDirectDetail = () => {
       if (!latest || latest.id !== id || latest.provider !== 'api-application') {
         throw new Error('ThirdPartyApplication.direct.notFound')
       }
-      if (!canSaveLinks.value || current !== generation) throw new Error('ThirdPartyApplication.detailLoadError')
-      const configurations = mergeLinks(latest, changes)
-      await updateApiApplication(id, { configurations })
+      if (!canSaveConfiguration.value || current !== generation) throw new Error('ThirdPartyApplication.detailLoadError')
+      if (expectedAuthorization && !sameAuthorization(expectedAuthorization, authorizationSnapshot(latest))) {
+        if (application.value) application.value.configurations = latest.configurations
+        throw new Error('ThirdPartyApplication.oauth.conflict')
+      }
+      const configurations = merge(latest)
+      const authorization = configurations.userAuthorization
+      if (authorization?.enabled && (!authorization.redirectUri || !validLink(authorization.redirectUri) || authorization.redirectUri.includes('#'))) {
+        throw new Error('ThirdPartyApplication.oauth.required')
+      }
+      assertSuccessful(await updateApiApplication(id, { configurations }))
       return configurations
     }, configurations => {
       if (application.value) application.value.configurations = configurations
@@ -132,5 +168,5 @@ export const useDirectDetail = () => {
     logFilter.value = undefined
     void load()
   }, { immediate: true })
-  return { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveLinks, saveLinks, toggle, remove }
+  return { application, loading, saving, textSaving, textState, error, form, activeTab, tabOptions, debugMode, logFilter, openDebug, openLogs, load, back, saveText, canSaveConfiguration, saveLinks, saveAuthorization, toggle, remove }
 }

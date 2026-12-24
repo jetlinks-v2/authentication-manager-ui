@@ -1,11 +1,12 @@
 <template>
   <div v-if="src" class="basis-image-preview" :class="`basis-image-preview--${size}`">
-    <img :src="src" :alt="alt" />
+    <img :src="getFileReadUrl(src)" :alt="alt" />
   </div>
   <span v-else class="basis-field-placeholder">{{ placeholder }}</span>
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 withDefaults(defineProps<{
   src?: string
   alt?: string

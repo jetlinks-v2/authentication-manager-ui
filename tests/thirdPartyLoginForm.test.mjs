@@ -10,7 +10,7 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 
 const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const { outputFiles } = await build({
-  entryPoints: [new URL('../views/system/ThirdPartyLogin/components/ConfigDrawer.vue', import.meta.url).pathname],
+  entryPoints: [fileURLToPath(new URL('../views/system/ThirdPartyLogin/components/ConfigDrawer.vue', import.meta.url))],
   bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{
     name: 'login-drawer-boundaries',
@@ -29,7 +29,7 @@ const { outputFiles } = await build({
           : path === '@jetlinks-web-core/locales' ? 'export default { global: { t: key => key } }'
           : path === 'ant-design-vue' ? 'export const message = { success() {}, error() {} }'
             : path === '../methodIcons' ? 'export const methodIcons = {}'
-              : 'export const fileUpload = () => { throw new Error("Unexpected upload") }',
+              : 'export const getFileReadUrl = value => value; export const fileUpload = () => { throw new Error("Unexpected upload") }',
         resolveDir: moduleRoot,
       }))
     },
@@ -131,6 +131,39 @@ const existing = (overrides = {}) => ({
   id: 'existing', method: 'wechat', name: 'Example', appId: 'example-app', secret: 'app-secret-fixture',
   autoCreateUser: true, defaultPasswd: 'ExistingPass123', usernamePrefix: 'external-',
   roleIdList: ['role-1'], orgIdList: ['org-1'], ...overrides,
+})
+
+const callbackSwitch = form => form.find(item => item.props['aria-label'] === 'ThirdPartyLogin.customCallbackParams')
+
+test('the callback switch is only visible for OAuth2 and resets when changing methods', async t => {
+  const form = await mount(t)
+  assert.equal(callbackSwitch(form), undefined)
+  const methods = form.byTag('a-radio-group')
+  methods.props.setValue('oauth2')
+  await settle()
+  assert.equal(callbackSwitch(form).props.checked, false)
+  callbackSwitch(form).props.setChecked(true)
+  await settle()
+  assert.equal(callbackSwitch(form).props.checked, true)
+  methods.props.setValue('dingtalk')
+  await settle()
+  assert.equal(callbackSwitch(form), undefined)
+  methods.props.setValue('oauth2')
+  await settle()
+  assert.equal(callbackSwitch(form).props.checked, false)
+})
+
+test('editing OAuth2 shows the saved switch and submits explicit false', async t => {
+  const form = await mount(t, existing({
+    method: 'oauth2', customCallbackParams: true, clientId: 'example', userIdField: 'id',
+    authorizationUrl: 'https://example.test/authorize', tokenUrl: 'https://example.test/token',
+    userInfoUrl: 'https://example.test/user',
+  }))
+  assert.equal(callbackSwitch(form).props.checked, true)
+  callbackSwitch(form).props.setChecked(false)
+  await settle()
+  await form.save()
+  assert.equal(form.saves[0].customCallbackParams, false)
 })
 
 test('the drawer still copies the provider callback rather than the external authorization link', async t => {

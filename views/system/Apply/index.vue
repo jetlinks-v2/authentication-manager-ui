@@ -64,7 +64,7 @@
             >
               <template #img>
                 <slot name="img">
-                  <Image class="card-list-img-80" :src="slotProps.logoUrl || systemImg.applyImg" />
+                  <Image class="card-list-img-80" :src="getFileReadUrl(slotProps.logoUrl) || systemImg.applyImg" />
                 </slot>
               </template>
               <template #content>
@@ -243,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm';
 import type { ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
 import { createReusableTemplate } from '@vueuse/core'

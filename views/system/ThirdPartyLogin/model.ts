@@ -24,6 +24,7 @@ export interface LoginConfigDraft {
   clientId: string
   secret: string
   scope: string
+  customCallbackParams: boolean
   userIdField: string
   showOnLogin: boolean
   autoCreateUser: boolean
@@ -52,6 +53,7 @@ export function createDraft(method: LoginMethod): LoginConfigDraft {
     clientId: '',
     secret: '',
     scope: '',
+    customCallbackParams: false,
     userIdField: '',
     showOnLogin: true,
     autoCreateUser: true,
@@ -139,6 +141,7 @@ export function fromApplication(
       ? method === 'oauth2' ? oauth2.clientSecret || '' : configuration.appSecret || ''
       : '',
     scope: method === 'oauth2' ? oauth2.scope || '' : configuration.scope || '',
+    customCallbackParams: method === 'oauth2' && (oauth2.customCallbackParams ?? true),
     userIdField: oauth2.userProperty?.userId || '',
     showOnLogin: (application.integrationModes || [])
       .some(mode => enumValue(mode) === 'ssoClient'),
@@ -196,6 +199,7 @@ export function toApplicationPayload(
         clientId: draft.clientId.trim(),
         clientSecret: draft.secret,
         scope: draft.scope.trim(),
+        customCallbackParams: draft.customCallbackParams,
         userProperty: {
           ...userProperty,
           userId: draft.userIdField.trim(),

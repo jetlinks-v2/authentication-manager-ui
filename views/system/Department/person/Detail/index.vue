@@ -12,7 +12,7 @@
       </a-alert>
       <template v-else>
         <header class="person-detail__summary">
-          <a-avatar class="person-detail__avatar" :size="52" :src="state.person.avatar">{{ state.person.name?.slice(0, 1) }}</a-avatar>
+          <a-avatar class="person-detail__avatar" :size="52" :src="getFileReadUrl(state.person.avatar)">{{ state.person.name?.slice(0, 1) }}</a-avatar>
           <div class="person-detail__identity">
             <div class="person-detail__title">
               <h1>{{ state.person.name }}</h1>
@@ -45,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
