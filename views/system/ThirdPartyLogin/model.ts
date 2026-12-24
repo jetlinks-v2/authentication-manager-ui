@@ -2,11 +2,14 @@ import globalI18n from '@jetlinks-web-core/locales'
 import type {
   ApplicationProvider,
   EnumValue,
+  OAuth2ClientSettings,
+  OidcClientAuthenticationMethod,
+  OidcConfiguration,
   ThirdPartyApplication,
   ThirdPartyApplicationPayload,
 } from '@authentication-manager-ui/api/system/thirdPartyLogin'
 
-export const loginMethods = ['wechat', 'dingtalk', 'oauth2'] as const
+export const loginMethods = ['wechat', 'dingtalk', 'oauth2', 'oidc'] as const
 
 export type LoginMethod = typeof loginMethods[number]
 export type MethodFilter = LoginMethod | 'all'
@@ -18,10 +21,17 @@ export interface LoginConfigDraft {
   logoUrl: string
   appId: string
   appKey: string
+  issuer: string
+  discovery: boolean
   authorizationUrl: string
   tokenUrl: string
+  jwksUrl: string
+  fetchUserInfo: boolean
   userInfoUrl: string
   clientId: string
+  authenticationMethod: OidcClientAuthenticationMethod
+  usingSharedClient: boolean
+  hasSecretRef: boolean
   secret: string
   scope: string
   customCallbackParams: boolean
@@ -47,12 +57,19 @@ export function createDraft(method: LoginMethod): LoginConfigDraft {
     logoUrl: '',
     appId: '',
     appKey: '',
+    issuer: '',
+    discovery: true,
     authorizationUrl: '',
     tokenUrl: '',
+    jwksUrl: '',
+    fetchUserInfo: false,
     userInfoUrl: '',
     clientId: '',
+    authenticationMethod: 'client_secret_basic',
+    usingSharedClient: false,
+    hasSecretRef: false,
     secret: '',
-    scope: '',
+    scope: method === 'oidc' ? 'openid profile email' : '',
     customCallbackParams: false,
     userIdField: '',
     showOnLogin: true,
@@ -69,7 +86,8 @@ export function identifierOf(config: LoginConfigDraft): string {
   switch (config.method) {
     case 'wechat': return config.appId.trim()
     case 'dingtalk': return config.appKey.trim()
-    case 'oauth2': return config.clientId.trim()
+    case 'oauth2':
+    case 'oidc': return config.clientId.trim()
   }
 }
 
@@ -90,27 +108,26 @@ function matchesSearchTerms(values: string[], terms: LoginSearchTerm[]): boolean
 
 const wechatProvider: ApplicationProvider = 'wechat-official-account'
 
-const supportedProviders = new Set<ApplicationProvider>([
-  wechatProvider,
-  'dingtalk-ent-app',
-  'third-party',
-])
-
 function enumValue(value?: string | EnumValue): string {
   return typeof value === 'string' ? value : value?.value || ''
 }
 
-function methodOf(provider: string): LoginMethod | undefined {
+function methodOf({ provider, sso }: ThirdPartyApplication): LoginMethod | undefined {
   if (provider === wechatProvider) return 'wechat'
   if (provider === 'dingtalk-ent-app') return 'dingtalk'
-  if (provider === 'third-party') return 'oauth2'
+  const type = enumValue(sso?.configuration?.type).toLowerCase()
+  if (provider === 'third-party' && (type === 'oauth2' || type === 'oidc')) return type
   return undefined
 }
 
 /** 只接入后端已存在的登录 provider，不依赖是否已展示在登录页。 */
 export function isSupportedApplication(application: ThirdPartyApplication): boolean {
-  if (!supportedProviders.has(application.provider as ApplicationProvider)) return false
-  return application.provider !== 'third-party' || application.sso?.configuration.type === 'oauth2'
+  return methodOf(application) !== undefined
+}
+
+function hasSecretReference(ref: OAuth2ClientSettings['secretRef']): boolean {
+  if (typeof ref === 'string') return ref.trim().length > 0
+  return ref != null && typeof ref === 'object' && Object.keys(ref).length > 0
 }
 
 /** 将应用管理实体转换为当前页面的统一展示模型。 */
@@ -118,11 +135,28 @@ export function fromApplication(
   application: ThirdPartyApplication,
   includeSecret = false,
 ): LoginConfig | undefined {
-  const method = methodOf(application.provider)
+  const method = methodOf(application)
   if (!method) return undefined
 
   const configuration = application.sso?.configuration || {}
-  const oauth2 = configuration.oauth2 || {}
+  const oauth2 = method === 'oauth2' ? configuration.oauth2 : undefined
+  const oidc = method === 'oidc' ? configuration.oidc : undefined
+  const endpoints = oidc || oauth2
+  const sharedClient = oidc?.useSharedClient ? application.configurations?.authentication : undefined
+  const client = sharedClient ?? oidc?.client
+  const authMethod = enumValue(client?.authenticationMethod)
+  const authenticationMethod = authMethod === 'client_secret_post' || authMethod === 'none'
+    ? authMethod
+    : 'client_secret_basic'
+  const hasSecretRef = hasSecretReference(client?.secretRef)
+  let secret = ''
+  if (includeSecret) {
+    if (method === 'oidc') {
+      if (authenticationMethod !== 'none' && !hasSecretRef) secret = client?.clientSecret || ''
+    } else {
+      secret = (method === 'oauth2' ? oauth2?.clientSecret : configuration.appSecret) || ''
+    }
+  }
   const timestamp = application.createTime
 
   return {
@@ -133,16 +167,21 @@ export function fromApplication(
     logoUrl: application.logoUrl || '',
     appId: configuration.appId || '',
     appKey: configuration.appKey || '',
-    authorizationUrl: oauth2.authorizationUrl || '',
-    tokenUrl: oauth2.tokenUrl || '',
-    userInfoUrl: oauth2.userInfoUrl || '',
-    clientId: oauth2.clientId || '',
-    secret: includeSecret
-      ? method === 'oauth2' ? oauth2.clientSecret || '' : configuration.appSecret || ''
-      : '',
-    scope: method === 'oauth2' ? oauth2.scope || '' : configuration.scope || '',
-    customCallbackParams: method === 'oauth2' && (oauth2.customCallbackParams ?? true),
-    userIdField: oauth2.userProperty?.userId || '',
+    issuer: oidc?.issuer || '',
+    discovery: oidc?.discovery ?? true,
+    authorizationUrl: endpoints?.authorizationUrl || '',
+    tokenUrl: endpoints?.tokenUrl || '',
+    jwksUrl: oidc?.jwksUrl || '',
+    fetchUserInfo: oidc?.fetchUserInfo ?? false,
+    userInfoUrl: endpoints?.userInfoUrl || '',
+    clientId: client?.clientId || oauth2?.clientId || '',
+    authenticationMethod,
+    usingSharedClient: Boolean(sharedClient),
+    hasSecretRef,
+    secret,
+    scope: (method === 'oauth2' || method === 'oidc' ? endpoints?.scope : configuration.scope) || '',
+    customCallbackParams: method === 'oauth2' && (oauth2?.customCallbackParams ?? true),
+    userIdField: oauth2?.userProperty?.userId || '',
     showOnLogin: (application.integrationModes || [])
       .some(mode => enumValue(mode) === 'ssoClient'),
     // 历史缺失开关沿用后端 false 默认值，密码仅用于编辑详情。
@@ -156,6 +195,17 @@ export function fromApplication(
   }
 }
 
+function oidcClientPayload(draft: LoginConfigDraft, current?: OAuth2ClientSettings): OAuth2ClientSettings {
+  const client = { ...current, clientId: draft.clientId.trim(), authenticationMethod: draft.authenticationMethod }
+  if (draft.authenticationMethod !== 'none' && draft.secret.trim()) {
+    client.clientSecret = draft.secret
+    delete client.secretRef
+  } else if (draft.authenticationMethod === 'none' || hasSecretReference(client.secretRef)) {
+    delete client.clientSecret
+  }
+  return client
+}
+
 /** 构造现有应用管理保存契约，并保留页面未承载的既有 SSO 配置。 */
 export function toApplicationPayload(
   draft: LoginConfigDraft,
@@ -163,6 +213,7 @@ export function toApplicationPayload(
 ): ThirdPartyApplicationPayload {
   const currentSso = current?.sso
   const currentConfiguration = currentSso?.configuration || {}
+  let configurations = current?.configurations
   let provider: ApplicationProvider
   let configuration = { ...currentConfiguration }
   const integrationModes = (current?.integrationModes || [])
@@ -184,6 +235,28 @@ export function toApplicationPayload(
       appKey: draft.appKey.trim(),
       appSecret: draft.secret,
     }
+  } else if (draft.method === 'oidc') {
+    provider = 'third-party'
+    const oidc: OidcConfiguration = {
+      ...currentConfiguration.oidc,
+      issuer: draft.issuer.trim(),
+      discovery: draft.discovery,
+      fetchUserInfo: draft.fetchUserInfo,
+      scope: draft.scope.trim().replace(/[ \t\n\r\f\v]+/g, ' '),
+    }
+    if (!draft.discovery) {
+      oidc.authorizationUrl = draft.authorizationUrl.trim()
+      oidc.tokenUrl = draft.tokenUrl.trim()
+      oidc.jwksUrl = draft.jwksUrl.trim()
+      if (draft.fetchUserInfo) oidc.userInfoUrl = draft.userInfoUrl.trim()
+    }
+    if (oidc.useSharedClient && configurations?.authentication) {
+      configurations = { ...configurations, authentication: oidcClientPayload(draft, configurations.authentication) }
+    } else {
+      if (oidc.useSharedClient) oidc.useSharedClient = false
+      oidc.client = oidcClientPayload(draft, oidc.client)
+    }
+    configuration = { ...configuration, type: 'oidc', oidc }
   } else {
     provider = 'third-party'
     const currentOauth2 = currentConfiguration.oauth2 || {}
@@ -230,7 +303,7 @@ export function toApplicationPayload(
     integrationModes,
     sso,
     state: draft.enabled ? 'enabled' : 'disabled',
-    configurations: current?.configurations,
+    configurations,
     group: current?.group,
     code: current?.code,
   }

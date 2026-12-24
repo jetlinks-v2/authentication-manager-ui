@@ -6,7 +6,7 @@ import test from 'node:test'
 import { build } from 'esbuild'
 import { Form } from 'ant-design-vue'
 import { createRenderer, h, nextTick, reactive } from 'vue'
-import { compileScript, parse } from 'vue/compiler-sfc'
+import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
 
 const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const { outputFiles } = await build({
@@ -80,11 +80,13 @@ async function mount(t, editing) {
   }) })
   app.config.globalProperties.$t = key => key
   app.component('a-form', Form)
+  app.component('a-alert', { setup: (_, { attrs }) => () => h('a-alert', attrs) })
   // Keep Ant's real registration/validation; omit DOM-only error animations in this renderer.
   app.component('a-form-item', {
     inheritAttrs: false,
     setup: (_, { attrs, slots }) => () => h('div', { 'data-field': attrs.name }, [
       h(Form.Item, { ...attrs, noStyle: true }, slots),
+      attrs.extra,
     ]),
   })
   app.component('JlDrawerShell', {
@@ -112,8 +114,19 @@ async function mount(t, editing) {
   const find = predicate => walk(root).find(predicate)
   const byTag = tag => find(item => item.tag === tag)
   const button = key => find(item => item.tag === 'button' && textOf(item) === key)
+  const field = name => {
+    const container = find(item => item.props['data-field'] === name)
+    return container && walk(container).find(item => item.props.setValue)
+  }
   return {
-    root, props, saves, find, byTag, button,
+    root, props, saves, find, byTag, button, field,
+    async set(name, value) {
+      const control = field(name)
+      assert.ok(control, `${name} must be rendered`)
+      if (control.tag === 'a-switch') control.props.setChecked(value)
+      else control.props.setValue(value)
+      await settle()
+    },
     password: () => find(item => item.props.placeholder === 'ThirdPartyLogin.defaultPasswdPlaceholder'),
     async setAutoCreate(value) {
       const field = find(item => item.props['data-field'] === 'autoCreateUser')
@@ -134,6 +147,218 @@ const existing = (overrides = {}) => ({
 })
 
 const callbackSwitch = form => form.find(item => item.props['aria-label'] === 'ThirdPartyLogin.customCallbackParams')
+
+const oidc = (overrides = {}) => existing({
+  method: 'oidc', issuer: 'https://issuer.test', discovery: true, fetchUserInfo: false,
+  clientId: 'oidc-client', authenticationMethod: 'client_secret_basic', scope: 'openid',
+  ...overrides,
+})
+
+test('the method picker uses two columns on small and 4K screens and clips long labels', async t => {
+  const form = await mount(t)
+  const labels = walk(form.field('method')).filter(item => item.props.class === 'method-picker__label')
+  assert.equal(labels.length, 4)
+  for (const label of labels) assert.ok(label.children.some(child => child.tag === 'span' && textOf(child)))
+  const filename = 'views/system/ThirdPartyLogin/components/ConfigDrawer.vue'
+  const { descriptor } = parse(await readFile(`${moduleRoot}${filename}`, 'utf8'), { filename })
+  const [style] = descriptor.styles
+  assert.equal(style.lang, 'less')
+  assert.equal(style.scoped, true)
+  const { code, errors } = await compileStyleAsync({ filename, source: style.content, preprocessLang: style.lang, id: 'drawer' })
+  assert.deepEqual(errors, [])
+  assert.match(code, /@media \(max-width: 600px\),\s*\(min-width: 3840px\)\s*\{\s*\.method-picker\s*\{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.match(code, /\.method-picker__label[^{}]*span[^{}]*\{[^}]*text-overflow: ellipsis/)
+  assert.match(code, /\.icon-preview--oidc\s*\{[^}]*var\(--primary-color-1\)/)
+})
+
+test('all login translations mention OIDC icons and include validation and shared client messages', async () => {
+  for (const lang of ['zh', 'en', 'ja']) {
+    const messages = JSON.parse(await readFile(`${moduleRoot}locales/lang/${lang}.json`, 'utf8'))
+    assert.match(messages['ThirdPartyLogin.iconHint'], /OIDC/)
+    for (const key of ['scopeWhitespaceInvalid', 'secretBlankInvalid', 'sharedClientNotice']) {
+      assert.ok(messages[`ThirdPartyLogin.${key}`]?.trim(), `${lang}: ${key}`)
+    }
+  }
+})
+
+test('only shared OIDC shows the Open API warning before the client ID', async t => {
+  const form = await mount(t, oidc({ usingSharedClient: true }))
+  const alert = form.byTag('a-alert')
+  assert.equal(alert?.props.type, 'warning')
+  assert.equal(alert.props.message, 'ThirdPartyLogin.sharedClientNotice')
+  const nodes = walk(form.root)
+  assert.ok(nodes.indexOf(alert) < nodes.indexOf(form.field('clientId')))
+  for (const editing of [oidc({ usingSharedClient: false }), existing({ method: 'oauth2', usingSharedClient: true })]) {
+    await form.cancel()
+    form.props.editing = editing
+    form.props.open = true
+    await settle()
+    assert.ok(!form.byTag('a-alert'))
+  }
+})
+
+test('switching between OAuth2 and OIDC keeps the name but resets credentials and callback settings', async t => {
+  const form = await mount(t)
+  assert.match(textOf(form.field('method')), /ThirdPartyLogin\.oidc/)
+  await form.set('name', 'Example')
+  await form.set('method', 'oauth2')
+  await form.set('authorizationUrl', 'https://example.test/authorize')
+  await form.set('clientId', 'oauth-client')
+  await form.set('secret', 'oauth-secret')
+  callbackSwitch(form).props.setChecked(true)
+  await form.set('method', 'oidc')
+  assert.equal(form.field('name').props.value, 'Example')
+  assert.equal(form.field('clientId').props.value, '')
+  assert.equal(form.field('secret').props.value, '')
+  assert.equal(form.field('discovery').props.checked, true)
+  assert.equal(form.field('fetchUserInfo').props.checked, false)
+  assert.equal(form.field('scope').props.value, 'openid profile email')
+  assert.equal(form.field('authenticationMethod').props.value, 'client_secret_basic')
+  assert.deepEqual(form.field('authenticationMethod').props.options.map(option => option.value),
+    ['client_secret_basic', 'client_secret_post', 'none'])
+  assert.ok(!form.field('userIdField'))
+  assert.ok(!callbackSwitch(form))
+  assert.match(textOf(form.root), /ThirdPartyLogin\.callbackHint/)
+  await form.set('issuer', 'https://issuer.test')
+  await form.set('clientId', 'oidc-client')
+  await form.set('secret', 'oidc-secret')
+  await form.setAutoCreate(false)
+  await form.save()
+  assert.equal(form.saves[0].customCallbackParams, false)
+  assert.equal(form.saves[0].authorizationUrl, '')
+  await form.set('method', 'oauth2')
+  assert.ok(!form.field('issuer'))
+  assert.equal(form.field('scope').props.value, '')
+  assert.equal(form.field('clientId').props.value, '')
+  assert.equal(form.field('secret').props.value, '')
+  assert.equal(callbackSwitch(form).props.checked, false)
+})
+
+test('OIDC discovery validates the issuer, client ID and exact openid scope token, not manual URLs', async t => {
+  const form = await mount(t, oidc({ fetchUserInfo: true, userInfoUrl: 'unused' }))
+  assert.ok(!form.byTag('a-radio-group'))
+  assert.match(textOf(form.root), /ThirdPartyLogin\.discoveryHint/)
+  for (const name of ['authorizationUrl', 'tokenUrl', 'jwksUrl', 'userInfoUrl']) {
+    assert.ok(!form.field(name), `${name} must be hidden`)
+  }
+  for (const [name, values] of Object.entries({
+    issuer: ['', 'urn:issuer', 'ftp://issuer.test'], clientId: ['  '], scope: ['', 'profile', 'not-openid openid2', 'OpenID'],
+  })) {
+    const original = form.field(name).props.value
+    for (const value of values) {
+      await form.set(name, value)
+      await form.save()
+      assert.equal(form.saves.length, 0, `${name} must reject ${value}`)
+    }
+    await form.set(name, original)
+  }
+  await form.set('scope', 'profile\topenid  email')
+  await form.save()
+  assert.equal(form.saves.length, 1)
+  assert.equal(form.saves[0].userInfoUrl, 'unused')
+})
+
+test('OIDC rejects non-ASCII whitespace anywhere in scope before trimming', async t => {
+  const form = await mount(t, oidc())
+  for (const scope of ['profile\u3000openid', 'openid\u00a0email', '\ufeffopenid', 'openid email\u2028']) {
+    await form.set('scope', scope)
+    await form.save()
+    assert.equal(form.saves.length, 0, JSON.stringify(scope))
+  }
+  await form.set('scope', 'profile\t\nopenid\r\f\vemail')
+  await form.save()
+  assert.equal(form.saves.length, 1)
+})
+
+test('manual OIDC requires a nonblank issuer and HTTP(S) endpoints only while visible', async t => {
+  const form = await mount(t, oidc({
+    discovery: false, issuer: 'urn:issuer', authorizationUrl: 'https://issuer.test/auth',
+    tokenUrl: 'https://issuer.test/token', jwksUrl: 'https://issuer.test/keys',
+  }))
+  assert.ok(!form.field('userInfoUrl'))
+  await form.save()
+  assert.equal(form.saves.length, 1)
+  await form.set('issuer', '   ')
+  await form.save()
+  assert.equal(form.saves.length, 1)
+  await form.set('issuer', 'urn:issuer')
+  await form.set('fetchUserInfo', true)
+  await form.set('userInfoUrl', 'http://issuer.test/user')
+  for (const name of ['authorizationUrl', 'tokenUrl', 'jwksUrl', 'userInfoUrl']) {
+    const original = form.field(name).props.value
+    for (const value of ['', 'ftp://issuer.test', 'invalid']) {
+      await form.set(name, value)
+      await form.save()
+      assert.equal(form.saves.length, 1, `${name} must reject ${value}`)
+    }
+    await form.set(name, original)
+  }
+  await form.save()
+  assert.equal(form.saves[1].userInfoUrl, 'http://issuer.test/user')
+  await form.set('discovery', true)
+  await form.save()
+  assert.equal(form.saves.length, 2, 'discovery requires a URL issuer')
+  await form.set('discovery', false)
+  assert.equal(form.field('userInfoUrl').props.value, 'http://issuer.test/user')
+  await form.set('userInfoUrl', '')
+  await form.set('fetchUserInfo', false)
+  await form.save()
+  assert.equal(form.saves.length, 3)
+})
+
+test('OIDC requires secrets for Basic and POST but not for none or a saved reference', async t => {
+  const form = await mount(t, oidc({ secret: '' }))
+  for (const method of ['client_secret_basic', 'client_secret_post']) {
+    await form.set('authenticationMethod', method)
+    await form.save()
+    assert.equal(form.saves.length, 0)
+  }
+  await form.set('authenticationMethod', 'none')
+  assert.ok(!form.field('secret'))
+  await form.save()
+  assert.equal(form.saves[0].authenticationMethod, 'none')
+  await form.set('authenticationMethod', 'client_secret_post')
+  await form.set('secret', 'new-secret')
+  await form.save()
+  assert.equal(form.saves[1].secret, 'new-secret')
+  await form.cancel()
+  form.props.editing = oidc({ secret: '', hasSecretRef: true })
+  form.props.open = true
+  await settle()
+  assert.equal(form.field('secret').props.placeholder, 'ThirdPartyLogin.keepSecretPlaceholder')
+  await form.save()
+  assert.equal(form.saves[2].secret, '')
+  assert.equal(form.saves[2].hasSecretRef, true)
+  for (const value of ['   ', '\t\u3000']) {
+    await form.set('secret', value)
+    await form.save()
+    assert.equal(form.saves.length, 3, 'only an empty field keeps the reference')
+  }
+  await form.set('secret', 'replacement')
+  await form.save()
+  assert.equal(form.saves[3].secret, 'replacement')
+})
+
+test('WeChat and DingTalk still require their own identifier and secret', async t => {
+  const form = await mount(t)
+  await form.set('name', 'Example')
+  for (const [method, identifier] of [['wechat', 'appId'], ['dingtalk', 'appKey']]) {
+    await form.set('method', method)
+    await form.setAutoCreate(false)
+    assert.ok(!form.field('authenticationMethod'))
+    const count = form.saves.length
+    await form.set(identifier, 'client')
+    await form.save()
+    assert.equal(form.saves.length, count)
+    await form.set('secret', 'secret')
+    await form.set(identifier, '')
+    await form.save()
+    assert.equal(form.saves.length, count)
+    await form.set(identifier, 'client')
+    await form.save()
+    assert.equal(form.saves[count].method, method)
+  }
+})
 
 test('the callback switch is only visible for OAuth2 and resets when changing methods', async t => {
   const form = await mount(t)

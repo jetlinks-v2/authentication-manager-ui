@@ -7,4 +7,5 @@ export const methodIcons: Record<LoginMethod, string> = {
   wechat: wechatIcon,
   dingtalk: dingtalkIcon,
   oauth2: oauth2Icon,
+  oidc: oauth2Icon,
 }
