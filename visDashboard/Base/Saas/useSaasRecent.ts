@@ -28,7 +28,7 @@ const privateStarts: RecentStart[] = [
   { id: 'video', icon: 'VideoCameraOutlined', target: { menus: ['video/resources', 'media/Device'] } },
   { id: 'visionAlarm', icon: 'AlertOutlined', target: HOME_TARGETS.visionAlarm },
   { id: 'alarmDashboard', icon: 'DashboardOutlined', target: { menus: ['rule-engine/DashBoard'] } },
-  { id: 'videoLive', icon: 'VideoCameraOutlined', target: { menus: ['video/live'] } },
+  { id: 'videoLive', icon: 'VideoCameraOutlined', target: { menus: ['media/SplitScreen', 'video/live'] } },
   { id: 'visionTask', icon: 'PlayCircleOutlined', target: { menus: ['machine-vision/Task'] } },
   { id: 'products', icon: 'AppstoreOutlined', target: { menus: ['device/Product'] } },
   ...(['offline', 'online'] as const).map(status => ({
