@@ -782,6 +782,8 @@
   "Basis.identity.noSource": "利用できる送信方法がありません。サービス設定を確認してください。",
   "Basis.identity.erase": "保存すると現在の独自設定と認証情報が削除されます。",
   "Basis.identity.replace": "既存の設定は認証情報保護のため表示されません。すべての項目を入力して保存してください。",
+  "Basis.identity.emailProvider": "メールサービス",
+  "Basis.identity.smsPreview": "認証コードは {variable} です。他の人には教えないでください。",
   "Basis.identity.smsProvider": "SMS サービス",
   "Basis.identity.aliyunSms": "Alibaba Cloud SMS",
   "Basis.identity.help.mobile": "サービスの管理画面で認証コード用テンプレートを作成し、承認済みの署名とテンプレート ID を入力してください。",

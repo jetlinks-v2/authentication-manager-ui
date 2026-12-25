@@ -786,6 +786,8 @@
   "Basis.identity.noSource": "No delivery methods are available. Check the service configuration.",
   "Basis.identity.erase": "Saving will remove the current custom settings and credentials.",
   "Basis.identity.replace": "Existing credentials and settings are hidden. Enter all fields to replace them.",
+  "Basis.identity.emailProvider": "Email provider",
+  "Basis.identity.smsPreview": "Your code is {variable}. Do not share it.",
   "Basis.identity.smsProvider": "SMS provider",
   "Basis.identity.aliyunSms": "Alibaba Cloud SMS",
   "Basis.identity.help.mobile": "Create a verification template in the provider console. Enter the approved signature and template ID.",

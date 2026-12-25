@@ -9,7 +9,7 @@ import {
   errorStatus, loadIdentitySettings, saveIdentityChannel, saveLoginPolicy,
   type LoginPolicy, type Provider,
 } from '../../../api/system/identity'
-import { channelPayload, smsProviders, type ChannelDraft } from './identitySettings'
+import { channelPayload, channelProviders, selectProvider, type ChannelDraft } from './identitySettings'
 
 /** 基础配置页独立管理策略和渠道草稿。切换会话或离开缓存页后清掉凭据，旧请求不再回写。 */
 export function useLoginSettings() {
@@ -21,6 +21,8 @@ export function useLoginSettings() {
   const policy = ref<LoginPolicy>()
   const draft = ref<ChannelDraft>()
   const channel = computed(() => draft.value && settings.value?.channels[draft.value.provider])
+  const candidates = computed(() => draft.value && channel.value ? channelProviders(draft.value.provider, channel.value) : [])
+  const selected = computed(() => candidates.value.find(item => item.id === draft.value?.channelProvider))
   const loading = ref(false)
   const saving = ref(false)
   const error = ref('')
@@ -70,9 +72,9 @@ export function useLoginSettings() {
     const status = settings.value?.channels[provider]
     if (!canEdit.value || !status || policy.value) return
     draft.value = {
-      provider, mode: status.mode, port: 465, fields: {}, customText: false,
-      channelProvider: provider === 'mobile' ? smsProviders(status)[0] : 'embedded',
+      provider, mode: status.mode, configuration: {}, template: {}, customText: false, channelProvider: '',
     }
+    selectProvider(draft.value, candidates.value[0]?.id ?? '')
   }
 
   async function save() {
@@ -85,7 +87,15 @@ export function useLoginSettings() {
     try {
       if (draft.value && channel.value) {
         const { provider } = draft.value
-        const payload = channelPayload(draft.value, channel.value.version)
+        const payload = channelPayload(draft.value, channel.value.version, selected.value)
+        if (provider === 'email' && payload.mode === 'custom') {
+          const port = payload.configuration.port
+          if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 ||
+            /[{}]/.test(payload.template.subject ?? '')) {
+            error.value = 'invalid'
+            return
+          }
+        }
         const result = await saveIdentityChannel(provider, payload)
         if (revision !== request) return
         current.channels[provider] = result
@@ -124,5 +134,5 @@ export function useLoginSettings() {
   onScopeDispose(leave)
   watch(() => user.userInfo.id, () => { if (active) void reload() })
   watch(canEdit, allowed => { if (!allowed && active) void reload() })
-  return { settings, policy, draft, channel, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save }
+  return { settings, policy, draft, channel, candidates, selected, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save }
 }

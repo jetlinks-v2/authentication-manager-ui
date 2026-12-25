@@ -7,6 +7,7 @@ import { isEqual } from 'lodash-es'
 const root = new URL('../views/system/Basis/', import.meta.url).pathname
 const { outputFiles } = await build({
   stdin: { contents: "export * from './identitySettings';export * from './useLoginSettings'", resolveDir: root },
+  alias: { '@jetlinks-web-core/components/NotificationConfig/legacy': new URL('../../../jetlinks-web-core/src/components/NotificationConfig/legacy.ts', import.meta.url).pathname },
   platform: 'node', format: 'cjs', bundle: true, packages: 'external', external: ['@jetlinks-web-core/*'], write: false,
 })
 
@@ -113,7 +114,16 @@ test('channel writes are independent, strip credentials when switching modes and
   await f.reload()
   f.editChannel('email')
   const fields = { host: 'mail.example.org', username: 'test', password: 'dummy', sender: 'me', subject: 'Sign in' }
-  f.draft.value.fields = fields
+  Object.assign(f.draft.value.configuration, fields)
+  const before = f.calls.length
+  for (const [port, subject] of [[0, 'Test'], [65536, 'Test'], [465, '${code}']]) {
+    f.draft.value.configuration.port = port
+    f.draft.value.template.subject = subject
+    await f.save()
+    assert.equal(f.error.value, 'invalid')
+    assert.equal(f.calls.length, before)
+  }
+  f.draft.value.template.subject = fields.subject
   await f.save()
   assert.deepEqual(f.calls.at(-1), { path: '/channels/email', data: {
     version: 1, mode: 'custom', channelProvider: 'embedded', template: { subject: 'Sign in' },
@@ -122,18 +132,20 @@ test('channel writes are independent, strip credentials when switching modes and
   assert.equal(f.settings.value.channels.mobile.version, 1)
   assert.equal(f.settings.value.policy.version, 3)
   f.editChannel('email')
-  assert.deepEqual(f.draft.value.fields, {})
-  f.draft.value.fields = fields
+  assert.deepEqual(f.draft.value.configuration, { port: 465 })
+  Object.assign(f.draft.value.configuration, fields)
+  f.draft.value.template.subject = fields.subject
   f.draft.value.mode = 'disabled'
   await f.save()
   assert.deepEqual(f.calls.at(-1), { path: '/channels/email', data: { version: 2, mode: 'disabled' } })
   f.editChannel('mobile')
   const mobile = f.draft.value
+  const meta = f.selected.value
   f.cancel()
   assert.equal(f.draft.value, undefined)
   const sms = { regionId: 'cn-hangzhou', accessKeyId: 'id', secret: 'dummy', signName: 'Example', code: 'SMS_1' }
   assert.equal(mobile.channelProvider, 'aliyunSms')
-  assert.deepEqual(f.channelPayload({ ...mobile, mode: 'custom', fields: sms }, 0), {
+  assert.deepEqual(f.channelPayload({ ...mobile, mode: 'custom', configuration: sms, template: sms }, 0, meta), {
     version: 0, mode: 'custom', channelProvider: 'aliyunSms',
     configuration: { regionId: sms.regionId, accessKeyId: 'id', secret: 'dummy' },
     template: { signName: 'Example', code: 'SMS_1' },
@@ -146,14 +158,37 @@ test('SMS uses the selected provider, including deployments without provider met
     ? { ...read(path), customAvailable: true, channelProviders: ['aliyunSms', 'other'] }
     : read(path) })
   await f.reload()
-  assert.deepEqual(f.smsProviders(read('/channels/mobile')), ['aliyunSms'])
-  assert.deepEqual(f.smsProviders({ channelProviders: [] }), [])
+  assert.deepEqual(f.channelProviders('mobile', read('/channels/mobile')).map(p => p.id), ['aliyunSms'])
+  assert.deepEqual(f.channelProviders('mobile', { channelProviders: [] }), [])
   f.editChannel('mobile')
   assert.equal(f.draft.value.channelProvider, 'aliyunSms')
   f.draft.value.mode = 'custom'
   f.draft.value.channelProvider = 'other'
   await f.save()
   assert.equal(f.calls.at(-1).data.channelProvider, 'other')
+})
+
+test('provider metadata selects fields independently and changing providers drops the old draft', async t => {
+  const providerMetadata = ['first', 'second'].map(id => ({ id, type: 'sms', name: id,
+    configuration: [{ id: 'token', type: 'password' }], template: [{ id: 'number', type: 'string' }] }))
+  const f = fixture(t, { get: path => path === '/channels/mobile'
+    ? { ...read(path), customAvailable: true, providerMetadata } : read(path) })
+  await f.reload()
+  f.editChannel('mobile')
+  const draft = f.draft.value
+  assert.equal(draft.channelProvider, 'first')
+  draft.mode = 'custom'
+  draft.configuration.token = 'previous'
+  draft.template.number = 'old'
+  f.selectProvider(draft, 'second')
+  assert.deepEqual(draft.configuration, {})
+  assert.deepEqual(draft.template, {})
+  draft.configuration = { token: 'new', extra: 'discard' }
+  draft.template = { number: 'N_1', sendTo: 'discard' }
+  await f.save()
+  assert.deepEqual(f.calls.at(-1).data, { version: 1, mode: 'custom', channelProvider: 'second',
+    configuration: { token: 'new' }, template: { number: 'N_1' } })
+  assert.deepEqual(f.channelProviders('mobile', { providerMetadata: [], channelProviders: ['previous'] }), [])
 })
 
 test('custom email uses the configured code variable and never leaks a stale body to other modes', async t => {
@@ -166,11 +201,11 @@ test('custom email uses the configured code variable and never leaks a stale bod
   await f.reload()
   f.editChannel('email')
   const draft = f.draft.value
-  draft.fields = { subject: 'Test', text }
+  draft.template = { subject: 'Test', text }
   draft.customText = true
-  assert.deepEqual(f.channelPayload(draft, 1).template, { subject: 'Test', text })
+  assert.deepEqual(f.channelPayload(draft, 1, f.selected.value).template, { subject: 'Test', text })
   draft.customText = false
-  assert.deepEqual(f.channelPayload(draft, 1).template, { subject: 'Test' })
+  assert.deepEqual(f.channelPayload(draft, 1, f.selected.value).template, { subject: 'Test' })
   draft.mode = 'managed'
   assert.deepEqual(f.channelPayload(draft, 1), { mode: 'managed', version: 1 })
 })

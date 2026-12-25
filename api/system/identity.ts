@@ -1,3 +1,4 @@
+import type { NotificationProviderMetadata } from '@jetlinks-web-core/components/NotificationConfig/types'
 import { Request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 
@@ -20,6 +21,7 @@ export interface ChannelStatus {
   managedLinkOnly?: boolean
   customAvailable: boolean
   channelProviders?: string[]
+  providerMetadata?: NotificationProviderMetadata[]
   codeVariable?: string
   defaultText?: string
 }

@@ -786,6 +786,8 @@
   "Basis.identity.noSource": "暂无可用的发送方式，请检查服务配置。",
   "Basis.identity.erase": "保存后将清除原有自定义配置和凭据。",
   "Basis.identity.replace": "为保护凭据，已有配置不回显。请填写完整信息后保存。",
+  "Basis.identity.emailProvider": "邮件服务商",
+  "Basis.identity.smsPreview": "您的验证码是 {variable}，请勿泄露。",
   "Basis.identity.smsProvider": "短信服务商",
   "Basis.identity.aliyunSms": "阿里云短信",
   "Basis.identity.help.mobile": "请在服务商控制台创建验证码模板，填写已审核的签名和模板编号。",
