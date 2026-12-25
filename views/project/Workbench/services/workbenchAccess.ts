@@ -33,9 +33,11 @@ export interface WorkbenchAccess {
   canViewVideo: boolean
   canViewVisualScene: boolean
   canViewUsers: boolean
+  canViewDepartments: boolean
   canViewRoles: boolean
   canViewNotifyChannels: boolean
-  canViewApplications: boolean
+  canViewKnowledge: boolean
+  canViewInspection: boolean
   canViewActivity: boolean
   canViewUsage: boolean
   canViewTemplateCatalog: boolean
@@ -89,8 +91,26 @@ export const getAccessibleSetupSteps = (
     .map(action => isPrivate && action.target === WORKBENCH_TARGETS.addVideoSaas
       ? { ...action, target: WORKBENCH_TARGETS.addVideoPrivate } : action)
     .filter(action => canOpen(action.target))
-  // 通知渠道是可选补充，不能单独解锁创建告警的引导。
-  if (!actions.length || (step.key === 'alarm' && !canOpen(WORKBENCH_TARGETS.alarmConfig))) return []
+
+  if (step.key === 'vision' && !canOpen(WORKBENCH_TARGETS.addVisualScene)) return []
+
+  if (step.key === 'alarm') {
+    if (!canOpen(WORKBENCH_TARGETS.alarmConfig)) return []
+    const hasSpecificAlarmAction = actions.some(
+      action => action.target === WORKBENCH_TARGETS.addDeviceAlarm || action.target === WORKBENCH_TARGETS.addVisualAlarm,
+    )
+    if (!hasSpecificAlarmAction) {
+      return [{
+        ...step,
+        actions: [
+          { labelKey: 'projectWorkbench.setup.steps.alarm.actionConfig', target: WORKBENCH_TARGETS.alarmConfig },
+          ...actions,
+        ],
+      }]
+    }
+  }
+
+  if (!actions.length) return []
   return [{ ...step, actions }]
 })
 
@@ -117,9 +137,11 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
   const canViewVideo = granted(WORKBENCH_TARGETS.video)
   const canViewVisualScene = granted(WORKBENCH_TARGETS.visualScene)
   const canViewUsers = granted(WORKBENCH_TARGETS.users)
+  const canViewDepartments = granted(WORKBENCH_TARGETS.departments)
   const canViewRoles = granted(WORKBENCH_TARGETS.roles)
   const canViewNotifyChannels = granted(WORKBENCH_TARGETS.notifyChannels)
-  const canViewApplications = granted(WORKBENCH_TARGETS.applications)
+  const canViewKnowledge = granted(WORKBENCH_TARGETS.knowledgeBase)
+  const canViewInspection = granted(WORKBENCH_TARGETS.inspectionPlan)
   const canViewUsage = menuReady
     && shouldShowWorkbenchUsage(context)
     && granted(WORKBENCH_TARGETS.usage)
@@ -143,9 +165,11 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
     canViewVideo,
     canViewVisualScene,
     canViewUsers,
+    canViewDepartments,
     canViewRoles,
     canViewNotifyChannels,
-    canViewApplications,
+    canViewKnowledge,
+    canViewInspection,
     canViewActivity: canViewAlarms,
     canViewUsage,
     canViewTemplateCatalog,

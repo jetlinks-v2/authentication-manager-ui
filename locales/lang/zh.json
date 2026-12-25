@@ -101,22 +101,18 @@
       "unboundSpace": "未绑定空间",
       "neverReported": "暂无记录",
       "viewAll": "查看全部 {count} 台",
-      "emptyNotActive": "没有未启用的设备",
-      "health": {
-        "watch": "观察 {count} 台",
-        "noData": "无数据 {count} 台",
-        "watchHint": "设备状态汇总中标为观察的设备，目前仅提供数量。",
-        "noDataHint": "设备状态汇总中暂无数据的设备，目前仅提供数量。"
-      }
+      "emptyNotActive": "没有未启用的设备"
     },
     "activity": {
       "title": "告警趋势",
       "range30d": "近 30 天",
       "emptyTitle": "暂无告警记录",
       "emptyDesc": "产生告警后，近 30 天每日新增告警趋势将在此展示",
-      "alarmSummary": "条告警 · 今天 {today} 条",
+      "totalLabel": "累计告警",
+      "todayLabel": "今日",
+      "peakLabel": "单日峰值",
+      "tooltipCount": "{count} 条告警",
       "chartAria": "近 30 天每天新产生的告警",
-      "axisStart": "30 天前",
       "axisToday": "今天"
     },
     "setup": {
@@ -129,34 +125,48 @@
       "markUndone": "标为未完成",
       "steps": {
         "space": {
-          "title": "建立空间并绑定设备",
-          "desc": "创建小区、楼栋、楼层、房间等空间树，并至少完成 1 条设备绑定，告警与业务才能准确归属位置。",
+          "title": "建立空间",
+          "desc": "园区、楼栋、楼层、房间统称空间，设备和设施挂在空间上，告警、工单据此知道发生在哪里。",
           "actionPrimary": "前往空间管理"
         },
         "people": {
-          "title": "添加人员并分配角色",
-          "desc": "邀请除内置管理员外的成员账号，并为其分配角色与权限，完成分工协作。",
-          "actionUsers": "添加人员",
+          "title": "添加组织和人员",
+          "desc": "建立部门组织并添加成员、分配角色权限，便于资产归属与日常协作。",
+          "actionDepartments": "组织架构",
+          "actionUsers": "添加用户",
           "actionRoles": "设置角色"
         },
         "device": {
-          "title": "接入设备或视频",
-          "desc": "接入传感器、网关或视频设备，接入后可在此查看在线状态并配置后续告警。",
+          "title": "接入设备与视频",
+          "desc": "接入物联传感器、网关或摄像头等视频设备，接入后可查看状态并用于空间绑定与分析。",
           "actionDevice": "接入设备",
           "actionProduct": "产品列表",
           "actionVideo": "接入视频"
         },
+        "vision": {
+          "title": "开启视觉分析",
+          "desc": "选择视觉场景包并绑定摄像头通道，开启 AI 识别与异常监测任务。",
+          "noCamera": "未接入摄像头",
+          "actionScene": "配置视觉场景",
+          "actionVideo": "接入视频"
+        },
         "alarm": {
-          "title": "配置告警",
-          "desc": "创建物联告警规则或视觉告警任务。需要提醒时，可另行设置通知渠道。",
+          "title": "设置告警和通知",
+          "desc": "按业务需要创建物联告警或视觉告警规则，并可配置通知渠道及时触达负责人。",
+          "actionDeviceAlarm": "物联告警",
+          "actionVisualAlarm": "视觉告警",
           "actionConfig": "告警配置",
           "actionChannel": "通知渠道"
         },
-        "application": {
-          "title": "创建并交付业务应用",
-          "desc": "按业务场景创建应用；创建完成后请前往应用详情绑定设备、成员与角色权限。",
-          "actionCreate": "创建应用",
-          "actionManage": "应用管理"
+        "knowledge": {
+          "title": "上传知识库资料",
+          "desc": "上传运维手册、制度规范或设备资料，供智能检索与问答辅助处置。",
+          "actionManage": "前往资料管理"
+        },
+        "inspection": {
+          "title": "排巡检计划",
+          "desc": "配置巡检路线、检查项与执行周期，按计划自动派发巡检任务。",
+          "actionPlan": "配置巡检计划"
         }
       },
       "statusUnknown": "待确认",
@@ -197,7 +207,7 @@
         "overview": "数据概览",
         "messages": "消息中心",
         "account": "个人中心",
-        "applications": "应用管理",
+        "departments": "组织架构",
         "visualScene": "视觉场景包"
       },
       "recentSection": "继续上次配置"
@@ -230,8 +240,10 @@
       "collapse": "收起",
       "deviceLibrary": "设备库",
       "scenePack": "场景包",
-      "addScene": "添加",
-      "moreAlgorithms": "等 {count} 个算法",
+      "useTemplate": "使用",
+      "configureAlgorithms": "配置算法",
+      "algorithmCount": "含 {count} 个算法",
+      "unnamedAlgorithm": "未命名算法",
       "moreLabel": "模板中心还有",
       "summaryDevice": "设备库 {count}",
       "summaryScene": "场景包 {count}",
@@ -241,10 +253,10 @@
         "visualization": "可视化模板",
         "ruleInstance": "规则链",
         "alarmRule": "告警规则",
-        "algorithmCenter": "算法仓",
-        "application": "应用模板"
+        "algorithmCenter": "算法仓"
       },
-      "addNamedScene": "添加场景包「{name}」",
+      "useNamedScene": "使用「{name}」",
+      "configureNamedScene": "配置算法「{name}」",
       "loadFailed": "部分模板未能加载"
     }
   },

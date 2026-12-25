@@ -38,7 +38,7 @@
             :section="alarms"
             :config-status="alarmConfigStatus"
             :can-config="access.canConfigAlarm"
-            @open-list="openTarget(WORKBENCH_TARGETS.alarmList)"
+            @open-list="openTarget(alarmListTarget)"
             @open-config="openTarget(WORKBENCH_TARGETS.alarmConfig)"
             @open-item="handleOpenAlarm"
             @retry="reloadAlarms"
@@ -63,7 +63,6 @@
           :filter="deviceFilter"
           :can-add="access.canAddDevice"
           :show-space="access.canViewSpaces"
-          :health="deviceHealth"
           @open-list="handleOpenDeviceList"
           @add-device="openTarget(WORKBENCH_TARGETS.addDevice)"
           @open-detail="handleOpenDeviceDetail"
@@ -195,13 +194,13 @@ const {
   availableHideableBlocks,
   alarms,
   alarmConfigStatus,
+  alarmListTarget,
   spaces,
   devices,
   activity,
   notices,
   usage,
   templateCatalog,
-  deviceHealth,
   deviceFilter,
   activeNoticeTab,
   markingNoticesRead,

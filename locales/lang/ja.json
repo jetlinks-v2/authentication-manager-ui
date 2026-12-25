@@ -101,22 +101,18 @@
       "unboundSpace": "未割当",
       "neverReported": "記録なし",
       "viewAll": "全 {count} 台を見る",
-      "emptyNotActive": "未有効のデバイスはありません",
-      "health": {
-        "watch": "観察 {count} 台",
-        "noData": "データなし {count} 台",
-        "watchHint": "観察対象のデバイスです。現在は台数のみ表示できます。",
-        "noDataHint": "状態データがないデバイスです。現在は台数のみ表示できます。"
-      }
+      "emptyNotActive": "未有効のデバイスはありません"
     },
     "activity": {
       "title": "アラーム推移",
       "range30d": "過去 30 日",
       "emptyTitle": "アラーム履歴がありません",
       "emptyDesc": "アラームが発生すると、直近 30 日間の日別件数がここに表示されます。",
-      "alarmSummary": "件のアラーム · 本日 {today} 件",
+      "totalLabel": "累計アラーム",
+      "todayLabel": "本日",
+      "peakLabel": "日次ピーク",
+      "tooltipCount": "アラーム {count} 件",
       "chartAria": "過去 30 日間の日別アラーム件数",
-      "axisStart": "30 日前",
       "axisToday": "今日"
     },
     "setup": {
@@ -129,34 +125,48 @@
       "markUndone": "未完了に戻す",
       "steps": {
         "space": {
-          "title": "スペース作成とデバイス紐付け",
-          "desc": "スペース階層を作成し、1 件以上のデバイスを紐付けてアラーム発生場所を特定できるようにします。",
+          "title": "スペースを作成",
+          "desc": "敷地・建物・フロア・部屋をスペース階層として作成すると、デバイスやアラーム・作業指示の発生場所を特定できます。",
           "actionPrimary": "スペース管理を開く"
         },
         "people": {
-          "title": "メンバー追加とロール割り当て",
-          "desc": "組み込み管理者以外のメンバーを追加し、ロールと権限を割り当てます。",
-          "actionUsers": "メンバーを追加",
+          "title": "組織とメンバーを追加",
+          "desc": "部門組織を作成してメンバーを追加し、ロールと権限を割り当てます。",
+          "actionDepartments": "組織構成",
+          "actionUsers": "ユーザーを追加",
           "actionRoles": "ロールを設定"
         },
         "device": {
-          "title": "デバイスまたは映像を接続",
-          "desc": "センサー、ゲートウェイ、カメラを接続し、稼働状態の確認とアラーム設定を行います。",
+          "title": "デバイスと映像を接続",
+          "desc": "IoT センサー・ゲートウェイ・カメラなどの映像デバイスを接続し、状態監視や分析に活用します。",
           "actionDevice": "デバイス接続",
           "actionProduct": "プロダクト一覧",
           "actionVideo": "映像を接続"
         },
+        "vision": {
+          "title": "映像分析を開始",
+          "desc": "映像シーンパックを選んでカメラチャネルを紐付け、AI 検知タスクを開始します。",
+          "noCamera": "カメラ未接続",
+          "actionScene": "シーンを設定",
+          "actionVideo": "映像を接続"
+        },
         "alarm": {
-          "title": "アラームを設定",
-          "desc": "IoT ルールまたは映像アラームタスクを作成します。必要に応じて通知チャネルを設定できます。",
+          "title": "アラームと通知を設定",
+          "desc": "IoT または映像のアラームルールを作成し、通知チャネルを設定して担当者へ届けます。",
+          "actionDeviceAlarm": "IoT アラーム",
+          "actionVisualAlarm": "映像アラーム",
           "actionConfig": "アラーム設定",
           "actionChannel": "通知チャネル"
         },
-        "application": {
-          "title": "業務アプリの作成と配信",
-          "desc": "アプリを作成後、詳細画面でデバイス・ユーザー・ロールを紐付けてください。",
-          "actionCreate": "アプリ作成",
-          "actionManage": "アプリ管理"
+        "knowledge": {
+          "title": "ナレッジ資料を登録",
+          "desc": "運用マニュアルや規程・機器資料を登録し、スマート検索や QA 対応に活用します。",
+          "actionManage": "資料管理を開く"
+        },
+        "inspection": {
+          "title": "点検計画を作成",
+          "desc": "点検ルート・チェック項目・実行周期を設定し、点検タスクを自動生成します。",
+          "actionPlan": "点検計画を設定"
         }
       },
       "statusUnknown": "要確認",
@@ -197,7 +207,7 @@
         "overview": "データ概要",
         "messages": "メッセージセンター",
         "account": "アカウントセンター",
-        "applications": "アプリ管理",
+        "departments": "組織構成",
         "visualScene": "シーンパック"
       },
       "recentSection": "前回の設定を続ける"
@@ -230,8 +240,10 @@
       "collapse": "折りたたむ",
       "deviceLibrary": "デバイスライブラリ",
       "scenePack": "シーンパック",
-      "addScene": "追加",
-      "moreAlgorithms": "計 {count} アルゴリズム",
+      "useTemplate": "使用",
+      "configureAlgorithms": "アルゴリズム設定",
+      "algorithmCount": "アルゴリズム {count} 件",
+      "unnamedAlgorithm": "名称未設定のアルゴリズム",
       "moreLabel": "その他のテンプレート",
       "summaryDevice": "デバイス {count}",
       "summaryScene": "シーン {count}",
@@ -241,10 +253,10 @@
         "visualization": "可視化テンプレート",
         "ruleInstance": "ルールチェーン",
         "alarmRule": "アラームルール",
-        "algorithmCenter": "アルゴリズム倉庫",
-        "application": "アプリテンプレート"
+        "algorithmCenter": "アルゴリズム倉庫"
       },
-      "addNamedScene": "シーンパック「{name}」を追加",
+      "useNamedScene": "「{name}」を使用",
+      "configureNamedScene": "「{name}」のアルゴリズム設定",
       "loadFailed": "一部のテンプレートを読み込めませんでした"
     }
   },

@@ -518,30 +518,6 @@
   }
 }
 
-.wb2-health-notes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.wb2-health-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--shell-control-bg, #f5f6f7);
-  color: var(--shell-ink-2, #4e5969);
-  font-size: 12px;
-  cursor: help;
-
-  &:hover, &:focus-visible {
-    color: var(--jet-theme-primary, #1677ff);
-  }
-}
-
 /* ---------- 通用列表行 ---------- */
 .wb2-list {
   display: flex;
@@ -836,28 +812,135 @@
 }
 
 /* ---------- 活动 30 天趋势 ---------- */
+.wb2-activity-card {
+  container: workbench-activity / inline-size;
+}
+
+.wb2-activity {
+  display: grid;
+  grid-template-columns: minmax(11.5rem, 13.75rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.wb2-activity__summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  padding-right: 1.25rem;
+  border-right: 1px solid var(--shell-border);
+  min-width: 0;
+}
+
 .wb2-activity__big {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
 
   b {
-    font-size: 28px;
-    line-height: 1.2;
+    font-size: 1.875rem;
+    line-height: 1.15;
     font-weight: 600;
-    letter-spacing: -0.02em;
+    color: var(--text-color);
     font-variant-numeric: tabular-nums;
   }
 
   small {
-    font-size: 13px;
-    color: var(--shell-ink-muted, #8f959e);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-color-secondary);
   }
 }
 
-.wb2-bars {
-  display: block;
-  margin-top: 12px;
+.wb2-activity__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--shell-border);
+}
+
+.wb2-activity__stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+
+  dt {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-color-secondary);
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 0;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    font-weight: 600;
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.wb2-activity__stat-date {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--shell-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb2-activity__chart {
+  width: 100%;
+  min-width: 0;
+  height: 10.25rem;
+}
+
+@container workbench-activity (max-width: 560px) {
+  .wb2-activity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+  }
+
+  .wb2-activity__summary {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    padding-right: 0;
+    padding-bottom: 0.75rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--shell-border);
+  }
+
+  .wb2-activity__stats {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .wb2-activity__stat {
+    justify-content: flex-start;
+    gap: 0.375rem;
+  }
+
+  .wb2-activity__chart {
+    height: 9.75rem;
+  }
 }
 
 /* ---------- 通用百叶窗折叠容器 ---------- */
@@ -950,7 +1033,7 @@
   gap: 12px;
   width: 100%;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 16px;
   background: transparent;
@@ -1020,14 +1103,40 @@
   color: #b25900;
 }
 
-.wb2-step__title {
+.wb2-step__meta {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb2-step__title {
+  min-width: 0;
   font-weight: 500;
+  line-height: 1.4;
   transition: color 0.2s ease;
 
   .wb2-step.is-done & {
     color: var(--shell-ink-tertiary, #646a73);
+  }
+}
+
+.wb2-step__notice {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #d46b08;
+}
+
+.wb2-step__chevron {
+  flex: none;
+  font-size: 11px;
+  color: var(--shell-ink-tertiary, #86909c);
+  transition: transform 0.2s ease, color 0.2s ease;
+
+  .wb2-step.is-open & {
+    transform: rotate(90deg);
+    color: var(--shell-ink-2, #4e5969);
   }
 }
 
@@ -1202,80 +1311,89 @@
 .wb2-tpl-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 1.125rem;
+  min-width: 0;
+}
+
+.wb2-tpl-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   min-width: 0;
 }
 
 .wb2-tpl-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.625rem;
   min-width: 0;
 }
 
 .wb2-tpl-section__hd {
   display: flex;
+  min-height: 1.5rem;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .wb2-tpl-section__title {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 13.5px;
+  font-size: 0.875rem;
   font-weight: 600;
-  color: var(--shell-ink-1, #1f2329);
+  color: var(--text-color);
   cursor: pointer;
   transition: color 0.15s ease;
 
   &:hover {
-    color: var(--jet-theme-primary, #1677ff);
+    color: var(--primary-color);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline: 2px solid var(--primary-color);
     outline-offset: 2px;
     border-radius: 4px;
   }
 }
 
 .wb2-tpl-section__count {
-  margin-left: 2px;
-  font-size: 12px;
+  margin-left: 0.125rem;
+  font-size: 0.75rem;
   font-weight: 400;
-  color: #8f959e;
+  color: var(--text-color-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .wb2-tpl-section__nav {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .wb2-tpl-nav-btn {
-  width: 24px;
-  height: 24px;
+  width: 1.5rem;
+  height: 1.5rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--shell-control-border);
   border-radius: 50%;
-  background: var(--shell-control-bg, #f2f3f5);
-  color: var(--shell-ink-tertiary, #646a73);
-  font-size: 11px;
+  background: var(--shell-surface-solid);
+  color: var(--text-color-secondary);
+  font-size: 0.75rem;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 
-  &:hover {
-    background: var(--shell-control-hover, #e5e6eb);
-    color: var(--shell-ink-1, #1f2329);
+  &:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--shell-control-border-hover);
+    color: var(--text-color);
   }
 }
 
@@ -1286,23 +1404,44 @@
 
 .wb2-tpl-error {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
-  color: var(--shell-ink-2, #646a73);
+  font-size: 0.8125rem;
+  color: var(--text-color-secondary);
 }
 
 .wb2-tpl-algorithms {
-  max-width: min(320px, 75vw);
+  width: min(18rem, 65vw);
+  max-height: min(16rem, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0 0.5rem 0 1.5rem;
+  color: var(--text-color);
+  font-size: 0.8125rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+
+  li {
+    padding: 0.25rem 0;
+  }
+
+  li::marker {
+    color: var(--text-color-secondary);
+  }
 }
 
 .wb2-tpl-rail {
   display: flex;
+  flex: 1;
+  min-width: 0;
   scroll-behavior: smooth;
-  gap: 10px;
+  gap: 0.75rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
-  padding-bottom: 2px;
+  padding: 0.125rem 0.0625rem 0.25rem;
+  margin: -0.125rem -0.0625rem -0.25rem;
   scrollbar-width: none;
 
   &::-webkit-scrollbar {
@@ -1310,145 +1449,243 @@
   }
 }
 
-.wb2-tpl-dev {
-  flex: 0 0 116px;
+.wb2-tpl-dev,
+.wb2-tpl-scene {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 10px;
+  min-width: 0;
   border: 0;
-  border-radius: 14px;
-  background: #f7f8fa;
-  text-align: center;
-  cursor: pointer;
+  border-radius: 0.75rem;
+  background: var(--shell-surface-subtle, #f7f8fa);
   scroll-snap-align: start;
+}
+
+.wb2-tpl-dev {
+  flex: 1 0 min(100%, 12.25rem);
+  max-width: min(100%, 15rem);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  cursor: pointer;
   transition: background-color 0.15s ease;
 
   &:hover {
-    background: #eceef2;
+    background: var(--shell-control-hover, #e5e6eb);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline: 2px solid var(--primary-color);
     outline-offset: -2px;
   }
 }
 
+.wb2-tpl-dev__icon {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+
+  .icon-value-view {
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: inherit !important;
+    --ivv-size: 3.25rem !important;
+  }
+}
+
 .wb2-tpl-dev__name {
-  width: 100%;
-  font-size: 12.5px;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.35;
-  color: var(--shell-ink-1, #1f2329);
+  color: var(--text-color);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .wb2-tpl-scene {
-  flex: 0 0 212px;
-  display: flex;
+  flex: 1 0 min(100%, 16.75rem);
+  max-width: min(100%, 25rem);
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: #f7f8fa;
-  scroll-snap-align: start;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.wb2-tpl-scene__hd {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
   min-width: 0;
 }
 
+.wb2-tpl-scene__icon {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+  background: var(--shell-status-info-bg);
+  color: var(--shell-status-info-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+
+.wb2-tpl-scene:nth-child(3n + 2) .wb2-tpl-scene__icon {
+  background: var(--shell-status-success-bg);
+  color: var(--shell-status-success-ink);
+}
+
+.wb2-tpl-scene:nth-child(3n) .wb2-tpl-scene__icon {
+  background: var(--shell-status-warning-bg);
+  color: var(--shell-status-warning-ink);
+}
+
 .wb2-tpl-scene__name {
-  font-size: 13.5px;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--shell-ink-1, #1f2329);
+  color: var(--text-color);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.wb2-tpl-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  min-height: 22px;
-}
-
-.wb2-tpl-tag {
-  max-width: 100%;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: #ffffff;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: #4e5969;
+.wb2-tpl-scene__desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &--more {
-    cursor: pointer;
-    border: 0;
-    background: transparent;
-    padding-inline: 2px;
-    color: var(--jet-theme-primary, #1677ff);
-  }
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-color-secondary);
 }
 
 .wb2-tpl-scene__ft {
   margin-top: auto;
+  padding-top: 0.125rem;
   display: flex;
-  justify-content: flex-end;
-  padding-top: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+
+  .wb2-btn {
+    height: 1.875rem;
+    padding-inline: 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: var(--shell-surface-solid, #fff);
+    border: 1px solid var(--shell-control-border);
+
+    &:hover {
+      border-color: var(--shell-control-border-hover);
+      color: var(--primary-color);
+    }
+  }
+}
+
+.wb2-tpl-scene__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.625rem;
+  padding: 0;
+  color: var(--text-color-secondary);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+
+  &:hover,
+  &.is-open {
+    color: var(--primary-color);
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+}
+
+.wb2-tpl-scene__count-empty {
+  font-size: 0.75rem;
+  color: var(--text-color-secondary);
 }
 
 .wb2-tpl-more {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0.625rem;
 
   &.has-divider {
-    padding-top: 12px;
-    border-top: 1px solid #f2f3f5;
+    padding-top: 0.875rem;
+    border-top: 1px solid var(--shell-border);
   }
 }
 
 .wb2-tpl-more__label {
   flex: none;
-  font-size: 12.5px;
-  color: #8f959e;
+  font-size: 0.75rem;
+  color: var(--text-color-secondary);
 }
 
 .wb2-tpl-more__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.5rem;
 }
 
 .wb2-tpl-pill {
-  height: 26px;
-  padding: 0 11px;
-  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--shell-control-border);
   border-radius: 999px;
-  background: #f2f3f5;
-  font-size: 12px;
-  color: #4e5969;
+  background: var(--shell-surface-solid);
+  font-size: 0.8125rem;
+  color: var(--text-color);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 
   &:hover {
-    background: #e5e6eb;
-    color: var(--shell-ink-1, #1f2329);
+    border-color: var(--shell-control-border-hover);
+    background: var(--bg-hover);
+    color: var(--primary-color);
+
+    .wb2-tpl-pill__icon {
+      color: var(--primary-color);
+    }
   }
 
   &:focus-visible {
-    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
+}
+
+.wb2-tpl-pill__icon {
+  font-size: 0.875rem;
+  color: var(--text-color-secondary);
+  transition: color 0.15s ease;
 }
 
 /* ---------- 自定义工作台 ---------- */

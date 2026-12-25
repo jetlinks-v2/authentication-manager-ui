@@ -54,10 +54,14 @@
               <AIcon v-else-if="step.status === 'unknown'" type="QuestionOutlined" />
               <template v-else>{{ index + 1 }}</template>
             </span>
-            <span class="wb2-step__title">{{ $t(step.titleKey) }}</span>
+            <span class="wb2-step__meta">
+              <span class="wb2-step__title">{{ $t(step.titleKey) }}</span>
+              <span v-if="step.noticeKey" class="wb2-step__notice">{{ $t(step.noticeKey) }}</span>
+            </span>
             <span v-if="step.status === 'unknown'" class="wb2-step__badge">
               {{ $t('projectWorkbench.setup.statusUnknown') }}
             </span>
+            <AIcon class="wb2-step__chevron" type="RightOutlined" aria-hidden="true" />
           </button>
 
           <WorkbenchCollapse :open="activeStepKey === step.key">

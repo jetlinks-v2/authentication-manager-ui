@@ -101,22 +101,18 @@
       "unboundSpace": "Unassigned",
       "neverReported": "No record",
       "viewAll": "View all {count} devices",
-      "emptyNotActive": "No inactive devices",
-      "health": {
-        "watch": "{count} watch",
-        "noData": "{count} no data",
-        "watchHint": "Devices marked for observation. Only the count is available.",
-        "noDataHint": "Devices without status data. Only the count is available."
-      }
+      "emptyNotActive": "No inactive devices"
     },
     "activity": {
       "title": "Alarm Trend",
       "range30d": "Last 30 days",
       "emptyTitle": "No alarm records",
       "emptyDesc": "Daily new alarm counts over the last 30 days will appear here once alarms occur.",
-      "alarmSummary": "alarms · {today} today",
+      "totalLabel": "Total alarms",
+      "todayLabel": "Today",
+      "peakLabel": "Daily peak",
+      "tooltipCount": "Alarms: {count}",
       "chartAria": "Daily new alarms over the last 30 days",
-      "axisStart": "30 days ago",
       "axisToday": "Today"
     },
     "setup": {
@@ -129,34 +125,48 @@
       "markUndone": "Mark incomplete",
       "steps": {
         "space": {
-          "title": "Create spaces & bind devices",
-          "desc": "Build your space tree and complete at least one device binding so alarms map to the right location.",
+          "title": "Create spaces",
+          "desc": "Organize campuses, buildings, floors, and rooms into a space tree so devices, alarms, and work orders map to exact locations.",
           "actionPrimary": "Open Space Management"
         },
         "people": {
-          "title": "Add members & assign roles",
-          "desc": "Invite team members beyond the built-in admin account and assign their roles and permissions.",
-          "actionUsers": "Add members",
+          "title": "Add organizations & members",
+          "desc": "Set up departments, add team members, and assign roles and permissions for collaboration.",
+          "actionDepartments": "Organizations",
+          "actionUsers": "Add users",
           "actionRoles": "Configure roles"
         },
         "device": {
-          "title": "Connect devices or video",
-          "desc": "Connect sensors, gateways, or cameras to monitor connectivity and configure alarms.",
+          "title": "Connect devices & video",
+          "desc": "Connect IoT sensors, gateways, or cameras to monitor status and enable bindings and analysis.",
           "actionDevice": "Connect device",
           "actionProduct": "Products",
-          "actionVideo": "Connect Video"
+          "actionVideo": "Connect video"
+        },
+        "vision": {
+          "title": "Enable visual analysis",
+          "desc": "Choose a visual scene pack and bind camera channels to start AI detection tasks.",
+          "noCamera": "No cameras connected",
+          "actionScene": "Configure scenes",
+          "actionVideo": "Connect video"
         },
         "alarm": {
-          "title": "Configure alarms",
-          "desc": "Create an IoT alarm rule or visual alarm task. Set up notification channels if needed.",
+          "title": "Set up alarms & notifications",
+          "desc": "Create IoT or visual alarm rules and configure notification channels to alert assignees promptly.",
+          "actionDeviceAlarm": "IoT alarms",
+          "actionVisualAlarm": "Visual alarms",
           "actionConfig": "Alarm rules",
           "actionChannel": "Notification channels"
         },
-        "application": {
-          "title": "Create & deliver applications",
-          "desc": "Create a project application, then open its detail page to bind devices, users, and roles.",
-          "actionCreate": "Create App",
-          "actionManage": "Manage Apps"
+        "knowledge": {
+          "title": "Upload knowledge resources",
+          "desc": "Upload manuals, guidelines, or device documents to power smart search and Q&A.",
+          "actionManage": "Open Resources"
+        },
+        "inspection": {
+          "title": "Schedule inspection plans",
+          "desc": "Configure inspection routes, checklists, and schedules to generate patrol tasks automatically.",
+          "actionPlan": "Configure plans"
         }
       },
       "statusUnknown": "Unverified",
@@ -197,7 +207,7 @@
         "overview": "Overview",
         "messages": "Message Center",
         "account": "Account Center",
-        "applications": "Applications",
+        "departments": "Organizations",
         "visualScene": "Scene Packs"
       },
       "recentSection": "Continue Configuring"
@@ -230,8 +240,10 @@
       "collapse": "Collapse",
       "deviceLibrary": "Device Library",
       "scenePack": "Scene Packs",
-      "addScene": "Add",
-      "moreAlgorithms": "{count} algorithms",
+      "useTemplate": "Use",
+      "configureAlgorithms": "Configure algorithms",
+      "algorithmCount": "{count} algorithm | {count} algorithms",
+      "unnamedAlgorithm": "Unnamed algorithm",
       "moreLabel": "More in Template Center",
       "summaryDevice": "{count} devices",
       "summaryScene": "{count} scenes",
@@ -241,10 +253,10 @@
         "visualization": "Visualization Templates",
         "ruleInstance": "Rule Chains",
         "alarmRule": "Alarm Rules",
-        "algorithmCenter": "Algorithm Hub",
-        "application": "App Templates"
+        "algorithmCenter": "Algorithm Hub"
       },
-      "addNamedScene": "Add scene pack “{name}”",
+      "useNamedScene": "Use “{name}”",
+      "configureNamedScene": "Configure algorithms for “{name}”",
       "loadFailed": "Some templates could not be loaded"
     }
   },
