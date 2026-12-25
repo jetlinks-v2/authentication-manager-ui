@@ -113,7 +113,7 @@
             <a-select :value="draft.channelProvider" :options="providerOptions" @change="selectProvider(draft, String($event))" />
           </a-form-item>
           <p v-if="draft.provider === 'email'" class="description">{{ t('Basis.identity.help.email') }}</p>
-          <NotificationConfig v-if="selected" :metadata="selected" :disabled="saving || conflict"
+          <NotificationConfig v-if="selected" :metadata="selected" :disabled="saving || conflict" :query-command="queryCommand"
             v-model:configuration="draft.configuration" v-model:template="draft.template" :preview-text="previewText">
             <p v-if="draft.provider === 'mobile' && codeToken" class="description">
               {{ t('Basis.identity.smsExample', { variable: codeToken }) }}
@@ -169,7 +169,7 @@ import { changePurpose, selectProvider, validEmailText } from '../identitySettin
 import { useLoginSettings } from '../useLoginSettings'
 
 const { t } = useI18n()
-const { settings, policy, draft, channel, candidates, selected, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save } = useLoginSettings()
+const { settings, policy, draft, channel, candidates, selected, queryCommand, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save } = useLoginSettings()
 const conflict = computed(() => error.value === 'conflict')
 const providerOptions = computed(() => candidates.value.map(provider => ({
   value: provider.id, label: notificationProviderName(provider, t),

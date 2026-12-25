@@ -6,7 +6,7 @@ import { useUserStore } from '@jetlinks-web-core/store/user'
 import { isEqual } from 'lodash-es'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
 import {
-  errorStatus, loadIdentitySettings, saveIdentityChannel, saveLoginPolicy,
+  errorStatus, loadIdentitySettings, queryIdentityChannel, saveIdentityChannel, saveLoginPolicy,
   type LoginPolicy, type Provider,
 } from '../../../api/system/identity'
 import { channelPayload, channelProviders, selectProvider, type ChannelDraft } from './identitySettings'
@@ -22,6 +22,7 @@ export function useLoginSettings() {
   const draft = ref<ChannelDraft>()
   const channel = computed(() => draft.value && settings.value?.channels[draft.value.provider])
   const candidates = computed(() => draft.value && channel.value ? channelProviders(draft.value.provider, channel.value) : [])
+  const queryCommand = computed(() => draft.value && canEdit.value ? queryIdentityChannel(draft.value.provider) : undefined)
   const selected = computed(() => candidates.value.find(item => item.id === draft.value?.channelProvider))
   const loading = ref(false)
   const saving = ref(false)
@@ -134,5 +135,5 @@ export function useLoginSettings() {
   onScopeDispose(leave)
   watch(() => user.userInfo.id, () => { if (active) void reload() })
   watch(canEdit, allowed => { if (!allowed && active) void reload() })
-  return { settings, policy, draft, channel, candidates, selected, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save }
+  return { settings, policy, draft, channel, candidates, selected, queryCommand, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save }
 }

@@ -31,6 +31,11 @@ function fixture(t, { editable = true, get, put } = {}) {
         calls.push(path)
         return { result: await (get ?? read)(path) }
       }
+      async post(path, input, options) {
+        assert.deepEqual(options, { hiddenError: true })
+        calls.push({ path, input })
+        return { result: [{ signName: 'Example' }] }
+      }
       async put(path, input, options) {
         assert.deepEqual(options, { hiddenError: true })
         const data = JSON.parse(JSON.stringify(input))
@@ -43,6 +48,18 @@ function fixture(t, { editable = true, get, put } = {}) {
   new Function('module', 'require', outputFiles[0].text)(mod, name => api[name])
   return { ...mod.exports, ...scope.run(mod.exports.useLoginSettings), calls, switchContext() { apiUrl = '/other' } }
 }
+
+test('channel preview uses identity settings permission and does not submit a save', async t => {
+  const f = fixture(t)
+  await f.reload()
+  f.editChannel('mobile')
+  const input = { type: 'sms', provider: 'fixture', configuration: { secret: 'test' } }
+  const before = f.calls.length
+  assert.deepEqual(await f.queryCommand.value('getSmsSigns', input), [{ signName: 'Example' }])
+  assert.deepEqual(f.calls.slice(before), [{ path: '/channels/mobile/command/getSmsSigns/_execute', input }])
+  f.cancel()
+  assert.equal(f.queryCommand.value, undefined)
+})
 
 function read(path) {
   if (path === '/policy') return { version: 3, channels: { mobile: {

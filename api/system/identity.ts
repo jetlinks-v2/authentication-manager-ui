@@ -1,4 +1,4 @@
-import type { NotificationProviderMetadata } from '@jetlinks-web-core/components/NotificationConfig/types'
+import type { NotificationConfigQuery, NotificationProviderMetadata } from '@jetlinks-web-core/components/NotificationConfig/types'
 import { Request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 
@@ -71,6 +71,12 @@ function saved<T extends { version: number }>(response: AxiosResponseRewrite<T>)
 
 export const saveLoginPolicy = (policy: LoginPolicy) =>
   api.put<LoginPolicy>('/policy', policy, options).then(saved<LoginPolicy>)
+
+export const queryIdentityChannel = (provider: Provider): NotificationConfigQuery => async (command, input) => {
+  const response = await api.post<unknown>(`/channels/${provider}/command/${encodeURIComponent(command)}/_execute`, input, options)
+  if (response.success === false) throw response
+  return response.result
+}
 
 export const saveIdentityChannel = (provider: Provider, settings: ChannelSettings) =>
   api.put<ChannelStatus>(`/channels/${provider}`, settings, options).then(saved<ChannelStatus>)
