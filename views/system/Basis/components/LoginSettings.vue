@@ -199,6 +199,9 @@ const columns = computed(() => providers.map(provider => ({
 })))
 
 function inactiveHint(status: ChannelStatus | null | undefined, purpose: Purpose) {
+  if (settings.value?.loginEnabled === false && (purpose === 'codeLogin' || purpose === 'passwordAlias')) {
+    return t('Basis.identity.loginDisabledHint')
+  }
   // 旧接口或渠道加载失败时无法判断可用性，密码登录不依赖发送渠道。
   if (!status || purpose === 'passwordAlias') return
   if (status.available === false) {

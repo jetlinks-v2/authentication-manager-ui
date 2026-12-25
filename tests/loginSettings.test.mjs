@@ -73,9 +73,10 @@ test('optional endpoints, forbidden users and read-only access never trigger wri
 test('policy-only deployments preserve inherited states, absent providers and the original on cancel', async t => {
   const f = fixture(t, { get: path => {
     if (path !== '/policy') throw { status: 404 }
-    return read(path)
+    return { ...read(path), loginEnabled: false }
   } })
   await f.reload()
+  assert.equal(f.settings.value.loginEnabled, false)
   assert.equal(f.settings.value.channels.mobile, undefined)
   f.editPolicy()
   f.changePurpose(f.policy.value, 'email', 'bind', true)
@@ -88,6 +89,7 @@ test('policy-only deployments preserve inherited states, absent providers and th
   expected.channels.mobile.verify = 'enabled'
   assert.deepEqual(f.calls.at(-1), { path: '/policy', data: expected })
   assert.equal(f.settings.value.policy.version, 4)
+  assert.equal(f.settings.value.loginEnabled, false)
 })
 
 test('a failed channel does not prevent managing the other channel or the policy', async t => {

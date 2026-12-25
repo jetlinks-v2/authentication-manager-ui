@@ -53,13 +53,15 @@ async function optionalSetting<T extends { version: number }>(path: string) {
 }
 
 export async function loadIdentitySettings() {
-  const policy = await optionalSetting<LoginPolicy>('/policy')
-  if (!policy?.channels) return
+  const result = await optionalSetting<LoginPolicy & { loginEnabled?: boolean }>('/policy')
+  if (!result?.channels) return
+  // 登录总开关来自部署配置，不随策略草稿提交或被保存结果覆盖。
+  const { loginEnabled, ...policy } = result
   // undefined 表示未提供该接口。单个渠道请求失败用 null 标记，不阻断其余设置。
   const [mobile, email] = await Promise.all(
     providers.map(provider => optionalSetting<ChannelStatus>(`/channels/${provider}`).catch(() => null)),
   )
-  return { policy, channels: { mobile, email } }
+  return { policy, loginEnabled, channels: { mobile, email } }
 }
 
 function saved<T extends { version: number }>(response: AxiosResponseRewrite<T>) {
