@@ -90,16 +90,20 @@
           <a-radio-group v-model:value="draft.mode">
             <a-space wrap>
               <a-radio value="disabled">{{ t('Basis.identity.disable') }}</a-radio>
-              <a-radio value="managed" :disabled="saving || conflict || !channel.managedAvailable">{{ t('Basis.identity.managed') }}</a-radio>
+              <a-radio v-if="channel.managedAvailable || channel.mode === 'managed'" value="managed"
+                :disabled="saving || conflict || !channel.managedAvailable">
+                {{ t('Basis.identity.managed') }}
+              </a-radio>
               <a-radio value="custom" :disabled="saving || conflict || !channel.customAvailable">{{ t('Basis.identity.custom') }}</a-radio>
             </a-space>
           </a-radio-group>
         </a-form-item>
-        <a-alert v-if="draft.mode === 'managed' && channel.managedLinkOnly" type="info" show-icon class="notice"
+        <a-alert v-if="draft.mode === 'managed' && channel.managedAvailable && channel.managedLinkOnly" type="info" show-icon class="notice"
           :message="t('Basis.identity.linkOnlyHint')" />
-        <a-alert v-if="!channel.managedAvailable || !channel.customAvailable" type="info" show-icon class="notice"
-          :message="t('Basis.identity.' + (!channel.customAvailable && !channel.managedAvailable
-            ? 'noSource' : !channel.managedAvailable ? 'noManaged' : 'noCustom'))" />
+        <a-alert v-if="!channel.customAvailable" type="info" show-icon class="notice"
+          :message="t('Basis.identity.' + (channel.managedAvailable ? 'noCustom' : 'noSource'))" />
+        <a-alert v-else-if="draft.mode === 'managed' && !channel.managedAvailable" type="info" show-icon class="notice"
+          :message="t('Basis.identity.noManaged')" />
         <a-alert v-if="channel.mode === 'custom' && draft.mode !== 'custom'" class="notice"
           type="warning" show-icon :message="t('Basis.identity.erase')" />
         <template v-if="draft.mode === 'custom' && channel.customAvailable">
