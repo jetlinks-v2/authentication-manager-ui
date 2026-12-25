@@ -135,15 +135,14 @@ import type { NotificationField } from '@jetlinks-web-core/components/Notificati
 import { changePurpose, selectProvider, validEmailText } from '../identitySettings'
 import { useLoginSettings } from '../useLoginSettings'
 
-const { t, te } = useI18n()
+const { t } = useI18n()
 const { settings, policy, draft, channel, candidates, selected, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save } = useLoginSettings()
 const conflict = computed(() => error.value === 'conflict')
 const providerOptions = computed(() => candidates.value.map(({ id, name }) => ({
-  value: id, label: te('Basis.identity.' + id) ? t('Basis.identity.' + id) : name || id,
+  value: id, label: t('Basis.identity.' + id, name || id),
 })))
 function localize(field: NotificationField) {
-  const key = 'Basis.identity.field.' + field.id
-  return te(key) ? { ...field, name: t(key) } : field
+  return { ...field, name: t('Basis.identity.field.' + field.id, field.name || field.id) }
 }
 const metadata = computed(() => selected.value && ({
   ...selected.value, configuration: selected.value.configuration.map(localize), template: selected.value.template.map(localize),
