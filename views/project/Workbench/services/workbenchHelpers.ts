@@ -25,11 +25,35 @@ const VALID_HIDEABLE_KEYS = new Set<WorkbenchHideableBlockKey>([
 ])
 const VALID_STEP_KEYS = new Set<WorkbenchSetupStepKey>([
   'space',
-  'device',
-  'alarm',
   'people',
-  'application',
+  'device',
+  'vision',
+  'alarm',
+  'knowledge',
+  'inspection',
 ])
+
+const VISUAL_ALARM_TOKENS = new Set([
+  'visual',
+  'visualalarm',
+  'visual_alarm',
+  'visual-alarm',
+  'ai',
+  'channel',
+  'media',
+  'video',
+  'aitask',
+  'ai_task',
+  'aitaskmediatarget',
+  'aiaggregatetask',
+  'aitriggertask',
+  'type_ai_aggregate_task',
+])
+
+/** 统一判定告警记录是否属于视觉告警（兼容 targetType 与 alarmConfigSource）。 */
+export const isVisualAlarmTokens = (tokens: readonly string[]): boolean => (
+  tokens.some(token => VISUAL_ALARM_TOKENS.has(token.trim().toLowerCase()))
+)
 
 export const createDefaultPreferences = (): WorkbenchPersistedPreferences => ({
   version: 1,
@@ -440,20 +464,18 @@ export const mapMarketplaceSceneRows = (
     seen.add(id)
     const fallbackName = firstNonEmptyText(resource.name, resource.code, id)
     const name = resolveMarketplaceI18nText(resource.i18nMessages, 'name', locale, fallbackName)
+    const description = resolveMarketplaceI18nText(
+      resource.i18nMessages, 'description', locale, firstNonEmptyText(resource.description),
+    )
     const deps = Array.isArray(version?.dependencyDetails) ? version.dependencyDetails : []
     const algorithms: string[] = []
-    const algSeen = new Set<string>()
+    // 与视觉场景安装页按 AiModel 依赖条数计数。同名或缺少名称的依赖也需逐条展示。
     for (const dep of deps) {
       const depRec = asRecord(dep)
       if (!depRec || depRec.provider !== 'AiModel') continue
-      const depFallback = firstNonEmptyText(depRec.name)
-      const algName = resolveMarketplaceI18nText(depRec.i18nMessages, 'name', locale, depFallback)
-      if (algName && !algSeen.has(algName)) {
-        algSeen.add(algName)
-        algorithms.push(algName)
-      }
+      algorithms.push(resolveMarketplaceI18nText(depRec.i18nMessages, 'name', locale, firstNonEmptyText(depRec.name)))
     }
-    items.push({ id, name, algorithms })
+    items.push({ id, name, ...(description ? { description } : {}), algorithms })
   }
   return items
 }

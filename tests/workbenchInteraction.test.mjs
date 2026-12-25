@@ -11,13 +11,13 @@ const require = createRequire(import.meta.url)
 const zh = require('../locales/lang/zh.json')
 const workbenchFile = path => fileURLToPath(new URL(`../views/project/Workbench/${path}`, import.meta.url))
 const defaultMenus = ['iot-user-device-list', 'space/Situation', 'iot-user/device/alarm',
-  'machine-vision/VisualAlarm', 'machine-vision/VisualScene', 'system/User', 'system/Role',
-  'application-center/ProjectApplication', 'system/MessageNotification/Channels',
+  'machine-vision/VisualAlarm', 'machine-vision/VisualScene', 'system/Department', 'system/User', 'system/Role',
+  'system/MessageNotification/Channels', 'knowledgeBase', 'patrol/config',
   'visualization/resource/template', 'rule-engine/Instance', 'algorithm-center']
 
 async function mountWorkbench({
   menus = defaultMenus, write = true, market = true, visual = 0, pending = 0,
-  hiddenBlocks = {}, overrides = {}, recent = [],
+  hiddenBlocks = {}, overrides = {}, recent = [], project = { code: 'p' },
 } = {}) {
   const jumps = []
   const calls = []
@@ -49,9 +49,11 @@ async function mountWorkbench({
       items: pending ? [{ id: 'alarm-1', name: '设备离线告警' }] : [],
     }),
     fetchWorkbenchVisualAlarmConfigCount: async () => visual,
-    fetchWorkbenchDeviceHealth: async () => ({ total: 6, offline: 3, watch: 3, noData: 1 }),
-    fetchWorkbenchSpaceBindingCount: async () => 2,
-    fetchWorkbenchApplicationCount: async () => 1,
+    fetchWorkbenchOrganizationCount: async () => 2,
+    fetchWorkbenchVideoDeviceCount: async () => 1,
+    fetchWorkbenchVisionTaskCount: async () => 1,
+    fetchWorkbenchKnowledgeCount: async () => 1,
+    fetchWorkbenchInspectionPlanCount: async () => 1,
     fetchWorkbenchPeopleStatus: async () => 'complete',
     fetchWorkbenchNotices: async () => ({ unreadTotal: 0, tabs: [] }),
     fetchWorkbenchMarketplaceDevices: async () => {
@@ -61,7 +63,7 @@ async function mountWorkbench({
     fetchWorkbenchMarketplaceScenes: async () => {
       calls.push('scene-template')
       return page(['电梯安全', '园区消防'].map((name, i) => ({
-        id: 'scene-' + i, name, algorithms: ['明火检测', '烟雾检测', '人员检测'],
+        id: 'scene-' + i, name, installed: i === 0, description: i ? '识别园区内的烟火' : '', algorithms: ['明火检测', '烟雾检测', '人员检测'],
       })))
     },
   }
@@ -78,7 +80,7 @@ async function mountWorkbench({
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => write }) },
-    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => 'p', isProjectRuntime: () => true, isApplicationRuntime: () => false },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => project.code, isProjectRuntime: () => true, isApplicationRuntime: () => false },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
     '@authentication-manager-ui/visDashboard/Base/Saas/useSaasRecent': {
       useSaasRecent: () => ({ rows: { value: recent }, open: item => jumps.push(item.id) }),
@@ -87,11 +89,12 @@ async function mountWorkbench({
     'vue-router': { useRoute: () => ({ fullPath: '/workbench' }) },
     '../services/workbenchData.service': { ...service, ...overrides },
     '@jetlinks-web/components': { AIcon: () => h('span') },
+    '@jetlinks-web-core/components/Echarts': ({ option }) => h('div', { class: 'test-trend-chart', option }),
     '@jetlinks-web-core/components/IconValue': { IconValueView: () => h('span') },
   }
   const load = createComponentLoader(stubs)
   for (const name of ['Card', 'Collapse', 'ListRow', 'StateView', 'MetricStrip', 'SpaceTreeIllustration',
-    'TemplateRail', 'TemplateStartCard', 'Hero', 'AlarmCard', 'DeviceCard', 'SpaceCard', 'SetupCard',
+    'TemplateRail', 'TemplateStartCard', 'Hero', 'AlarmCard', 'ActivityCard', 'DeviceCard', 'SpaceCard', 'SetupCard',
     'NoticesCard', 'QuickLinksCard', 'CustomizePanel']) {
     const file = 'Workbench' + name + '.vue'
     const component = load(workbenchFile('components/' + file))
@@ -121,14 +124,20 @@ test('工作台只显示四条名称已就绪的真实访问记录，由概览�
   assert.deepEqual(jumps, ['1'])
 })
 
-test('模板卡传递所选资源，折叠可恢复，设备状态说明不触发离线跳转', async t => {
+test('模板卡传递所选资源，折叠可恢复，设备卡不展示不可筛选的观察与无数据提示', async t => {
   const { app, jumps, byClass, calls } = await mountWorkbench()
   t.after(() => app.unmount())
   byClass('wb2-tpl-dev')[1].props.onClick()
-  const scene = byClass('wb2-tpl-scene__ft')[1]
-  walk(scene, node => node.type === 'button')[0].props.onClick()
+  assert.deepEqual(byClass('wb2-tpl-scene__desc').map(textContent), ['识别园区内的烟火'])
+  assert.deepEqual(byClass('wb2-tpl-scene__count').map(node => textContent(node).trim()), ['含 3 个算法', '含 3 个算法'])
+  assert.doesNotMatch(textContent(byClass('wb2-tpl-catalog')[0]), /明火检测|烟雾检测|人员检测/)
+  const actions = byClass('wb2-tpl-scene__ft').map(row => walk(row, node => node.props['aria-label'])[0])
+  assert.deepEqual(actions.map(node => textContent(node).trim()), ['配置算法', '使用'])
+  assert.deepEqual(actions.map(node => node.props['aria-label']), ['配置算法「电梯安全」', '使用「园区消防」'])
+  actions.forEach(action => action.props.onClick())
   assert.deepEqual(jumps, [
     ['iot-user-device-list', { query: { type: 'device', action: 'create', templateId: 'device-1' } }],
+    ['machine-vision/VisualScene', { query: { templateId: 'scene-0' } }],
     ['machine-vision/VisualScene', { query: { templateId: 'scene-1' } }],
   ])
   const toggle = walk(byClass('wb2-tpl-card')[0], node => node.props['aria-expanded'] !== undefined)[0]
@@ -138,21 +147,60 @@ test('模板卡传递所选资源，折叠可恢复，设备状态说明不触�
   toggle.props.onClick()
   await flush()
   assert.equal(toggle.props['aria-expanded'], true)
-  assert.equal(byClass('wb2-health-note').length, 2)
-  assert.ok(byClass('wb2-health-note').every(node => !node.props.onClick))
+  assert.equal(byClass('wb2-health-note').length, 0)
   byClass('wb2-chip')[1].props.onClick()
   assert.equal(jumps.at(-1)[1].query.status, 'offline')
   assert.ok(calls.includes('offline'))
 })
 
-test('无市场仍显示快捷入口，未配置时不误报无告警', async t => {
+test('告警趋势按实际日期展示 30 天，保留零值和今日数量', async t => {
+  const days = Array.from({ length: 30 }, (_, i) => ({
+    dateKey: '2026-11-' + String(i + 1).padStart(2, '0'),
+    label: '11/' + (i + 1),
+    count: i === 27 ? 136 : i === 29 ? 22 : 0,
+  }))
+  const { app, byClass } = await mountWorkbench({
+    hiddenBlocks: { act: false },
+    overrides: { fetchWorkbenchAlarmActivity: async () => ({ days, total: 158, today: 22 }) },
+  })
+  t.after(() => app.unmount())
+  const chart = byClass('test-trend-chart')[0].props.option
+  assert.deepEqual(chart.xAxis.data, days.map(day => day.label))
+  assert.deepEqual(chart.series[0].data, days.map(day => day.count || null))
+  assert.ok(chart.tooltip.axisPointer.z < chart.series[0].z, '悬停高亮带应位于告警柱体下方')
+  assert.match(chart.tooltip.formatter([{ dataIndex: 0 }]), /0 条告警/)
+  assert.match(chart.tooltip.formatter([{ dataIndex: 29 }]), /今天.*22 条告警/s)
+  assert.match(textContent(byClass('wb2-activity__big')[0]), /158/)
+  assert.match(textContent(byClass('wb2-activity__stats')[0]), /今日22单日峰值\s*11\/28\s*136/)
+})
+
+test('告警趋势无数据时显示空态，隐藏或无告警权限时不发请求', async t => {
+  let queries = 0
+  const overrides = { fetchWorkbenchAlarmActivity: async () => {
+    queries++
+    return { days: [], total: 0, today: 0 }
+  } }
+  for (const args of [{}, { menus: ['iot-user-device-list'], hiddenBlocks: { act: false } }]) {
+    const { app, byClass } = await mountWorkbench({ ...args, overrides })
+    t.after(() => app.unmount())
+    assert.equal(byClass('test-trend-chart').length, 0)
+  }
+  assert.equal(queries, 0)
+  const { app, root, byClass } = await mountWorkbench({ hiddenBlocks: { act: false }, overrides })
+  t.after(() => app.unmount())
+  assert.equal(queries, 1)
+  assert.equal(byClass('test-trend-chart').length, 0)
+  assert.match(textContent(root), /暂无告警记录/)
+})
+
+test('无市场仍显示快捷入口（不含应用模板），未配置时不误报无告警', async t => {
   const { app, byClass } = await mountWorkbench({ market: false })
   t.after(() => app.unmount())
-  assert.equal(byClass('wb2-tpl-pill').length, 5)
+  assert.equal(byClass('wb2-tpl-pill').length, 4)
   assert.equal(byClass('wb2-tpl-more__label').length, 0)
   assert.equal(byClass('wb2-tpl-card')[0].children.some(node => textContent(node).includes('收起')), false)
   assert.equal(textContent(byClass('wb2-chip')[0]), '未配置告警')
-  assert.equal(textContent(byClass('wb2-step')[2]).includes('标记完成'), true)
+  assert.equal(textContent(byClass('wb2-step')[4]).includes('标记完成'), true)
 })
 
 test('只读时隐藏创建操作，实际告警状态取所有可见来源，待处理优先', async t => {
@@ -160,7 +208,8 @@ test('只读时隐藏创建操作，实际告警状态取所有可见来源，�
     const { app, root, calls, byClass } = await mountWorkbench({ write: false, ...args })
     t.after(() => app.unmount())
     assert.ok(textContent(byClass('wb2-chip')[0]).includes(expected))
-    assert.doesNotMatch(textContent(root), /新建空间|接入设备|配置告警|添加人员|添加场景包/)
+    assert.doesNotMatch(textContent(root), /新建空间|接入设备|配置告警|添加人员|配置算法/)
+    assert.equal(byClass('wb2-tpl-scene').length, 0)
     assert.ok(!calls.includes('marketplace') && !calls.includes('device-template') && !calls.includes('scene-template'))
     assert.equal(byClass('wb2-step').length, 0)
   }
@@ -178,7 +227,7 @@ test('仅有人员权限时移除空主栏，个人引导不宣称项目全配�
 test('个人标记只改变开始使用进度，撤销后回到原步骤', async t => {
   const { app, byClass, jumps } = await mountWorkbench()
   t.after(() => app.unmount())
-  const markDone = walk(byClass('wb2-step')[2], node => node.type === 'button' && textContent(node) === '标记完成')[0]
+  const markDone = walk(byClass('wb2-step')[4], node => node.type === 'button' && textContent(node) === '标记完成')[0]
   markDone.props.onClick()
   await flush()
   assert.ok(byClass('wb2-step').every(step => step.props.class.includes('is-done')))
@@ -186,9 +235,59 @@ test('个人标记只改变开始使用进度，撤销后回到原步骤', async
   assert.equal(byClass('wb2-chip').length, 2)
   byClass('wb2-toast__undo')[0].props.onClick()
   await flush()
-  assert.ok(!byClass('wb2-step')[2].props.class.includes('is-done'))
-  assert.match(textContent(byClass('wb2-chip')[2]), /4 \/ 5/)
+  assert.ok(!byClass('wb2-step')[4].props.class.includes('is-done'))
+  assert.match(textContent(byClass('wb2-chip')[2]), /6 \/ 7/)
   assert.deepEqual(jumps, [])
+})
+
+test('视觉分析在未接入摄像头时显示前置提示，且全视觉告警标题与记录均跳视觉告警页', async t => {
+  const { app, root, byClass, jumps } = await mountWorkbench({
+    menus: [...defaultMenus, 'video/resources'],
+    overrides: {
+      fetchWorkbenchVideoDeviceCount: async () => 0,
+      fetchWorkbenchVisionTaskCount: async () => 0,
+      fetchWorkbenchAlarms: async () => ({
+        totalAll: 2, configCount: 0, pending: 1, highestLevelCount: 1, recent30d: 2, handled30d: 1,
+        items: [{ id: 'vis-1', name: '安全帽检测', levelLabel: '一级', isSevere: true, targetName: '东门摄像头', isVisual: true }],
+      }),
+    },
+  })
+  t.after(() => app.unmount())
+  assert.match(textContent(root), /未接入摄像头/)
+  assert.doesNotMatch(textContent(root), /创建并交付业务应用|应用管理|应用模板/)
+  // 点击告警卡片标题、顶部告警胶囊、以及单条视觉告警记录，全部进入视觉告警页
+  byClass('wb2-card__title-link').find(node => textContent(node).includes('告警')).props.onClick()
+  byClass('wb2-chip')[0].props.onClick()
+  byClass('wb2-row')[0].props.onClick()
+  assert.deepEqual(jumps, [
+    ['machine-vision/VisualAlarm', {}],
+    ['machine-vision/VisualAlarm', {}],
+    ['machine-vision/VisualAlarm', { query: { recordId: 'vis-1' } }],
+  ])
+})
+
+test('fetchWorkbenchAlarms 将 aiTaskMediaTarget 与 aiAggregateTask/aiTriggerTask 识别为视觉告警', async () => {
+  const service = loadDataService(async url => {
+    if (url === '/alarm/record/_query') {
+      return {
+        result: {
+          total: 3,
+          data: [
+            { id: 'v1', alarmName: '明火识别', targetType: 'aiTaskMediaTarget', alarmConfigSource: 'aiAggregateTask', level: 1 },
+            { id: 'v2', alarmName: '离岗检测', targetType: 'device', alarmConfigSource: 'aiTriggerTask', level: 2 },
+            { id: 'd1', alarmName: '温度过高', targetType: 'device', alarmConfigSource: 'device-property-preprocessor', level: 1 },
+          ],
+        },
+      }
+    }
+    return { result: 1 }
+  })
+  const summary = await service.fetchWorkbenchAlarms({ highestLevelFallback: '最高级', generalLabel: '一般' }, true)
+  assert.deepEqual(summary.items.map(item => [item.id, item.isVisual]), [
+    ['v1', true],
+    ['v2', true],
+    ['d1', false],
+  ])
 })
 
 test('配置查询失败不显示无告警，重试成功后重新判断，隐藏引导不影响告警', async t => {
@@ -253,11 +352,14 @@ test('已隐藏模板中心不查询模板，新建空间与查看空间分别�
   ])
 })
 
-test('Less 编译后保留具名容器和条件之间的空格，设备表可按实际栏宽切换', async () => {
+test('Less 编译后保留具名容器和条件之间的空格，设备表可按实际栏宽切换，模板卡片具备稳定宽限', async () => {
   const less = readFileSync(workbenchFile('workbench.less'), 'utf8')
   assert.match(less, /\.wb2-page\s*\{[^}]*width: 100%;\s*max-width: none;\s*margin: 0;/)
   assert.match(less, /clamp\(310px, 31%, 360px\)/)
   assert.match(less, /@container workbench \(max-width: 985px\)\s*\{\s*\.wb2-layout\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/)
+  assert.match(less, /\.wb2-tpl-dev\s*\{[^}]*flex: 1 0 min\(100%, 12\.25rem\);\s*max-width: min\(100%, 15rem\);/)
+  assert.match(less, /\.wb2-tpl-dev__icon\s*\{[\s\S]*?\.icon-value-view\s*\{[^}]*width: 100% !important;/)
+  assert.match(less, /\.wb2-tpl-scene\s*\{[^}]*flex: 1 0 min\(100%, 16\.75rem\);\s*max-width: min\(100%, 25rem\);/)
   const { css } = await require('less').render(less)
   assert.match(css, /@container workbench-device\s+\(max-width:\s*575px\)/)
   assert.match(css, /@container workbench\s+\(max-width:\s*985px\)/)
@@ -267,7 +369,6 @@ test('空项目仅在引导中展示空间示例，空间管理保留列表入�
   const { app, byClass, jumps, root } = await mountWorkbench({
     overrides: {
       fetchWorkbenchSpaces: async () => ({ total: 0, items: [], allSpaceIds: [] }),
-      fetchWorkbenchSpaceBindingCount: async () => 0,
     },
   })
   t.after(() => app.unmount())
@@ -277,9 +378,15 @@ test('空项目仅在引导中展示空间示例，空间管理保留列表入�
   assert.deepEqual(jumps, [['space/Situation', { query: { view: 'management' } }]])
 })
 
-function loadDataService(post) {
+function loadDataService(post, queryAiScenesNoPaging) {
   const load = createComponentLoader({
     '@jetlinks-web/core': { request: { post } },
+    '@jetlinks-web-core/utils/module-registry': {
+      moduleRegistry: { getResourceItem: (module, type, name) => {
+        assert.deepEqual([module, type, name], ['jetlinks-ai-ui', 'apis', 'queryAiScenesNoPaging'])
+        return queryAiScenesNoPaging
+      } },
+    },
     '@jetlinks-web-core/api/account/center': {},
     '@jetlinks-web-core/api/account/notificationRecord': { queryLevel: async () => [] },
     '@jetlinks-web-core/api/account/notificationSubscription': {},
@@ -290,6 +397,90 @@ function loadDataService(post) {
   })
   return load(workbenchFile('services/workbenchData.service.ts'))
 }
+
+test('场景包按本项目安装绑定排序，首页之外只补齐准确的资源 ID，去重且保留目录总数', async () => {
+  const requests = []
+  const binding = (resourceId, dataId = 'local', type = 'AiTaskScene') => ({ type, resourceId, dataId })
+  const service = loadDataService(async (url, body) => {
+    requests.push([url, body])
+    if (url.endsWith('/installed')) return { result: [
+      binding('b'), binding('b'), binding('c'), binding('a', 'other'), binding('a', 'local', 'AiModel'),
+    ] }
+    if (url.endsWith('/_query')) return { result: { total: 4, data: [{ id: 'a', name: '同名' }, { id: 'b', name: '同名' }] } }
+    return { result: [{ id: 'x', name: '同名' }, { id: 'c' }, { id: 'c' }] }
+  }, async () => ({ result: [{ id: 'local' }, { id: 'local' }] }))
+  const page = await service.fetchWorkbenchMarketplaceScenes(false, 'zh')
+  assert.deepEqual(page.items.map(item => [item.id, item.installed]), [['b', true], ['c', true], ['a', false]])
+  assert.equal(page.total, 4)
+  assert.equal(page.hasMore, true)
+  assert.deepEqual(requests.slice(1), [
+    ['/marketplace/capabilities/AiTaskScene/installed', ['local']],
+    ['/marketplace/capabilities/version/_search', { type: 'AiTaskScene', paging: false, keyword: 'c' }],
+  ])
+})
+
+test('私有化工作台重新进入时按当前项目重查安装状态，空项目跳过安装查询', async () => {
+  let scenes = []
+  let calls = 0
+  const service = loadDataService(async (url, body) => {
+    if (url.endsWith('/installed')) {
+      calls++
+      return { result: [{ type: 'AiTaskScene', resourceId: 'pack', dataId: body[0] }] }
+    }
+    assert.equal(url, '/marketplace/capabilities/version/_search')
+    return { result: [{ id: 'pack' }] }
+  }, async () => ({ result: scenes }))
+  const installed = async () => (await service.fetchWorkbenchMarketplaceScenes(true, 'zh')).items[0].installed
+  assert.equal(await installed(), false)
+  scenes = [{ id: 'project-a-scene' }]
+  assert.equal(await installed(), true)
+  scenes = []
+  assert.equal(await installed(), false)
+  assert.equal(calls, 1)
+})
+
+test('切换项目后迟到的已用包不会覆盖新项目的使用入口', async t => {
+  const project = reactive({ code: 'first' })
+  const page = installed => ({ items: [{ id: 'same', name: '同一场景包', installed, algorithms: [] }], total: 1, hasMore: false })
+  let finish
+  const { app, byClass } = await mountWorkbench({
+    project,
+    overrides: {
+      fetchWorkbenchMarketplaceScenes: async () => project.code === 'first'
+        ? new Promise(resolve => { finish = resolve })
+        : page(false),
+    },
+  })
+  t.after(() => app.unmount())
+  project.code = 'second'
+  await flush()
+  const label = () => walk(byClass('wb2-tpl-scene__ft')[0], node => node.props['aria-label'])[0].props['aria-label']
+  assert.equal(label(), '使用「同一场景包」')
+  finish(page(true))
+  await flush()
+  assert.equal(label(), '使用「同一场景包」')
+})
+
+test('场景包绑定查询失败时保留设备库，重试后显示配置算法', async t => {
+  let attempts = 0
+  const service = loadDataService(async url => {
+    if (url.endsWith('/installed')) {
+      if (++attempts === 1) return { result: null }
+      return { result: [{ type: 'AiTaskScene', resourceId: 'pack', dataId: 'local' }] }
+    }
+    return { result: [{ id: 'pack', name: '园区消防' }] }
+  }, async () => ({ result: [{ id: 'local' }] }))
+  const { app, byClass, calls } = await mountWorkbench({
+    overrides: { fetchWorkbenchMarketplaceScenes: service.fetchWorkbenchMarketplaceScenes },
+  })
+  t.after(() => app.unmount())
+  assert.equal(byClass('wb2-tpl-dev').length, 2)
+  assert.equal(byClass('wb2-tpl-scene').length, 0)
+  walk(byClass('wb2-tpl-error')[0], node => node.type === 'button')[0].props.onClick()
+  await flush()
+  assert.match(textContent(byClass('wb2-tpl-scene')[0]), /配置算法/)
+  assert.equal(calls.filter(call => call === 'device-template').length, 1)
+})
 
 test('告警计数缺失保留未知，仅视觉菜单无需调用物联配置接口', async () => {
   const requests = []

@@ -54,18 +54,6 @@
             <em>{{ formatCount(tab.count) }}</em>
           </button>
         </div>
-        <div v-if="healthNotes.length" class="wb2-health-notes">
-          <a-popover
-            v-for="note in healthNotes"
-            :key="note.key"
-            :trigger="['click', 'hover']"
-            :content="note.hint"
-          >
-            <button type="button" class="wb2-health-note" :aria-label="note.label + ' ' + note.hint">
-              {{ note.label }} <AIcon type="InfoCircleOutlined" aria-hidden="true" />
-            </button>
-          </a-popover>
-        </div>
       </div>
 
       <WorkbenchStateView
@@ -144,7 +132,6 @@ import { formatRelativeTime } from '../services/workbenchHelpers'
 import type {
   WorkbenchAsyncSection,
   WorkbenchDeviceFilter,
-  WorkbenchDeviceHealthSummary,
   WorkbenchDeviceItem,
   WorkbenchDeviceSummary,
 } from '../types'
@@ -156,7 +143,6 @@ const props = defineProps<{
   filter: WorkbenchDeviceFilter
   canAdd?: boolean
   showSpace: boolean
-  health?: WorkbenchDeviceHealthSummary | null
 }>()
 
 const emit = defineEmits<{
@@ -182,16 +168,6 @@ const tabs = computed(() => [
   { key: 'offline' as const, label: $t('projectWorkbench.device.tabs.offline'), count: props.section.data.offline },
   { key: 'notActive' as const, label: $t('projectWorkbench.device.tabs.notActive'), count: props.section.data.notActive },
 ])
-
-const healthNotes = computed(() => {
-  const summary = props.health
-  if (!summary || !summary.total) return []
-  return (['watch', 'noData'] as const).filter(key => summary[key] > 0).map(key => ({
-    key,
-    label: $t(`projectWorkbench.device.health.${key}`, { count: summary[key] }),
-    hint: $t(`projectWorkbench.device.health.${key}Hint`),
-  }))
-})
 
 const emptyFilterTitle = computed(() => {
   if (props.filter === 'online') return $t('projectWorkbench.device.emptyOnline')

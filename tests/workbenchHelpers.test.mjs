@@ -30,6 +30,7 @@ const {
   countToGuideStatus,
   mergeGuideStepStatus,
   resolveGuideStepFinalStatus,
+  isVisualAlarmTokens,
   classifyNoticeProviders,
   evaluatePeopleGuideStatus,
   mapMarketplaceDeviceRows,
@@ -49,18 +50,18 @@ const {
 
 const { WORKBENCH_TARGETS } = constantsMod
 
-test('parseWorkbenchPreferences 过滤非法键并保留显式 boolean（支持默认隐藏块开启）', () => {
+test('parseWorkbenchPreferences 过滤非法键与已移除的 application 并保留显式 boolean（支持默认隐藏块开启）', () => {
   const raw = JSON.stringify({
     version: 1,
     hiddenBlocks: { act: false, space: true, mobile: true, bogus: false },
     quickLinkIds: ['space', 'devices', 'space', ''],
-    completedSteps: { space: true, inspect: true, application: false, bogus: true },
+    completedSteps: { space: true, vision: false, knowledge: true, inspection: false, application: false, bogus: true },
   })
 
   const parsed = parseWorkbenchPreferences(raw)
   assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true })
   assert.deepEqual(parsed.quickLinkIds, ['space', 'devices'])
-  assert.deepEqual(parsed.completedSteps, { space: true, application: false })
+  assert.deepEqual(parsed.completedSteps, { space: true, vision: false, knowledge: true, inspection: false })
 
   const roundTrip = parseWorkbenchPreferences(serializeWorkbenchPreferences(parsed))
   assert.deepEqual(roundTrip, parsed)
@@ -87,13 +88,17 @@ test('isWorkbenchBlockVisible 使活动趋势默认隐藏，显式开启后可�
   assert.equal(isWorkbenchBlockVisible({ space: true }, 'space'), false)
 })
 
-test('resolveGrantedWorkbenchMenuCode 严格校验授权树，不回退未授权静态路由', () => {
+test('resolveGrantedWorkbenchMenuCode 严格校验授权树，不回退未授权静态路由，且巡检使用真实菜单编码', () => {
   const granted = new Set(['space/AreaManagement'])
-  const hasMenu = code => ['space/Situation', 'space/AreaManagement', 'iot-user-device-list'].includes(code)
+  const hasMenu = code => ['space/Situation', 'space/AreaManagement', 'iot-user-device-list', 'patrol/config'].includes(code)
 
   assert.equal(resolveGrantedWorkbenchMenuCode(WORKBENCH_TARGETS.space, granted, hasMenu), 'space/AreaManagement')
   assert.equal(resolveGrantedWorkbenchMenuCode(WORKBENCH_TARGETS.devices, granted, hasMenu), null)
   assert.equal(resolveGrantedWorkbenchMenuCode(WORKBENCH_TARGETS.inspectionPlan, granted, () => true), null)
+  assert.equal(
+    resolveGrantedWorkbenchMenuCode(WORKBENCH_TARGETS.inspectionPlan, new Set(['patrol/config']), hasMenu),
+    'patrol/config',
+  )
 })
 
 test('resolveWorkbenchAccess 统一门控：菜单未就绪不开放，isAdmin 不替代菜单授权', () => {
@@ -152,10 +157,10 @@ test('resolveWorkbenchAccess 统一门控：菜单未就绪不开放，isAdmin �
   assert.equal(offlineWithExtra.canViewTemplateStart, true)
 })
 
-test('只读菜单不能解锁创建、告警配置和引导，跨菜单权限不得误选第一个入口', () => {
+test('只读菜单不能解锁创建、告警配置和引导，跨菜单权限不得误选第一个入口，且按模块动态扩展引导步骤', () => {
   const codes = new Set(['space/Situation', 'iot-user-device-list', 'iot-user/device/alarm',
     'machine-vision/VisualAlarm', 'machine-vision/VisualScene', 'system/MessageNotification/Channels',
-    'application-center/ProjectApplication'])
+    'system/Department', 'knowledgeBase', 'patrol/config'])
   const buttons = new Set()
   const context = {
     grantedCodes: codes, menuReady: true, isPrivate: false, hasMarketplaceService: true,
@@ -170,18 +175,27 @@ test('只读菜单不能解锁创建、告警配置和引导，跨菜单权限�
   buttons.add('machine-vision/VisualScene:add-scene')
   buttons.add('project/space/Situation:add')
   buttons.add('device/Instance:add')
+  buttons.add('system/Department:save-person')
+  buttons.add('knowledgeBase:save')
+  buttons.add('patrol/config:update')
   const allowed = resolveWorkbenchAccess(context)
   assert.ok(allowed.canAddDevice && allowed.canCreateSpace && allowed.canConfigAlarm && allowed.canAddVisualScene)
-  assert.deepEqual(allowed.setupSteps.map(step => step.key), ['space', 'device', 'alarm'])
+  assert.deepEqual(allowed.setupSteps.map(step => step.key), ['space', 'people', 'device', 'vision', 'alarm', 'knowledge', 'inspection'])
   assert.equal(resolveGrantedWorkbenchMenuCode(WORKBENCH_TARGETS.alarmConfig, codes, () => true,
     context.hasPermission), 'machine-vision/VisualAlarm')
-  assert.equal(resolveGrantedWorkbenchMenuCode(WORKBENCH_TARGETS.createApplication, codes, () => true,
-    context.hasPermission), null)
   assert.equal(resolveWorkbenchAccess({ ...context, hasMenu: () => false }).canViewSetup, false)
   buttons.clear()
   buttons.add('system/User:add')
   const people = resolveWorkbenchAccess({ ...context, grantedCodes: new Set(['system/User']) })
   assert.deepEqual(people.setupSteps.map(step => step.key), ['people'])
+})
+
+test('isVisualAlarmTokens 准确识别 aiTaskMediaTarget 与 aiAggregateTask/aiTriggerTask，不误判物联告警', () => {
+  assert.equal(isVisualAlarmTokens(['aiTaskMediaTarget']), true)
+  assert.equal(isVisualAlarmTokens(['device', 'aiAggregateTask']), true)
+  assert.equal(isVisualAlarmTokens(['device', 'aiTriggerTask']), true)
+  assert.equal(isVisualAlarmTokens(['device', 'device-property-preprocessor']), false)
+  assert.equal(isVisualAlarmTokens(['device', 'metric-config']), false)
 })
 
 test('resolveTemplateStartPlacement 单区块判定：可用且未隐藏时默认顶部展开', () => {
@@ -389,11 +403,23 @@ test('workbenchNavigation 严格授权、告警传 recordId 分流、空间传 s
     assert.equal(nav.navigateWorkbenchDeviceDetail('gw-1', true), false)
     assert.equal(jumps.length, 0)
 
-    // 视觉告警与物联告警按 isVisual 分流并传 recordId
+    // 视觉告警与物联告警按 isVisual 分流并传 recordId；告警列表按待处理来源优先分流
     assert.equal(nav.navigateWorkbenchAlarm({ id: 'rec-v', isVisual: true }), true)
     assert.equal(nav.navigateWorkbenchAlarm({ id: 'rec-d', isVisual: false }), true)
     assert.deepEqual(jumps[0], ['machine-vision/VisualAlarm', { query: { recordId: 'rec-v' } }])
     assert.deepEqual(jumps[1], ['iot-user/device/alarm', { query: { recordId: 'rec-d' } }])
+    assert.deepEqual(
+      nav.resolveWorkbenchAlarmListTarget([{ id: 'rec-v', isVisual: true }]).menus,
+      ['machine-vision/VisualAlarm', 'iot-user/device/alarm'],
+    )
+    assert.deepEqual(
+      nav.resolveWorkbenchAlarmListTarget([{ id: 'rec-v', isVisual: true }, { id: 'rec-d', isVisual: false }]).menus,
+      ['iot-user/device/alarm', 'machine-vision/VisualAlarm'],
+    )
+    assert.deepEqual(
+      nav.resolveWorkbenchAlarmListTarget([], true).menus,
+      ['machine-vision/VisualAlarm', 'iot-user/device/alarm'],
+    )
 
     // 空间有 space/Situation 时传 spaceId，仅 AreaManagement 时传 space
     assert.equal(nav.navigateWorkbenchSpace('sp-1'), true)
@@ -446,6 +472,7 @@ test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id �
     },
     { capability: { id: 'tpl-1', name: 'Duplicate' } },
     { id: 'tpl-2', code: 'dev-meter', icon: '  ' },
+    { id: 'tpl-3', name: '设备库插座', icon: 'img:https://catalog.example/api/file/socket.jpg?accessKey=sample' },
     { id: '' },
     { resource: { code: 'not-an-id' }, version: { id: 'version-id' } },
     { resource: { id: 'disabled' }, version: { available: false } },
@@ -453,6 +480,7 @@ test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id �
   assert.deepEqual(mapMarketplaceDeviceRows(rows, 'zh_CN'), [
     { id: 'tpl-1', name: '温湿度传感器', icon: 'font:icon-sensor' },
     { id: 'tpl-2', name: 'dev-meter' },
+    { id: 'tpl-3', name: '设备库插座', icon: 'img:https://catalog.example/api/file/socket.jpg?accessKey=sample' },
   ])
   assert.deepEqual(mapMarketplaceDeviceRows(rows, 'en-US')[0], {
     id: 'tpl-1',
@@ -461,25 +489,32 @@ test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id �
   })
 })
 
-test('mapMarketplaceSceneRows 仅提取 AiModel 依赖算法名并去重', () => {
+test('场景包本地化简介和算法名，按安装页的 AiModel 依赖条数保留同名和未命名条目', () => {
   const rows = [
     {
       id: 'scene-1',
       name: '周界入侵检测',
+      description: 'Detect intrusions',
+      i18nMessages: { description: { zh: '检测区域内的人员入侵' } },
       version: {
         dependencyDetails: [
-          { provider: 'AiModel', name: '人员检测' },
+          { provider: 'AiModel', id: 'person-1', name: '人员检测' },
           { provider: 'Protocol', name: '非算法依赖' },
-          { provider: 'AiModel', name: '人员检测' },
+          { provider: 'AiModel', id: 'person-2', name: '人员检测' },
           { provider: 'AiModel', name: 'Cross', i18nMessages: { name: { zh: '越界识别' } } },
           { provider: 'AiModel', name: '烟火识别' },
+          { provider: 'AiModel', id: 'unnamed' },
         ],
       },
     },
   ]
   rows.push({ resource: { code: 'no-id' }, version: { id: 'wrong-id' } })
   assert.deepEqual(mapMarketplaceSceneRows(rows, 'zh-CN'), [
-    { id: 'scene-1', name: '周界入侵检测', algorithms: ['人员检测', '越界识别', '烟火识别'] },
+    { id: 'scene-1', name: '周界入侵检测', description: '检测区域内的人员入侵', algorithms: ['人员检测', '人员检测', '越界识别', '烟火识别', ''] },
+  ])
+  assert.equal(mapMarketplaceSceneRows(rows, 'ja')[0].description, 'Detect intrusions')
+  assert.deepEqual(mapMarketplaceSceneRows([{ id: 'empty', name: '空场景' }]), [
+    { id: 'empty', name: '空场景', algorithms: [] },
   ])
 })
 

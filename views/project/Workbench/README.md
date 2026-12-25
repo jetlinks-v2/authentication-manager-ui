@@ -8,6 +8,7 @@
 2. 从设备库、场景包带入选中模板，由 `device-manager-ui` 和 `jetlinks-ai-ui` 的现有流程承接。只预选，不自动创建或安装，缺失、无权和失效模板不得误选。
 3. 模板只有快捷入口时精简显示，工作台自定义入口上移，窄窗口与少权限场景按可用宽度重排。个人标记与项目真实状态分开表述。
 4. 验证授权组合、状态降级、模板预选和已有入口，定向检查 SFC、语言资源和不同内容宽度。关注页面缓存、权限切换及模板失效风险。
+5. 模板中心的设备库和场景包由 `workbench.less` 按固定宽度区间排布（设备库 `12.25rem ~ 15rem`、场景包 `16.75rem ~ 25rem`，均以 `min(100%, ...)` 兜底），避免宽屏下少数卡片无上限等比拉伸；在区间内自适应填满，不足一行时自然左对齐，容不下时沿用 `components/WorkbenchTemplateRail.vue` 的横向翻页。核对空组、单项、多项和窄屏溢出，不改接口、计数或权限。
 
 ## 1. 页面定位与目标
 
@@ -30,42 +31,44 @@
 - [工作台页面](index.vue) 使用双栏布局。
   - 顶部 `WorkbenchHero` 按告警、设备、引导进度排序。右上角 `WorkbenchCustomizePanel` 控制模板中心、空间、告警趋势、开始使用和快捷链接。AI 对话沿用已有入口。
   - **左主栏（`wb2-col--main`）**：
-    1. `WorkbenchTemplateStartCard` 默认在主栏顶部展开，支持收起和隐藏。设备库和场景包复用 `WorkbenchTemplateRail`，只有溢出时显示翻页按钮。场景包展示前两个算法，可查看完整列表。仅剩授权快捷入口时隐藏折叠按钮和多余标签。单组请求失败支持重试，另一组可继续使用。
+    1. [模板中心](components/WorkbenchTemplateStartCard.vue) 默认在主栏顶部展开，支持收起和隐藏。按原型将设备库和场景包分成上下两行，分别复用 `WorkbenchTemplateRail`。设备图标与名称横排，场景包保留真实简介、算法明细和使用入口。仅溢出时显示翻页按钮。仅剩授权快捷入口时隐藏折叠按钮和多余标签。单组请求失败支持重试，另一组可继续使用。
     2. `WorkbenchAlarmCard` 与 `WorkbenchSpaceCard` 并排，单卡占满主栏。告警优先显示待处理记录，其次按实际配置区分「未配置告警」「没有待处理的告警」，查询失败可重试。空间层级示例只在引导中展示。
-    3. `WorkbenchDeviceCard` 有离线设备时默认选中离线页签。观察和无数据在表格上方单独解释，点击不会跳转至离线列表。设备卡内容宽度不超过 575px 时改为分行展示。
-    4. **`WorkbenchActivityCard`**：默认隐藏（可通过自定义面板开启），移除空占位「工单」Tab。
+    3. `WorkbenchDeviceCard` 有离线设备时默认选中离线页签，仅展示可操作筛选的「全部 / 在线 / 离线 / 未启用」，不再展示不可下钻的「观察 / 无数据」角标与额外 `_summary` 请求。设备卡内容宽度不超过 575px 时改为分行展示。
+    4. [告警趋势](components/WorkbenchActivityCard.vue) 默认隐藏，可通过自定义面板开启。用同一份近 30 天的逐日数据展示累计、今日新增和单日峰值。宽屏摘要与柱图并排，窄栏上下排列。悬停时日期高亮带绘制在柱体下方，检查高柱、低柱和零值日的提示及柱体可见性。
   - **右侧栏（`wb2-col--side`）**：
-    1. **`WorkbenchSetupCard`**：固定首位，动态 5 步，全部完成后自动折叠。
+    1. **`WorkbenchSetupCard`**：固定首位，按授权动态呈现（基础 4 步：空间、组织和人员、设备与视频、告警和通知；按模块扩展 3 步：视觉分析、知识库资料、巡检计划），已移除过时的业务应用步骤，全部完成后自动折叠。
     2. **`WorkbenchNoticesCard`**：复用顶栏通知分类、汇总与已读机制；当主栏展示告警卡时，默认优先展示非告警/公告分组（可切告警分组），「全部已读」仅清理当前选中分组。
-    3. **`WorkbenchQuickLinksCard`**：严格按授权菜单过滤，支持用户增删，并入「最近访问 / 继续配置」与「应用管理」候选入口。
+    3. **`WorkbenchQuickLinksCard`**：严格按授权菜单过滤，支持用户增删，并入「最近访问 / 继续配置」与「组织架构」等候选入口（已移除「应用管理」与模板中心「应用模板」）。
     4. **`WorkbenchUsageCard`**：仅非私有化、项目运行态、非独立应用且具备菜单权限时展示，沿用 `/tenant/me/limits` Top 4，移除静态「续费」与假「扩容」toast，扩容入口跳转资源用量页。
   - 工作台内容宽度不超过 985px 时改为单栏，不超过 648px 时拆开告警和空间卡。主栏无内容时侧栏按可用宽度平铺。
 
-## 3. 建设引导完成标准（5 步，动态生效）
+## 3. 建设引导完成标准（基础 4 步 + 扩展 3 步，动态生效）
 
-沿用概览引导的 `complete`、`incomplete`、`loading`、`unknown` 四态。仅显示有可用操作的步骤。个人「标记完成」写入 `home_{projectCode}`，可撤销，不覆盖加载或失败状态，也不改变顶部及卡片中的告警判断。
+沿用四态判定（`complete`、`incomplete`、`loading`、`unknown`）。仅显示有可用操作的步骤；未授权或未安装模块不展示、不发起探针。个人「标记完成」写入 `home_{projectCode}`，可撤销，不覆盖加载或失败状态，也不改变顶部及卡片中的告警判断。
 
-| 步骤 | 准入条件 | 完成判定（v1） | 说明 / 现有差异 |
+| 步骤 | 准入条件 | 完成判定 | 说明 |
 | --- | --- | --- | --- |
-| 1. 空间 | 有空间菜单且可新增或编辑 | 已有空间节点且至少 1 条绑定（`POST /space/data-bind/_count > 0`） | 与概览 `apiQuickGuide.ts` 对齐，不再把空空间树判为完成 |
-| 2. 设备 / 视频 | 可接入设备、视频或新增产品 | 按已授权来源取并集：物联设备 `> 0` 或视频设备 `> 0` | 视联使用轻计数 `POST /media/device/_query`（`pageSize: 1`），不分页扫全量通道；注意 `device/instance/_count` 需明确产品范围避免与网关/视频混算 |
-| 3. 告警配置 | 可新增物联规则或视觉告警，单独拥有通知权限不计入 | 按已授权来源取并集：物联告警配置 `POST /alarm/config/_count > 0` 或视觉触发任务 `POST /ai/trigger/tasks/_query`（`type = visualAlarm`）`> 0` | 不以历史告警记录替代配置；同时修正概览 `apiQuickGuide.ts` 仅查 `visualAlarm` 导致纯物联项目永不完成的问题 |
-| 4. 人员与角色 | 可添加人员或新增、编辑角色 | `POST /user/detail/_query`（`pageSize: 10`）存在除当前与内置 `admin` 外且 `roleList`/`roles` 非空的成员（已确认采用默认项） | 缺角色字段或仅授权 `system/Role` 时返回 `unknown` |
-| 5. 应用交付 | 可创建、编辑应用或绑定设备 | `POST /business-application/_query`（`pageSize: 1`）`total > 0`（已确认采用默认项） | 与概览 `quickGuideStatus.ts` 一致；步骤文案提示前往详情绑定设备/用户/角色 |
+| 1. 建立空间 | 有空间菜单且可新增或编辑 | 空间树节点数 `spaces.total > 0` | 与设备接入解耦，直接复用空间卡结果（隐藏空间卡时回退轻查空间树） |
+| 2. 添加组织和人员 | 可维护组织架构（`system/Department`）或新增用户（`system/User`）或新增/编辑角色（`system/Role`） | 按已授权来源取并集：`POST /organization/_all/tree` 节点数 `> 0`，或 `POST /user/detail/_query`（`pageSize: 10`）存在除当前与内置 `admin` 外且已分配角色的成员 | 入口按权限拆分「组织架构」「添加用户」「设置角色」 |
+| 3. 接入设备与视频 | 可接入设备、视频或新增产品 | 按已授权来源取并集：物联设备 `> 0` 或视频设备 `> 0` | 视联使用轻计数 `POST /media/device/_query`（`pageSize: 1`），不分页扫全量通道 |
+| 4. 开启视觉分析 | 授权 `machine-vision/VisualScene` 且具备 `add-scene` | `POST /ai/task/_count > 0` | 若当前已确认无视频设备且未完成，副标题提示「未接入摄像头」并提供「接入视频」入口 |
+| 5. 设置告警和通知 | 可新增物联告警、视觉告警或规则引擎场景，单独拥有通知权限不计入 | 按已授权来源取并集：物联告警配置 `POST /alarm/config/_count > 0` 或视觉触发任务 `POST /ai/trigger/tasks/_query`（`type = visualAlarm`）`> 0` | 按权限拆分「物联告警」「视觉告警」「通知渠道」按钮，避免仅能跳物联告警 |
+| 6. 上传知识库资料 | 授权 `knowledgeBase` 且具备 `knowledgeBase:save` | `POST /knowledge/resource/detail/_query`（`pageSize: 1`）`total > 0` | 仅开通知识库模块时出现 |
+| 7. 排巡检计划 | 授权 `patrol/config` 且具备 `patrol/config:update` | `POST /inspection/plans/_count > 0` | 仅开通巡检模块时出现；修正巡检菜单编码为 `patrol/config` / `patrol/records` / `patrol/workbench` |
 
 ## 4. 关键 API、菜单编码与数据源
 
 | 模块 | 菜单编码 / 跳转目标 | 关键接口 / 能力来源 | 约束与修正点 |
 | --- | --- | --- | --- |
-| 告警 | `iot-user/device/alarm`、`machine-vision/VisualAlarm`，规则配置还支持 `rule-engine/Scene` | `/alarm/record/_query`、`/alarm/record/_count`、`queryLevel()` 和已授权来源的配置计数 | 明细按来源传 `recordId`。隐藏引导不影响配置计数，任一已授权来源存在配置即判为已配置。计数缺失时不推断为零。 |
-| 设备 / 边缘网关 | `iot-user-device-list`、`iot-user/device/list`、`device/Instance/Detail`、`iot-user-edge-node-list/GatewayDetail` | `/device/instance/_count`、`/device/instance/detail/_query`、`/space/data-bind/_query/no-paging`、可选的 `/device/group/device/_summary` | 顶部离线入口使用 `status=offline`。区分未启用与离线。仅有空间权限时才显示空间列和查询绑定，查询失败不误报未绑定。最近活动取上报、上线和离线时间的最大值，缺失时显示暂无记录。 |
+| 告警 | `iot-user/device/alarm`、`machine-vision/VisualAlarm`，规则配置兜底 `rule-engine/Scene` | `/alarm/record/_query`、`/alarm/record/_count`、`queryLevel()` 和已授权来源的配置计数 | `isVisualAlarmTokens` 识别 `targetType=aiTaskMediaTarget` 与 `alarmConfigSource=aiAggregateTask/aiTriggerTask`；点击明细按来源传 `recordId`，点击卡片标题与顶部胶囊按当前待处理（或已配置）告警来源优先跳转视觉/物联处置页。 |
+| 设备 / 边缘网关 | `iot-user-device-list`、`iot-user/device/list`、`device/Instance/Detail`、`iot-user-edge-node-list/GatewayDetail` | `/device/instance/_count`、`/device/instance/detail/_query`、`/space/data-bind/_query/no-paging` | 顶部离线入口使用 `status=offline`。区分未启用与离线。仅有空间权限时才显示空间列和查询绑定，查询失败不误报未绑定。最近活动取上报、上线和离线时间的最大值，缺失时显示暂无记录。 |
 | 空间 | `space/Situation`、`space/AreaManagement` 及项目路由别名 | `POST /space/_query/tree`、`POST /space/data-bind/_count` | 标题进入空间页。行点击用 `spaceId` 定位态势或用 `space` 定位管理页。管理入口传 `view=management`，新建额外传 `action=create`。 |
 | 视联（引导计数） | `video/resources`、`media/Device`、`video/live`；SaaS 添加：`video/resources?perspective=edge-node&action=access`；私有化：`iot-user-device-list?type=video&action=create` | `POST /media/device/_query`（`pageSize: 1`） | 仅用于引导与入口准入，不扫描全量通道 |
-| 模板中心 | 设备库：`iot-user-device-list?type=device&action=create`<br>场景包：`machine-vision/VisualScene`<br>模板中心还有：`visualization/resource/template`（回退 `visualization/resource`）、`rule-engine/Instance`、`iot-user/device/alarm`（回退 `rule-engine/Scene`）、`algorithm-center`、`application-center/ProjectApplication?action=create` | `hasCommandSupport('marketplaceService')`（`GET /command-supports/service/marketplaceService/exists`，因服务端 `RuntimeCapabilityMarketplaceCommandService` 声明了 `@Hidden`，不能走 `/services` 目录）；SaaS 优先 `POST /marketplace/capabilities/version/_query`（`SaasMarketplaceCapabilityQueryController`，含 `total`），私有化或降级走 `POST /marketplace/capabilities/version/_search`（`401/403` 直接返回空），均带 `hiddenError: true` | 设备库传 `type: 'device-template'`（12 条），场景包传 `type: 'AiTaskScene'`（8 条），算法标签取 `version.dependencyDetails` 中 `provider === 'AiModel'` 项；点击具体模板额外传 `templateId=resource.id`；市场不可用或卡片隐藏时不查询模板列表；不调用 `MarketplacePublicService#checkUpdates`（服务端返回 `Flux.empty()`） |
+| 模板中心 | 设备库：`iot-user-device-list?type=device&action=create`<br>场景包：`machine-vision/VisualScene`<br>模板中心还有：`visualization/resource/template`（回退 `visualization/resource`）、`rule-engine/Instance`、`iot-user/device/alarm`（回退 `rule-engine/Scene`）、`algorithm-center` | `hasCommandSupport('marketplaceService')`（`GET /command-supports/service/marketplaceService/exists`，因服务端 `RuntimeCapabilityMarketplaceCommandService` 声明了 `@Hidden`，不能走 `/services` 目录）；SaaS 优先 `POST /marketplace/capabilities/version/_query`（`SaasMarketplaceCapabilityQueryController`，含 `total`），私有化或降级走 `POST /marketplace/capabilities/version/_search`（`401/403` 直接返回空），均带 `hiddenError: true` | 设备库传 `type: 'device-template'`（12 条），场景包传 `type: 'AiTaskScene'`（首页 8 条，另补当前项目已用的可用包），算法数量与明细取 `version.dependencyDetails` 中 `provider === 'AiModel'` 项；点击具体模板额外传 `templateId=resource.id`；市场不可用或卡片隐藏时不查询模板列表；不调用 `MarketplacePublicService#checkUpdates`（服务端返回 `Flux.empty()`） |
 | 通知与公告 | `account/center`（`params: { tabKey: 'StationMessage' }`） | 复用 `jetlinks-web-core/src/layout/components/noticeListHandler.ts`（`filterSupportedNoticeProviders`、`queryNoticeUnreadSummary`、`markNoticeProvidersRead`、`changeNoticeReadState`） | 废除 `pageSize: 30` 后正则过滤取长度及按全量 `providers` 标已读 |
 | 最近访问 / 继续配置 | 复用到 `WorkbenchQuickLinksCard` 候选/分组 | [与概览共用的最近访问记录](../../../visDashboard/Base/Saas/useSaasRecent.ts) | 无访问记录时保持干净空态或仅展示默认快捷入口 |
 | 资源用量 | `system/ProjectUsage`、`system/Operations/Quota` | `GET /tenant/me/limits`（无 `{ success, result }` 包装兼容） | 契约见 `modules/saas-runtime-ui/docs/project-usage-resource-view.md`；不设到期时间、不以瞬时 80% 置顶中断 |
-| 人员 / 角色 / 应用（引导计数） | `system/User`、`system/Role`、`application-center/ProjectApplication` | `POST /user/detail/_query`、`POST /business-application/_query` | 均仅在对应菜单已授权且引导可见时请求 |
+| 组织 / 人员 / 角色 / 视觉 / 知识库 / 巡检（引导计数） | `system/Department`、`system/User`、`system/Role`、`machine-vision/VisualScene`、`knowledgeBase`、`patrol/config` | `POST /organization/_all/tree`、`POST /user/detail/_query`、`POST /ai/task/_count`、`POST /knowledge/resource/detail/_query`、`POST /inspection/plans/_count` | 均仅在对应菜单及操作权限已授权且引导可见时请求 |
 | 偏好持久化 | — | [工作台偏好接口](../../../api/workbench.ts)（`home_{projectCode}`） | 仅保存个人显隐、快捷入口与手动勾选，不作为项目级阶段真值 |
 
 ## 5. Store / Hook、权限与回跳边界
@@ -81,10 +84,22 @@
 
 ### 跨模块操作
 
+- `services/workbenchHelpers.ts` 取设备库模板的 `icon`。市场提供的完整图片地址由 `IconValueView` 按来源读取，不转到项目文件库。相对路径和项目自己的文件沿用公共读取逻辑。无图片时保留字体、色块或名称缩写。
 - 设备库卡片进入 [设备接入](../../../../device-manager-ui/views/device/list/README.md#设备库模板选择弹窗)。`useUnifiedDeviceActions.ts` 读取一次性 `templateId`，`useIotAddDeviceDrawer.ts` 按资源 ID 回查后进入可编辑配置。需要设备新增权限。
-- 场景包的添加按钮进入 [场景创建](../../../../jetlinks-ai-ui/docs/plans/visual-scene-page.md#工作台场景包预选)。`useSceneTemplateEntry.ts` 等待快照和市场就绪，核验 `add-scene`，再由目录定位资源。失效时提示重选。两个模板入口均不自动安装。
+- 场景包卡片展示包名和市场提供的本地化简介，点击算法数量查看逐条原名。计数与场景安装页相同，取当前版本 `dependencyDetails` 中 `provider === 'AiModel'` 的条数，同名依赖分别保留。验证时对照市场图片响应、同名算法、横向滚动、窄宽切换和预选参数。
+- `services/workbenchData.service.ts` 通过 AI 模块公开的 `queryAiScenesNoPaging` 读取本项目场景 ID，批量查询 `POST /marketplace/capabilities/AiTaskScene/installed`。仅匹配当前项目的 `dataId` 和场景包类型，按 `resourceId` 去重并将已用包排在前面。目录有后续页且缺少已用包时补查一次，忽略同名其他资源和不可用包。安装状态查询失败可单独重试，设备库仍可操作。
+- `components/WorkbenchTemplateStartCard.vue` 对已用包显示「配置算法」，未用包显示「使用」。两者都以包 ID 进入[场景包选择](../../../../jetlinks-ai-ui/docs/plans/visual-scene-page.md#工作台场景包预选)。`useSceneTemplateEntry.ts` 等待快照和市场就绪并复核 `add-scene`，回显已有算法，允许补选。失效时提示重选，用户确认前不会安装或更新。
 - [新建空间](../../../../jetlinks-space-ui/README.md#空间管理与设施) 由 `useSituationRoute.ts` 消费一次性参数，`useSpaceManagement.ts` 检查新增权限，保留已有草稿，不自动提交。
-- 工作台迁移后，认证模块和 `jetlinks-web-core` 需要配套发布。已有项目同步项目端菜单后，菜单管理中才会出现「工作台」。未同步期间仍可通过原路径访问。
+- 工作台的设备库图标展示需要 `authentication-manager-ui`、`jetlinks-web-core` 和 `device-manager-ui` 配套发布。市场原图需能从浏览器访问，沿用现有后端接口。已有项目同步项目端菜单后，菜单管理中才会出现「工作台」。未同步期间仍可通过原路径访问。
+
+### 模板中心与告警趋势验证范围
+
+- 场景包入口验证覆盖两种文案和预选、跨页去重、项目切换时旧请求迟到、只读权限和失败重试。工作台 42 项及场景包预选与分页 9 项测试通过，工作台数据服务和类型声明定向类型检查、三语键与占位符校验通过。登录态已核对两个已用包的算法回显、取消和返回。当前项目没有未用包，未执行真实安装或升级。模块未定义 lint 脚本，未做整站构建及完整类型检查，如需发布，在 `runtime-ui` 运行 `pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json` 和 `pnpm build`。
+
+- 工作台 38 项、文件与图标组件 18 项、设备接入 29 项、场景包 9 项定向测试通过。公共组件的 `IconValueEditor` 用例有两条匿名组件缺少渲染函数的 Vue 警告。16 个变更的 Vue 和 TypeScript 文件定向类型检查无诊断，工作台中英日 190 个文案键及各单复数分支的占位符一致。
+- 登录环境下验证了设备库原图、设备预选与更换、场景预选与取消。模板中心在 960px 下设备可翻页，在 1750px 和 2560px 下 4 个设备与 2 个场景包分两排对齐。设备名称和场景简介最多显示两行。算法明细分别为 2 和 12 条，长列表可滚动，Esc 可收起。未实际创建设备、安装或更新场景包。
+- 告警趋势在 515px 宽的卡片中上下排列，宽屏并排。实测横轴保留近 30 天的首尾日期。鼠标在峰值柱、矮柱和零值日之间移动并停稳后，非零柱体仍可见，提示显示对应日期和数量。工作台用例覆盖高亮带与柱体的绘制顺序、全零空态、隐藏或无权限时不请求趋势。
+- 模块无独立 lint 脚本，未全量构建。发布前可在 `runtime-ui` 运行 `pnpm build` 和 `pnpm build:standalone`，复核部署环境的市场图片可达性。
 
 ## 6. 不应借鉴的页面模式
 

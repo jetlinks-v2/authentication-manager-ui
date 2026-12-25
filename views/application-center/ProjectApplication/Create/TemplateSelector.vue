@@ -16,7 +16,7 @@
       <AIconValueView
         :value="item.icon"
         :size="44"
-        :border-radius="10"
+        :border-radius="12"
         :fallback-text="item.name"
       />
       <div class="template-content">
@@ -78,48 +78,51 @@ const selectTemplate = (item: ApplicationTemplate) => {
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .template-selector {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .template-card {
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 5.5rem;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-3);
   overflow: hidden;
-  padding: var(--space-3) 0.875rem;
+  padding: 0.875rem;
   border: 1px solid var(--line);
   border-radius: var(--r-5);
   background: var(--bg);
-  color: var(--ink-1);
+  color: var(--text-color);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  transition: border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .template-card:not(.disabled):hover,
 .template-card.selected {
-  border-color: var(--accent);
+  border-color: var(--primary-color);
 }
 
 .template-card.selected {
-  background: var(--accent-soft);
+  background: var(--primary-color-1);
+  box-shadow: 0 0 0 1px var(--primary-color);
 }
 
 .template-card:focus-visible {
-  outline: none;
-  box-shadow: var(--ring-focus);
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
 }
 
 .template-card.disabled {
   cursor: not-allowed;
+  background: var(--bg-2);
   opacity: 0.72;
 }
 
@@ -128,14 +131,14 @@ const selectTemplate = (item: ApplicationTemplate) => {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: var(--space-1);
 }
 
 .template-name {
   display: block;
   overflow: hidden;
   padding-inline-end: var(--space-6);
-  font-size: var(--fs-13);
+  font-size: var(--fs-14);
   font-weight: 600;
   line-height: 1.25rem;
   text-overflow: ellipsis;
@@ -143,37 +146,46 @@ const selectTemplate = (item: ApplicationTemplate) => {
 }
 
 .template-description {
+  display: -webkit-box;
+  min-height: 3em;
   margin: 0;
   overflow: hidden;
-  color: var(--ink-3);
+  color: var(--text-color-secondary);
   font-size: var(--fs-12);
-  line-height: 1.125rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
-.detail-link {
+.detail-link,
+.unavailable {
   display: inline-flex;
   width: fit-content;
   height: 1.125rem;
   align-items: center;
-  padding: 0;
-  border: 0;
-  color: var(--accent);
   font-size: var(--fs-12);
-  line-height: 1.125rem;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
-.detail-link :deep(.anticon + span) { margin-inline-start: var(--space-1); }
+.detail-link {
+  padding: 0;
+  border: 0;
+  color: var(--primary-color);
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  :deep(.anticon + span) {
+    margin-inline-start: var(--space-1);
+  }
+}
 
 .unavailable {
-  display: flex;
-  min-height: 1.125rem;
-  align-items: center;
   gap: var(--space-1);
-  color: var(--ink-4);
-  font-size: var(--fs-12);
-  line-height: 1.125rem;
+  color: var(--text-color-secondary);
 }
 
 .selection-mark {
@@ -181,16 +193,13 @@ const selectTemplate = (item: ApplicationTemplate) => {
   top: var(--space-3);
   inset-inline-end: var(--space-3);
   display: flex;
-  color: var(--accent);
-}
-
-.selection-mark :deep(.anticon) { font-size: var(--fs-16); }
-
-@media (max-width: 40rem) {
-  .template-selector { grid-template-columns: 1fr; }
+  color: var(--primary-color);
+  font-size: var(--fs-18);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .template-card { transition: none; }
+  .template-card {
+    transition: none;
+  }
 }
 </style>

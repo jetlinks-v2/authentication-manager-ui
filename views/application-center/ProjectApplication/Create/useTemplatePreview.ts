@@ -67,7 +67,7 @@ export const useTemplatePreview = (dialogOpen: () => boolean) => {
   }
 
   const openPreview = (template: ApplicationTemplate) => {
-    if (template.disabled) return
+    if (!dialogOpen() || template.provider !== 'third-party' || template.disabled) return
     trigger = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement : undefined
     preview.template = template
@@ -88,10 +88,16 @@ export const useTemplatePreview = (dialogOpen: () => boolean) => {
   }
   const focusPreview = () => previewPaneRef.value?.focus({ preventScroll: true })
   const restorePreviewFocus = () => {
+    if (preview.template) return
     if (dialogOpen() && trigger?.isConnected) trigger.focus({ preventScroll: true })
     trigger = undefined
   }
-  watch(dialogOpen, open => { if (!open) closePreview() })
+  watch(dialogOpen, open => {
+    if (!open) {
+      trigger = undefined
+      closePreview()
+    }
+  }, { flush: 'sync' })
   onScopeDispose(closePreview)
 
   return {

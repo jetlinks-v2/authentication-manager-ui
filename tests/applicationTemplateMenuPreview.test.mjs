@@ -116,7 +116,7 @@ function fixture(t) {
   t.after(() => scope.stop())
   return { state, open }
 }
-const template = id => ({ id, name: id, disabled: false })
+const template = id => ({ id, name: id, disabled: false, provider: 'third-party' })
 const flush = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 function deferred() {
   let resolve, reject
@@ -193,4 +193,17 @@ test('closing the host invalidates in-flight work; reopening starts on documenta
   open.value = true
   state.openPreview(template('two'))
   assert.equal(state.preview.activeTab, 'document')
+})
+
+test('rejects unavailable, historical and closed preview entry points', t => {
+  const { state, open } = fixture(t)
+  for (const provider of ['official', undefined, 'custom']) {
+    state.openPreview({ ...template('old'), provider })
+    assert.equal(state.preview.template, undefined)
+  }
+  state.openPreview({ ...template('off'), disabled: true })
+  assert.equal(state.preview.template, undefined)
+  open.value = false
+  state.openPreview(template('closed'))
+  assert.equal(state.preview.template, undefined)
 })
