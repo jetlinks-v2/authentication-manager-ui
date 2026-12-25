@@ -761,6 +761,8 @@
   "Basis.identity.disabled": "無効",
   "Basis.identity.disable": "無効にする",
   "Basis.identity.unconfigured": "未設定",
+  "Basis.identity.linkOnly": "リンクによる登録のみ",
+  "Basis.identity.linkOnlyHint": "現在の管理メールはリンクによるメールアドレスの登録専用です。ログインや本人確認用の認証コードは送信できません。",
   "Basis.identity.unavailable": "利用不可",
   "Basis.identity.source": "送信方法",
   "Basis.identity.noManaged": "このチャネルではプラットフォーム管理を利用できません。",

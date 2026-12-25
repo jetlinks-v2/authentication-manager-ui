@@ -35,6 +35,7 @@
         <a-space v-if="status" class="channel" wrap>
           <a-tag :color="status.available ? 'success' : status.mode !== 'disabled' ? 'warning' : 'default'">
             {{ t('Basis.identity.' + (status.version || status.mode !== 'disabled' ? status.mode : 'unconfigured')) }}
+            <template v-if="status.mode === 'managed' && status.managedLinkOnly"> · {{ t('Basis.identity.linkOnly') }}</template>
             <template v-if="!status.available && status.mode !== 'disabled'"> · {{ t('Basis.identity.unavailable') }}</template>
           </a-tag>
           <a-button v-if="canEdit" :disabled="!!policy" @click="editChannel(provider)">
@@ -65,6 +66,8 @@
             </a-space>
           </a-radio-group>
         </a-form-item>
+        <a-alert v-if="draft.mode === 'managed' && channel.managedLinkOnly" type="info" show-icon class="notice"
+          :message="t('Basis.identity.linkOnlyHint')" />
         <a-alert v-if="!channel.managedAvailable || !channel.customAvailable" type="info" show-icon class="notice"
           :message="t('Basis.identity.' + (!channel.customAvailable && !channel.managedAvailable
             ? 'noSource' : !channel.managedAvailable ? 'noManaged' : 'noCustom'))" />

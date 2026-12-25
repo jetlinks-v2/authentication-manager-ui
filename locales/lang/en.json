@@ -765,6 +765,8 @@
   "Basis.identity.disabled": "Disabled",
   "Basis.identity.disable": "Disable",
   "Basis.identity.unconfigured": "Not configured",
+  "Basis.identity.linkOnly": "Binding link only",
+  "Basis.identity.linkOnlyHint": "Managed email can only link an email address. It cannot send codes for sign-in or identity verification.",
   "Basis.identity.unavailable": "Unavailable",
   "Basis.identity.source": "Delivery method",
   "Basis.identity.noManaged": "Platform delivery is unavailable for this channel.",

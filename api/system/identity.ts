@@ -17,6 +17,7 @@ export interface ChannelStatus {
   mode: ChannelMode
   available: boolean
   managedAvailable: boolean
+  managedLinkOnly?: boolean
   customAvailable: boolean
   channelProviders?: string[]
   codeVariable?: string

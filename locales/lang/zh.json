@@ -765,6 +765,8 @@
   "Basis.identity.disabled": "已停用",
   "Basis.identity.disable": "停用",
   "Basis.identity.unconfigured": "未配置",
+  "Basis.identity.linkOnly": "仅支持链接绑定",
+  "Basis.identity.linkOnlyHint": "当前托管邮件仅支持通过链接绑定邮箱，不能用于验证码登录或身份验证。",
   "Basis.identity.unavailable": "不可用",
   "Basis.identity.source": "发送方式",
   "Basis.identity.noManaged": "当前渠道未提供平台托管。",
