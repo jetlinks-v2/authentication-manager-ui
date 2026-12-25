@@ -874,7 +874,10 @@ async function fetchMarketplaceCapabilityPage<T>(
   const payload = { type, paging: true, pageIndex: 0, pageSize }
   if (!isPrivate) {
     try {
-      const response = await request.post('/marketplace/capabilities/version/_query', payload, { hiddenError: true })
+      const response = await request.post('/marketplace/capabilities/version/_query', payload, {
+        hiddenError: true,
+        skipTokenExpiration: true,
+      })
       return parseMarketplacePage(response, pageSize, mapper)
     } catch (error) {
       const status = httpStatusOf(error)
@@ -883,7 +886,10 @@ async function fetchMarketplaceCapabilityPage<T>(
   }
 
   try {
-    const response = await request.post('/marketplace/capabilities/version/_search', payload, { hiddenError: true })
+    const response = await request.post('/marketplace/capabilities/version/_search', payload, {
+      hiddenError: true,
+      skipTokenExpiration: true,
+    })
     return parseMarketplacePage(response, pageSize, mapper)
   } catch (error) {
     const status = httpStatusOf(error)
@@ -914,7 +920,10 @@ async function fetchInstalledScenePackageIds() {
   const installed = new Set<string>()
   if (!sceneIds.size) return installed
 
-  const bindings = await request.post('/marketplace/capabilities/AiTaskScene/installed', [...sceneIds], { hiddenError: true })
+  const bindings = await request.post('/marketplace/capabilities/AiTaskScene/installed', [...sceneIds], {
+    hiddenError: true,
+    skipTokenExpiration: true,
+  })
   assertOkResponse(bindings)
   const rows = unwrapResult(bindings)
   if (!Array.isArray(rows)) throw new Error('Invalid scene package bindings')
@@ -942,7 +951,7 @@ export async function fetchWorkbenchMarketplaceScenes(
     // 单包沿用场景选择器的 ID 检索。多包只补查一次，按 ID 过滤，避免逐包请求。
     const response = await request.post('/marketplace/capabilities/version/_search', {
       type: 'AiTaskScene', paging: false, keyword: missing.length === 1 ? missing[0] : undefined,
-    }, { hiddenError: true })
+    }, { hiddenError: true, skipTokenExpiration: true })
     assertOkResponse(response)
     const rows = unwrapResult(response)
     if (!Array.isArray(rows)) throw new Error('Invalid scene package results')

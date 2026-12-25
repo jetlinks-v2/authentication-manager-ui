@@ -21,6 +21,7 @@ const { outputFiles } = await build({
     export { registryFixture } from '@jetlinks-web-core/utils/components-registry';
   ` },
   bundle: true, write: false, format: 'esm', platform: 'node',
+  define: { 'import.meta.env': '{}' },
   alias: { '@authentication-manager-ui': root, '@jetlinks-web-core': core },
   plugins: [{ name: 'user-role-io', setup(plugin) {
     plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
@@ -42,13 +43,19 @@ const { outputFiles } = await build({
         }])); export const ndJson = request;`,
       '@jetlinks-web/utils': `export const onlyMessage = () => {}; export const downloadFileByUrl = () => {};`,
       '@jetlinks-web-core/utils/comm': `export { onlyMessage } from '@jetlinks-web/utils';`,
-      '@jetlinks-web-core/utils': `export const filterSelectNode = (value, node, key) => node[key].includes(value);`,
+      '@jetlinks-web-core/utils': `import { sessionFixture } from '@jetlinks-web-core/store/user';
+        export const getToken = () => sessionFixture.token;
+        export const onlyMessage = (text, type = 'success') => sessionFixture.messages.push([type, text]);
+        export const filterSelectNode = (value, node, key) => node[key].includes(value);`,
+      '@jetlinks-web-core/utils/consts': `export const isSubApp = false; export const isCloud = false; export const edgeDefaultUrl = '/edge';`,
+      '@jetlinks-web-core/utils/project-runtime': `export const getLegacyApplicationPathCode = () => '';`,
+      '@jetlinks-web-core/utils/project-storage': `export const getProjectStorage = () => undefined;`,
       '@jetlinks-web-core/utils/validate': `export const passwordRegEx = () => true;`,
       '@jetlinks-web-core/hooks': `export const useTabSaveSuccess = () => ({ onOpen() {} });`,
       '@jetlinks-web-core/store': `export const useMenuStore = () => ({});
         export const applicationStore = { scopeSupported: true };
         export const useBusinessApplicationStore = () => applicationStore;`,
-      '@jetlinks-web-core/store/user': `export const sessionFixture = { userInfo: {}, steps: [] };
+      '@jetlinks-web-core/store/user': `export const sessionFixture = { userInfo: {}, steps: [], messages: [], token: 'self-token', currentSession: true, isCurrentSession: () => sessionFixture.currentSession };
         export const useUserStore = () => sessionFixture;`,
       '@jetlinks-web-core/utils/components-registry': `export const registryFixture = new Map();
         export const componentsRegistry = { getRegistry: key => registryFixture.get(key) || [] };`,
@@ -493,6 +500,9 @@ test('edge contact visibility applies to table, filter and dialogs while edits p
 function mountResetDialog(t, targetId = user.id, validate) {
   fixture()
   sessionFixture.userInfo.id = user.id
+  sessionFixture.token = 'self-token'
+  sessionFixture.currentSession = true
+  sessionFixture.messages.length = 0
   const events = []
   const ui = mount(t, EditDialog, {
     type: 'reset', visible: true, data: { id: targetId },
@@ -522,18 +532,95 @@ test('resetting the current user coordinates before the request, ignores duplica
   assert.deepEqual(events, [['visible', false]])
   assert.deepEqual(sessionFixture.steps, [
     'begin', 'request', 'clear-verify',
-    ['navigate', { reason: 'logout', destination: 'source-page' }],
+    ['navigate', { reason: 'logout', destination: 'source-page', expiredToken: 'self-token' }],
     ['complete', true],
   ])
+  const resetCall = http.calls.find(call => call.url.endsWith('/password/_reset'))
+  assert.equal(resetCall?.config?.expectedToken, 'self-token')
 })
 
-test('resetting another user keeps the current session and emits confirm to refresh', async t => {
+test('self password reset aborts navigation when another tab switches session while request is in flight', async t => {
+  const { events, modal } = mountResetDialog(t)
+  const handler = http.handler
+  let finish
+  const resetResponse = new Promise(resolve => { finish = resolve })
+  http.handler = async (method, url) => {
+    if (!url.endsWith('/password/_reset')) return handler(method, url)
+    sessionFixture.steps.push('request')
+    return resetResponse
+  }
+  const submit = modal().onOk()
+  await flush()
+  sessionFixture.token = 'new-tab-token'
+  finish(success(null))
+  await submit
+  assert.deepEqual(events, [])
+  assert.deepEqual(sessionFixture.steps, ['begin', 'request', ['complete', false]])
+})
+
+test('self password reset aborts before sending when no current token exists', async t => {
+  const { events, modal } = mountResetDialog(t)
+  sessionFixture.token = undefined
+  const callsBefore = http.calls.length
+  await modal().onOk()
+  await flush()
+  assert.equal(http.calls.length, callsBefore)
+  assert.deepEqual(events, [])
+  assert.deepEqual(sessionFixture.steps, [])
+  assert.deepEqual(sessionFixture.messages, [['warning', 'PersonalCenter.identityFailed']])
+})
+
+test('self password reset notifies user to retry when canceled by a session token refresh', async t => {
+  const { events, modal } = mountResetDialog(t)
+  const handler = http.handler
+  http.handler = async (method, url) => {
+    if (!url.endsWith('/password/_reset')) return handler(method, url)
+    sessionFixture.token = 'refreshed-session-token'
+    throw new Error('session_changed')
+  }
+  await modal().onOk()
+  await flush()
+  assert.deepEqual(events, [])
+  assert.deepEqual(sessionFixture.steps, ['begin', ['complete', false]])
+  assert.deepEqual(sessionFixture.messages, [['warning', 'PersonalCenter.identityFailed']])
+})
+
+test('self password reset aborts before sending when another tab already replaced the session before submit', async t => {
+  const { events, modal } = mountResetDialog(t)
+  sessionFixture.token = 'other-tab-token-b'
+  sessionFixture.currentSession = false
+  const callsBefore = http.calls.length
+  await modal().onOk()
+  await flush()
+  assert.equal(http.calls.length, callsBefore)
+  assert.deepEqual(events, [])
+  assert.deepEqual(sessionFixture.steps, [])
+  assert.deepEqual(sessionFixture.messages, [['warning', 'PersonalCenter.identityFailed']])
+})
+
+test('resetting another user keeps the current session, binds expectedToken and emits confirm to refresh', async t => {
   const { events, modal } = mountResetDialog(t, 'other-user')
   const handler = http.handler
   http.handler = (method, url) => url === '/user/other-user/password/_reset' ? success(null) : handler(method, url)
   await modal().onOk()
   assert.deepEqual(events, ['confirm', ['visible', false]])
   assert.deepEqual(sessionFixture.steps, [])
+  const resetCall = http.calls.find(call => call.url === '/user/other-user/password/_reset')
+  assert.equal(resetCall?.config?.expectedToken, 'self-token')
+  assert.equal(resetCall?.config?.allowSameAccountReloginReplay, false)
+})
+
+test('resetting another user aborts before sending when another tab already replaced the session', async t => {
+  const { events, modal } = mountResetDialog(t, 'other-user')
+  sessionFixture.token = 'other-tab-token-b'
+  sessionFixture.currentSession = false
+  const callsBefore = http.calls.length
+  await modal().onOk()
+  await flush()
+  assert.equal(http.calls.length, callsBefore)
+  assert.deepEqual(events, [])
+  assert.deepEqual(sessionFixture.steps, [])
+  assert.deepEqual(sessionFixture.messages, [['warning', 'PersonalCenter.identityFailed']])
 })
 
 test('empty user IDs do not count as a self reset', async t => {

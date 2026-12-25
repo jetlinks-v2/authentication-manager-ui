@@ -44,9 +44,14 @@ export const addUser_api = (data: any) => request.post(`/user/detail/_create`, d
 // 更新用户
 export const updateUser_api = (data: any) => request.put(`/user/detail/${data.id}/_update`, data);
 // 更新密码
-export const updatePassword_api = (data: { id: string, password: string }) => request.post(`/user/${data.id}/password/_reset`, data.password, {
+export const updatePassword_api = (
+    data: { id: string, password: string },
+    options?: Record<string, any>,
+) => request.post(`/user/${data.id}/password/_reset`, data.password, {
+    ...options,
     headers: {
-        'Content-Type': 'text/plain'
+        'Content-Type': 'text/plain',
+        ...options?.headers,
     }
 });
 // 修改用户状态
