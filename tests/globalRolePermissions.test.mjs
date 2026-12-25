@@ -50,7 +50,7 @@ const { PermissionTree, useRolePermission, http, route, notices } = await import
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
 
-const element = tag => ({ tag, props: {}, children: [], parent: null, closest: () => null })
+const element = tag => ({ tag, props: {}, style: {}, children: [], parent: null, closest: () => null })
 const detach = node => {
   if (node.parent) node.parent.children = node.parent.children.filter(child => child !== node)
   node.parent = null
@@ -126,23 +126,25 @@ function fixture(t) {
   t.after(() => vm.unmount())
   const findAll = tag => flatten([root]).filter(node => node.tag === tag)
   const find = tag => findAll(tag)[0]
-  const switchTab = async key => { find('a-tabs').props['onUpdate:activeKey'](key); await nextTick() }
   const rows = () => flatten(find('a-table')?.props.records)
-  return { api, tree: page.permissionTreeRef, save: page.clickSave, find, findAll, switchTab, rows }
+  return { api, tree: page.permissionTreeRef, save: page.clickSave, find, findAll, rows }
 }
 
-test('基础菜单默认选中，表头只操作本组可编辑项，不改其他菜单、按钮和资产策略', async t => {
-  const { api, tree, find, findAll } = fixture(t)
+test('有应用菜单权限时也只显示基础菜单且无页签，表头只操作可编辑项，不改其他菜单、按钮和资产策略', async t => {
+  const { api, tree, find } = fixture(t)
+  for (const hidden of api.detail.menus.slice(2)) {
+    hidden.assetTypes = [api.legacyAsset.assetType]
+    hidden.assetAccesses = [{ assetType: api.legacyAsset.assetType, supportId: 'org', granted: true }]
+  }
   await flush()
   assert.equal(tree.value.canSave, true)
-  assert.deepEqual(findAll('a-tab-pane').map(node => node.props.tab), [notice('baseMenus'), 'MenuSetting.owner.app'])
-  assert.equal(find('a-tabs').props.activeKey, 'iot')
+  assert.ok(!find('a-tabs') && !find('a-tab-pane'))
   const rows = flatten(find('a-table').props.records)
   assert.deepEqual(rows.map(row => row.id), ['iot-nested', 'iot-base'])
   assert.deepEqual(rows[0].buttons.map(button => button.id), ['view'])
   assert.ok(find('a-radio-group'))
   assert.deepEqual(http.calls.map(call => call.url), ['/menu/role/role-1/_grant/detail', userMenuPath, '/asset/types'])
-  assert.deepEqual(http.calls[1].config, { applicationScope: false })
+  assert.deepEqual(http.calls[1].config, { applicationScope: false, orgScope: false })
 
   find('a-checkbox').props.onChange({ target: { checked: false } })
   const snapshot = await tree.value.onSave()
@@ -154,7 +156,9 @@ test('基础菜单默认选中，表头只操作本组可编辑项，不改其�
     assert.equal(saved.get(id).granted, true)
     assert.equal(saved.get(id).buttons[0].granted, true)
   }
-  assert.deepEqual(saved.get('legacy-app').assetAccesses, api.detail.menus[0].children[1].assetAccesses)
+  for (const hidden of [api.detail.menus[0].children[1], ...api.detail.menus.slice(2)]) {
+    assert.deepEqual(saved.get(hidden.id).assetAccesses, hidden.assetAccesses)
+  }
   assert.deepEqual(snapshot.assetAccesses, [api.legacyAsset])
   assert.equal(http.calls.at(-1).url, userMenuPath)
 })
@@ -235,40 +239,30 @@ test('仅菜单级的历史范围不作为新候选；合法批量设置可替�
   assert.equal(devicePolicy(await tree.value.onSave()), undefined)
 })
 
-for (const [owner, id, label] of [['app', 'legacy-app', 'MenuSetting.owner.app'], ['iot', 'iot-base', notice('baseMenus')]]) {
-  test(`仅 ${owner} 有可编辑项时只显示并选中该页签`, async t => {
-    const { api, tree, find, findAll, rows } = fixture(t)
+for (const [owner, id] of [['app', 'legacy-app'], ['cloud', 'unknown-owner']]) {
+  test(`仅有 ${owner} 菜单时显示空态，保存不清空原有授权`, async t => {
+    const { api, tree, find } = fixture(t)
     api.user = success([menu(id, owner)])
     await tree.value.load()
     await nextTick()
-    assert.deepEqual(findAll('a-tab-pane').map(node => node.props.tab), [label])
-    assert.equal(find('a-tabs').props.activeKey, owner)
-    assert.ok(rows().some(node => node.id === id))
-    assert.ok(rows().every(node => node.owner === owner))
+    assert.ok(!find('a-table') && !find('a-tabs') && !find('a-tab-pane'))
+    assert.equal(find('CloudEmpty').props.description, 'components.MenuAssetPermissionEditor.noMenus')
+    const snapshot = await tree.value.onSave()
+    assert.deepEqual(flatten(snapshot.menus).map(node => node.id), flatten(api.detail.menus).map(node => node.id))
+    assert.ok(flatten(snapshot.menus).every(node => node.granted && node.buttons.every(button => button.granted)))
+    assert.deepEqual(snapshot.assetAccesses, [api.legacyAsset])
   })
 }
 
-test('两组均无可编辑项时显示空态，保存不清空原有授权', async t => {
-  const { api, tree, find } = fixture(t)
-  api.user = success([menu('unknown-owner', 'cloud')])
-  await tree.value.load()
-  await nextTick()
-  assert.ok(!find('a-table') && !find('a-tabs'))
-  assert.equal(find('CloudEmpty').props.description, 'components.MenuAssetPermissionEditor.noMenus')
-  const snapshot = await tree.value.onSave()
-  assert.ok(flatten(snapshot.menus).every(node => node.granted))
-  assert.deepEqual(snapshot.assetAccesses, [api.legacyAsset])
-})
-
-test('应用菜单编辑和基础菜单全选共用一次保存，保留跨 owner 层级并正确回显', async t => {
-  const { api, tree, save, find, findAll, switchTab, rows } = fixture(t)
+test('单选和全选基础菜单不授权应用祖先，保存还原原树并正确回显', async t => {
+  const { api, tree, save, find, findAll, rows } = fixture(t)
   const [appParent, base] = api.detail.menus
   const app = appParent.children.pop()
   api.detail.menus.push(app)
   appParent.granted = false
-  appParent.buttons = [] // 仅有跨 owner 子节点，不能根据该子节点勾选父菜单。
+  appParent.buttons = []
   api.user.result.push(menu(appParent.id, 'app'))
-  app.buttons.push({ id: 'edit', granted: false }, { id: 'delete', granted: false })
+  app.buttons.push({ id: 'edit', granted: false })
   api.user.result.find(node => node.id === app.id).buttons.push({ id: 'edit', granted: true })
   base.assetAccesses = [{ assetType: 'device', supportId: 'creator', granted: true }]
   await tree.value.load()
@@ -276,19 +270,21 @@ test('应用菜单编辑和基础菜单全选共用一次保存，保留跨 owne
   const requests = http.calls.length
   const assetValues = () => findAll('a-radio-group').map(node => node.props.value)
   assert.deepEqual(assetValues(), ['org', 'creator'])
-  await switchTab('app')
-  assert.deepEqual(rows().map(node => node.id), [appParent.id, app.id])
-  assert.equal(rows()[0].granted, false)
-  assert.deepEqual(rows()[1].buttons.map(button => button.id), ['view', 'edit'])
-  const edit = findAll('a-checkbox').find(node => flatten([node]).some(child => child.text === 'edit'))
-  edit.props.onChange({ target: { checked: true } })
-  await switchTab('iot')
-  assert.deepEqual(assetValues(), ['org', 'creator'])
+  const toggleNested = async checked => {
+    const checkbox = findAll('a-checkbox').find(node => flatten([node]).some(child => child.text === 'iot-nested'))
+    checkbox.props.onChange({ target: { checked } })
+    await nextTick()
+    assert.equal(rows()[0]._granted, checked)
+  }
+  await toggleNested(false)
+  await toggleNested(true)
   find('a-checkbox').props.onChange({ target: { checked: false } })
-  await switchTab('app')
+  await nextTick()
   assert.deepEqual(assetValues(), ['org'])
-  assert.equal(rows()[0].granted, false)
-  assert.ok(rows()[1].buttons.every(button => button.granted))
+  find('a-checkbox').props.onChange({ target: { checked: true } })
+  await nextTick()
+  assert.ok(rows().every(node => node._granted))
+  await toggleNested(false)
   assert.equal(http.calls.length, requests)
   await save()
   const writes = http.calls.filter(call => call.method === 'put')
@@ -298,57 +294,57 @@ test('应用菜单编辑和基础菜单全选共用一次保存，保留跨 owne
   assert.equal(nodes.get(appParent.id).granted, false)
   assert.equal(nodes.get(appParent.id).children[0].id, 'iot-nested')
   assert.equal(nodes.get('iot-nested').parentId, appParent.id)
-  assert.deepEqual(nodes.get(app.id).buttons.map(button => button.granted), [true, true, false])
-  assert.equal(nodes.get(base.id).granted, false)
-  assert.equal(nodes.get('unknown-owner').granted, true)
-  assert.deepEqual(snapshot.assetAccesses, [api.legacyAsset])
+  assert.deepEqual(nodes.get('iot-nested').buttons.map(button => button.granted), [false, true])
+  assert.deepEqual(nodes.get(app.id).buttons, app.buttons)
+  assert.deepEqual(nodes.get(app.id).assetAccesses, app.assetAccesses)
+  assert.equal(nodes.get(base.id).granted, true)
   Object.assign(api.detail, snapshot)
   await tree.value.load()
   await nextTick()
-  await switchTab('iot')
-  assert.equal(rows().find(node => node.id === base.id).granted, false)
-  await switchTab('app')
-  assert.ok(rows().find(node => node.id === app.id).buttons.every(button => button.granted))
+  assert.deepEqual(rows().map(node => [node.id, node._granted]), [['iot-nested', false], ['iot-base', true]])
 })
 
-test('应用页签提升跨 owner 后代到最近同组祖先；本组撤销不动中间的基础菜单', async t => {
-  const { api, tree, find, switchTab } = fixture(t)
-  const nested = api.detail.menus[0].children[0]
-  nested.children = [menu('app-grandchild', 'app')]
-  api.user.result.push(menu('app-grandchild', 'app'))
+test('基础菜单连接最近的同 owner 祖先，撤销时保留中间应用菜单', async t => {
+  const { api, tree, find } = fixture(t)
+  const [appParent, base] = api.detail.menus
+  // 此处只保留可撤销的按钮，避免未授权编辑的 delete 继续维持父级授权。
+  appParent.children[0].buttons = [{ id: 'view', granted: true }]
+  base.children = [appParent]
+  api.detail.menus.shift()
   await tree.value.load()
   await nextTick()
-  await switchTab('app')
   const [parent] = find('a-table').props.records
-  assert.equal(parent.id, 'app-ancestor')
-  assert.deepEqual(parent.children.map(node => node.id), ['app-grandchild', 'legacy-app'])
+  assert.equal(parent.id, base.id)
+  assert.deepEqual(parent.children.map(node => node.id), ['iot-nested'])
   find('a-checkbox').props.onChange({ target: { checked: false } })
   const [saved] = (await tree.value.onSave()).menus
-  assert.equal(saved.granted, true, '仅展示层级的祖先不在授权范围内')
-  assert.equal(saved.children[0].granted, true)
-  assert.ok(saved.children[0].buttons.every(button => button.granted))
-  const [grandchild] = saved.children[0].children
-  assert.equal(grandchild.granted, false)
-  assert.equal(grandchild.parentId, nested.id)
-  assert.equal(saved.children[1].granted, false)
+  assert.equal(saved.granted, false)
+  const [middle] = saved.children
+  assert.equal(middle.id, appParent.id)
+  assert.equal(middle.granted, true)
+  assert.deepEqual(middle.buttons, appParent.buttons)
+  assert.equal(middle.children[0].parentId, appParent.id)
+  assert.equal(middle.children[0].buttons[0].granted, false)
+  assert.equal(middle.children[1].granted, true)
 })
 
-for (const [owner, id] of [['iot', 'iot-nested'], ['app', 'legacy-app']]) {
-  test(`保存忽略顺序及无关 owner，但 ${owner} 可编辑按钮变化时保留草稿并阻止提交`, async t => {
-    const { api, tree, save, find, rows } = fixture(t)
-    await flush()
-    api.user.result.reverse().push(menu('irrelevant', 'cloud'))
-    assert.ok(await tree.value.onSave())
-    find('a-checkbox').props.onChange({ target: { checked: false } })
-    api.user.result.find(item => item.id === id).buttons = []
-    await save()
-    await nextTick()
-    assert.equal(tree.value.canSave, false)
-    assert.equal(find('a-alert').props.message, notice('scopeChanged'))
-    assert.equal(rows().find(node => node.id === 'iot-base').granted, false)
-    assert.ok(!http.calls.some(call => call.method === 'put'))
-  })
-}
+test('保存忽略顺序及应用和云菜单变化，基础菜单按钮变化时保留草稿并阻止提交', async t => {
+  const { api, tree, save, find, rows } = fixture(t)
+  await flush()
+  api.user.result.reverse().push(menu('irrelevant', 'cloud'))
+  api.user.result.find(item => item.id === 'legacy-app').buttons = []
+  assert.ok(await tree.value.onSave())
+  api.user.result = api.user.result.filter(item => item.owner === 'iot')
+  assert.ok(await tree.value.onSave())
+  find('a-checkbox').props.onChange({ target: { checked: false } })
+  api.user.result.find(item => item.id === 'iot-nested').buttons = []
+  await save()
+  await nextTick()
+  assert.equal(tree.value.canSave, false)
+  assert.equal(find('a-alert').props.message, notice('scopeChanged'))
+  assert.equal(rows().find(node => node.id === 'iot-base').granted, false)
+  assert.ok(!http.calls.some(call => call.method === 'put'))
+})
 
 test('加载和保存范围校验失败时不放开编辑，支持重新加载或重试保存', async t => {
   const { api, tree, find } = fixture(t)

@@ -36,7 +36,7 @@ const requirePermissionResult = <T>(response: { success?: boolean; result?: T; m
 const loadUserMenus = async (): Promise<MenuPermissionNode[]> =>
   readOwnMenuTree(await getOwnMenuThree({ paging: false }, false))
 
-/** 基础菜单与应用菜单共享授权草稿和数据权限，保存前复核两组有效范围。 */
+/** 全局角色仅编辑基础菜单，保存前复核可编辑范围并保留其他菜单的历史授权。 */
 export function useGlobalRolePermissions() {
   const route = useRoute()
   const { t } = useI18n()
@@ -55,6 +55,7 @@ export function useGlobalRolePermissions() {
   })
   const editor = {
     ...draft,
+    showMenuGroups: computed(() => false),
     visibleAssets: computed(() => draft.visibleAssets.value.map(asset => ({
       ...asset,
       accesses: asset.accesses.filter(access => access.supportId !== BUSINESS_APPLICATION_SUPPORT_ID),

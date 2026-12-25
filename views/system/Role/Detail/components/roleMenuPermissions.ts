@@ -5,25 +5,29 @@ import type {
 } from '@jetlinks-web-core/hooks'
 import { normalizeGrantedMenus } from '../../../../application-center/Template/Save/menu-config.shared'
 
+const GLOBAL_MENU_OWNER = 'iot'
+
 const flattenMenus = (menus: MenuPermissionNode[]): MenuPermissionNode[] =>
   menus.flatMap(menu => [menu, ...flattenMenus(menu.children || [])])
 
-/** 角色的 granted 只用于回显；每组可编辑范围是同一 owner 下候选与当前用户授权的交集。 */
+/** 角色的 granted 只用于回显；仅基础菜单候选与当前用户授权的交集可编辑。 */
 export function buildGlobalRoleMenuGroups(candidates: MenuPermissionNode[], userMenus: MenuPermissionNode[]): MenuPermissionGroupDefinition[] {
   const userMap = new Map(flattenMenus(normalizeGrantedMenus(userMenus)).map(menu => [menu.id, menu]))
-  const groups = ['iot', 'app'].map((key): MenuPermissionGroupDefinition => ({ key, label: key, visibleOwner: key, menus: [] }))
+  const group: MenuPermissionGroupDefinition = {
+    key: GLOBAL_MENU_OWNER, label: GLOBAL_MENU_OWNER, visibleOwner: GLOBAL_MENU_OWNER, menus: [],
+  }
   for (const menu of flattenMenus(candidates)) {
-    const group = groups.find(group => group.key === menu.owner)
+    if (menu.owner !== GLOBAL_MENU_OWNER) continue
     const userMenu = userMap.get(menu.id)
-    if (!group || !userMenu?.granted || userMenu.owner !== menu.owner) continue
+    if (!userMenu?.granted || userMenu.owner !== menu.owner) continue
     const userButtons = new Set((userMenu.buttons || []).filter(button => button.granted).map(button => button.id))
     const buttonIds = (menu.buttons || menu.actions || []).filter(button => userButtons.has(button.id)).map(button => button.id)
     group.menus.push({ id: menu.id, buttonIds })
   }
-  return groups
+  return [group]
 }
 
-/** 编辑器按子节点推导父节点授权；编辑树只连接同 owner 的最近祖先，避免跨页签连带授权。 */
+/** 编辑器按子节点推导父节点授权；编辑树只连接同 owner 的最近祖先，避免连带修改其他 owner 的授权。 */
 export function buildOwnerEditTree(menus: MenuPermissionNode[]): MenuPermissionNode[] {
   const roots: MenuPermissionNode[] = []
   const ancestors = new Map<MenuPermissionNode['owner'], { id: string; children: MenuPermissionNode[] }>()
@@ -42,12 +46,11 @@ export function buildOwnerEditTree(menus: MenuPermissionNode[]): MenuPermissionN
   return roots
 }
 
-/** 两组均参与保存前复核，菜单和按钮返回顺序不影响草稿。 */
+/** 保存前仅复核基础菜单的可编辑范围，菜单和按钮返回顺序不影响草稿。 */
 export function globalRoleMenuScopeFingerprint(groups: MenuPermissionGroupDefinition[]): string {
-  return JSON.stringify(groups.map(({ key, menus }) => {
-    const scopes = menus.map(({ id, buttonIds }) => [id, [...buttonIds].sort()] as const)
-    return [key, scopes.sort(([a], [b]) => a.localeCompare(b))]
-  }))
+  const menus = groups.find(group => group.key === GLOBAL_MENU_OWNER)?.menus ?? []
+  const scopes = menus.map(({ id, buttonIds }) => [id, [...buttonIds].sort()] as const)
+  return JSON.stringify(scopes.sort(([a], [b]) => a.localeCompare(b)))
 }
 
 /** 将同一份编辑快照还原到详情原树；保留混合 owner 的父子关系，显式提交未授权的菜单及按钮。 */
