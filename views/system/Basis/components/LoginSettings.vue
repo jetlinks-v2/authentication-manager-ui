@@ -181,13 +181,12 @@ const canSubmitChannel = computed(() => {
   return mode !== channel.value.mode && (mode === 'disabled' || channel.value.managedAvailable)
 })
 
-const patterns: Record<string, RegExp> = { regionId: /^[a-z0-9-]+$/, code: /^SMS_[a-zA-Z0-9]+$/, subject: /^[^{}]+$/ }
 function fieldRules(field: string): Rule[] {
   const message = t('Basis.identity.required', { field: t('Basis.identity.field.' + field) })
   if (field === 'port') return [{ required: true, type: 'integer', min: 1, max: 65535, message }]
   return [
     { required: true, whitespace: true, message },
-    { max: 256, pattern: patterns[field], message: t('Basis.identity.format') },
+    { max: 256, pattern: field === 'subject' ? /^[^{}]+$/ : undefined, message: t('Basis.identity.format') },
   ]
 }
 </script>
