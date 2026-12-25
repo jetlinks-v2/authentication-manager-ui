@@ -15,38 +15,64 @@
     </a-alert>
     <template v-if="settings">
       <p class="description">{{ t('Basis.identity.hint') }}</p>
-      <div v-for="{ provider, status, rules } in rows" :key="provider" class="method">
-        <div class="method-name">
-          <MobileOutlined v-if="provider === 'mobile'" /><MailOutlined v-else />
-          <strong>{{ t('Basis.identity.' + provider) }}</strong>
-        </div>
-        <div class="switches" role="group" :aria-label="t('Basis.identity.' + provider)">
-          <label v-for="purpose in purposes" :key="purpose">
-            <a-switch
-              size="small"
-              :aria-label="t('Basis.identity.' + provider) + ' ' + t('Basis.identity.' + purpose)"
-              :checked="rules?.[purpose] === 'enabled'"
-              :disabled="!policy || saving || conflict"
-              @change="policy && changePurpose(policy, provider, purpose, $event === true)"
-            />
-            {{ t('Basis.identity.' + purpose) }}
-          </label>
-        </div>
-        <a-space v-if="status" class="channel" wrap>
-          <a-tag :color="status.available ? 'success' : status.mode !== 'disabled' ? 'warning' : 'default'">
-            {{ t('Basis.identity.' + (status.version || status.mode !== 'disabled' ? status.mode : 'unconfigured')) }}
-            <template v-if="status.mode === 'managed' && status.managedLinkOnly"> · {{ t('Basis.identity.linkOnly') }}</template>
-            <template v-if="!status.available && status.mode !== 'disabled'"> · {{ t('Basis.identity.unavailable') }}</template>
-          </a-tag>
-          <a-button v-if="canEdit" :disabled="!!policy" @click="editChannel(provider)">
-            {{ t('Basis.identity.configure.' + provider) }}
-          </a-button>
-        </a-space>
-        <a-space v-else-if="status === null" class="channel" wrap>
-          <a-typography-text type="danger">{{ t('Basis.identity.channelFailed') }}</a-typography-text>
-          <a-button size="small" :disabled="!!policy || !!draft" @click="reload">{{ t('PlatformSettings.refresh') }}</a-button>
-        </a-space>
-      </div>
+      <table class="policy-table" :aria-label="t('Basis.identity.title')">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('Basis.identity.purpose') }}</th>
+            <th v-for="{ provider } in columns" :key="provider" scope="col">
+              <span class="method-name">
+                <MobileOutlined v-if="provider === 'mobile'" /><MailOutlined v-else />
+                {{ t('Basis.identity.' + provider) }}
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="purpose in purposes" :key="purpose">
+            <th scope="row">
+              <span class="purpose">
+                {{ t('Basis.identity.' + purpose) }}
+                <a-tooltip :title="t('Basis.identity.help.' + purpose)" :trigger="['hover', 'focus']">
+                  <button type="button" class="purpose-help" :aria-label="t('Basis.identity.help.' + purpose)">
+                    <ExclamationCircleOutlined />
+                  </button>
+                </a-tooltip>
+              </span>
+            </th>
+            <td v-for="{ provider, rules } in columns" :key="provider">
+              <a-switch
+                size="small"
+                :aria-label="t('Basis.identity.' + provider) + ' ' + t('Basis.identity.' + purpose)"
+                :checked="rules?.[purpose] === 'enabled'"
+                :disabled="!policy || saving || conflict"
+                @change="policy && changePurpose(policy, provider, purpose, $event === true)"
+              />
+            </td>
+          </tr>
+        </tbody>
+        <tfoot v-if="columns.some(column => column.status !== undefined)">
+          <tr>
+            <th scope="row">{{ t('Basis.identity.delivery') }}</th>
+            <td v-for="{ provider, status } in columns" :key="provider">
+              <div v-if="status" class="channel">
+                <a-tag :color="status.available ? 'success' : status.mode !== 'disabled' ? 'warning' : 'default'">
+                  {{ t('Basis.identity.' + (status.version || status.mode !== 'disabled' ? status.mode : 'unconfigured')) }}
+                  <template v-if="status.mode === 'managed' && status.managedLinkOnly"> · {{ t('Basis.identity.linkOnly') }}</template>
+                  <template v-if="!status.available && status.mode !== 'disabled'"> · {{ t('Basis.identity.unavailable') }}</template>
+                </a-tag>
+                <a-button v-if="canEdit" size="small" type="link" :disabled="!!policy" @click="editChannel(provider)">
+                  {{ t('Basis.identity.configure.' + provider) }}
+                </a-button>
+              </div>
+              <div v-else-if="status === null" class="channel">
+                <a-typography-text type="danger">{{ t('Basis.identity.channelFailed') }}</a-typography-text>
+                <a-button size="small" :disabled="!!policy || !!draft" @click="reload">{{ t('PlatformSettings.refresh') }}</a-button>
+              </div>
+              <template v-else>—</template>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
     </template>
 
     <JlDrawerShell
@@ -125,7 +151,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { MailOutlined, MobileOutlined } from '@ant-design/icons-vue'
+import { ExclamationCircleOutlined, MailOutlined, MobileOutlined } from '@ant-design/icons-vue'
 import type { Rule } from 'ant-design-vue/es/form'
 import ContentPanel from '@jetlinks-web-core/components/ContentPanel/index.vue'
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
@@ -164,7 +190,7 @@ function insertCode() {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-const rows = computed(() => providers.map(provider => ({
+const columns = computed(() => providers.map(provider => ({
   provider, status: settings.value?.channels[provider],
   rules: (policy.value ?? settings.value?.policy)?.channels[provider],
 })))
@@ -178,18 +204,113 @@ const canSubmitChannel = computed(() => {
 </script>
 
 <style scoped>
-.identity-settings { height: auto; margin-top: var(--space-4); overflow: visible; container-type: inline-size; }
-.identity-settings :deep(.content-panel__header) { flex-wrap: wrap; gap: var(--space-3); }
-.description { color: var(--text-color-secondary); font-size: var(--fs-12); line-height: 1.7; margin: 0 0 var(--space-3); }
-.method { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--line); }
-.method:last-of-type { padding-bottom: 0; }
-.method-name, .switches label { display: flex; gap: var(--space-2); align-items: center; }
-.method-name { min-width: 6rem; }
-.method-name .anticon { color: var(--accent); font-size: var(--fs-16); }
-.switches { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
-.channel { margin-left: auto; }
-.notice { margin-bottom: var(--space-4); }
-@container (max-width: 960px) {
-  .switches { flex-basis: 100%; order: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.identity-settings {
+  height: auto;
+  margin-top: var(--space-4);
+  overflow: visible;
+  container-type: inline-size;
+}
+
+.identity-settings :deep(.content-panel__header) {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.description {
+  margin: 0 0 var(--space-3);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.7;
+}
+
+.policy-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--fs-14);
+}
+
+.policy-table th,
+.policy-table td {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.policy-table th:first-child {
+  width: 38%;
+  text-align: start;
+}
+
+.policy-table th {
+  font-weight: 500;
+}
+
+.policy-table thead th {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
+}
+
+.policy-table tfoot :is(th, td) {
+  padding: var(--space-3) 0 0;
+  border: 0;
+}
+
+.method-name,
+.purpose,
+.channel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.method-name .anticon {
+  font-size: var(--fs-16);
+}
+
+.purpose-help {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-color-secondary);
+  background: transparent;
+  cursor: help;
+}
+
+.purpose-help:hover,
+.purpose-help:focus-visible {
+  color: var(--accent);
+}
+
+.purpose-help:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.channel {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.channel .ant-tag {
+  margin: 0;
+  white-space: normal;
+}
+
+@container (max-width: 44rem) {
+  .channel {
+    flex-direction: column;
+  }
+}
+
+.notice {
+  margin-bottom: var(--space-4);
 }
 </style>
