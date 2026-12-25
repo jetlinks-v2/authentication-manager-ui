@@ -88,7 +88,20 @@ export const navigateWorkbenchTarget = (
   return false
 }
 
-/** 按告警来源（targetType / isVisual）分流物联与视觉告警页，并传递 recordId。 */
+/** 根据当前待处理告警或已配置告警来源解析默认告警列表入口（全为视觉则优先视觉告警，否则优先物联告警）。 */
+export const resolveWorkbenchAlarmListTarget = (
+  items: readonly WorkbenchAlarmItem[],
+  preferVisualWhenEmpty = false,
+): WorkbenchMenuTarget => {
+  const preferVisual = items.length > 0
+    ? items.every(item => item.isVisual)
+    : preferVisualWhenEmpty
+  return preferVisual
+    ? { menus: [...WORKBENCH_TARGETS.visualAlarm.menus, ...WORKBENCH_TARGETS.deviceAlarm.menus] }
+    : { menus: [...WORKBENCH_TARGETS.deviceAlarm.menus, ...WORKBENCH_TARGETS.visualAlarm.menus] }
+}
+
+/** 按告警来源（alarmConfigSource / targetType / isVisual）分流物联与视觉告警页，并传递 recordId。 */
 export const navigateWorkbenchAlarm = (
   item: WorkbenchAlarmItem,
   grantedCodes?: ReadonlySet<string>,

@@ -2,7 +2,7 @@ import type { RecentVisitLink } from '@authentication-manager-ui/visDashboard/Ba
 
 export type WorkbenchHideableBlockKey = 'templateStart' | 'space' | 'act' | 'setup' | 'quick'
 
-export type WorkbenchSetupStepKey = 'space' | 'device' | 'alarm' | 'people' | 'application'
+export type WorkbenchSetupStepKey = 'space' | 'people' | 'device' | 'vision' | 'alarm' | 'knowledge' | 'inspection'
 
 export type WorkbenchGuideStatus = 'complete' | 'incomplete' | 'loading' | 'unknown'
 
@@ -165,14 +165,6 @@ export interface WorkbenchUsageSummary {
   allUnlimited: boolean
 }
 
-export interface WorkbenchDeviceHealthSummary {
-  total: number
-  offline: number
-  watch: number
-  noData: number
-  normal: number
-}
-
 export interface WorkbenchMarketplaceDeviceItem {
   id: string
   name: string
@@ -182,8 +174,11 @@ export interface WorkbenchMarketplaceDeviceItem {
 export interface WorkbenchMarketplaceSceneItem {
   id: string
   name: string
+  description?: string
   algorithms: string[]
 }
+
+export type WorkbenchScenePackage = WorkbenchMarketplaceSceneItem & { installed: boolean }
 
 export interface WorkbenchTemplateCatalogPage<T> {
   items: T[]
@@ -193,7 +188,7 @@ export interface WorkbenchTemplateCatalogPage<T> {
 
 export interface WorkbenchTemplateCatalogSummary {
   devices: WorkbenchTemplateCatalogPage<WorkbenchMarketplaceDeviceItem>
-  scenes: WorkbenchTemplateCatalogPage<WorkbenchMarketplaceSceneItem>
+  scenes: WorkbenchTemplateCatalogPage<WorkbenchScenePackage>
 }
 
 export interface WorkbenchTemplateExtraLink {
@@ -227,6 +222,7 @@ export interface WorkbenchSetupStepView extends WorkbenchSetupStepDefinition {
   autoStatus: WorkbenchGuideStatus
   done: boolean
   canToggleManual: boolean
+  noticeKey?: string
 }
 
 export interface WorkbenchQuickLinkDefinition {

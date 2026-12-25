@@ -25,17 +25,18 @@ import {
   fetchWorkbenchAlarmActivity,
   fetchWorkbenchAlarmConfigCount,
   fetchWorkbenchAlarms,
-  fetchWorkbenchApplicationCount,
-  fetchWorkbenchDeviceHealth,
   fetchWorkbenchDevices,
+  fetchWorkbenchInspectionPlanCount,
+  fetchWorkbenchKnowledgeCount,
   fetchWorkbenchMarketplaceDevices,
   fetchWorkbenchMarketplaceScenes,
   fetchWorkbenchNotices,
+  fetchWorkbenchOrganizationCount,
   fetchWorkbenchPeopleStatus,
-  fetchWorkbenchSpaceBindingCount,
   fetchWorkbenchSpaces,
   fetchWorkbenchUsage,
   fetchWorkbenchVideoDeviceCount,
+  fetchWorkbenchVisionTaskCount,
   fetchWorkbenchVisualAlarmConfigCount,
   markWorkbenchNoticeGroupRead,
   markWorkbenchNoticeRead,
@@ -49,13 +50,13 @@ import {
 import {
   canNavigateWorkbenchTarget,
   collectGrantedMenuCodes,
+  resolveWorkbenchAlarmListTarget,
 } from '../services/workbenchNavigation'
 import type {
   WorkbenchActivitySummary,
   WorkbenchAlarmSummary,
   WorkbenchAsyncSection,
   WorkbenchDeviceFilter,
-  WorkbenchDeviceHealthSummary,
   WorkbenchDeviceSummary,
   WorkbenchGuideStatus,
   WorkbenchHideableBlockDefinition,
@@ -255,13 +256,14 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     data: emptyTemplateCatalog(),
   })
 
-  const deviceHealth = ref<WorkbenchDeviceHealthSummary | null>(null)
-
-  const spaceBindings = reactive<CountProbeState>({ loading: false, value: null })
+  const spaceCountFallback = reactive<CountProbeState>({ loading: false, value: null })
+  const organizationsCount = reactive<CountProbeState>({ loading: false, value: null })
   const videoDevices = reactive<CountProbeState>({ loading: false, value: null })
+  const visionTasks = reactive<CountProbeState>({ loading: false, value: null })
   const alarmConfigFallback = reactive<CountProbeState>({ loading: false, value: null })
   const visualAlarmConfigs = reactive<CountProbeState>({ loading: false, value: null })
-  const applicationsCount = reactive<CountProbeState>({ loading: false, value: null })
+  const knowledgeResources = reactive<CountProbeState>({ loading: false, value: null })
+  const inspectionPlans = reactive<CountProbeState>({ loading: false, value: null })
   const peopleProbe = reactive<StatusProbeState>({ loading: false, status: 'unknown' })
 
   const deviceFilter = ref<WorkbenchDeviceFilter>('all')
@@ -278,12 +280,14 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     notices: 0,
     usage: 0,
     templateCatalog: 0,
-    deviceHealth: 0,
-    spaceBindings: 0,
+    spaceCountFallback: 0,
+    organizationsCount: 0,
     videoDevices: 0,
+    visionTasks: 0,
     alarmConfigFallback: 0,
     visualAlarmConfigs: 0,
-    applicationsCount: 0,
+    knowledgeResources: 0,
+    inspectionPlans: 0,
     people: 0,
   }
 
@@ -354,43 +358,11 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
       const next = await fetchWorkbenchSpaces(t('projectWorkbench.space.defaultType'))
       if (seq !== seqMap.spaces) return
       spaces.data = next
-      if (needsStep('space') && loadedScope.spaceBindings !== dataScope.value) {
-        void reloadSpaceBindings(next.allSpaceIds)
-      }
     } catch (error) {
       if (seq !== seqMap.spaces) return
       spaces.error = errorMessageOf(error)
     } finally {
       if (seq === seqMap.spaces) spaces.loading = false
-    }
-  }
-
-  const reloadSpaceBindings = async (knownSpaceIds?: readonly string[]) => {
-    const seq = ++seqMap.spaceBindings
-    if (!needsStep('space') || !access.value.canViewSpaces) {
-      spaceBindings.loading = false
-      spaceBindings.value = null
-      return
-    }
-    loadedScope.spaceBindings = dataScope.value
-    spaceBindings.loading = true
-    spaceBindings.value = null
-    try {
-      let ids = knownSpaceIds
-      if (!ids) {
-        if (showSpaces.value && loadedScope.spaces === dataScope.value && !spaces.loading && !spaces.error) {
-          ids = spaces.data.allSpaceIds
-        } else {
-          const summary = await fetchWorkbenchSpaces(t('projectWorkbench.space.defaultType'))
-          ids = summary.allSpaceIds
-        }
-      }
-      const count = await fetchWorkbenchSpaceBindingCount(ids)
-      if (seq === seqMap.spaceBindings) spaceBindings.value = count
-    } catch {
-      if (seq === seqMap.spaceBindings) spaceBindings.value = null
-    } finally {
-      if (seq === seqMap.spaceBindings) spaceBindings.loading = false
     }
   }
 
@@ -556,19 +528,16 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     }
   }
 
-  const reloadDeviceHealth = async () => {
-    const seq = ++seqMap.deviceHealth
-    if (!showDevices.value) {
-      deviceHealth.value = null
-      return
-    }
-    loadedScope.deviceHealth = dataScope.value
-    const summary = await fetchWorkbenchDeviceHealth()
-    if (seq === seqMap.deviceHealth) deviceHealth.value = summary
-  }
-
   const runCountProbe = async (
-    key: 'videoDevices' | 'alarmConfigFallback' | 'visualAlarmConfigs' | 'applicationsCount',
+    key:
+      | 'spaceCountFallback'
+      | 'organizationsCount'
+      | 'videoDevices'
+      | 'visionTasks'
+      | 'alarmConfigFallback'
+      | 'visualAlarmConfigs'
+      | 'knowledgeResources'
+      | 'inspectionPlans',
     state: CountProbeState,
     enabled: boolean,
     loader: () => Promise<number>,
@@ -632,26 +601,37 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     ) {
       void reloadTemplateCatalog()
     }
-    if (showDevices.value && loadedScope.deviceHealth !== scope) {
-      void reloadDeviceHealth()
-    }
 
     if (
       needsStep('space')
       && access.value.canViewSpaces
-      && loadedScope.spaceBindings !== scope
-      && (!showSpaces.value || (loadedScope.spaces === scope && !spaces.loading && !spaces.error))
+      && !showSpaces.value
+      && loadedScope.spaceCountFallback !== scope
     ) {
-      void reloadSpaceBindings(showSpaces.value ? spaces.data.allSpaceIds : undefined)
+      void runCountProbe(
+        'spaceCountFallback',
+        spaceCountFallback,
+        true,
+        async () => (await fetchWorkbenchSpaces(t('projectWorkbench.space.defaultType'))).total,
+      )
     }
-    if (needsStep('device') && access.value.canViewVideo && loadedScope.videoDevices !== scope) {
+    if (needsStep('people') && access.value.canViewDepartments && loadedScope.organizationsCount !== scope) {
+      void runCountProbe('organizationsCount', organizationsCount, true, fetchWorkbenchOrganizationCount)
+    }
+    if ((needsStep('device') || needsStep('vision')) && access.value.canViewVideo && loadedScope.videoDevices !== scope) {
       void runCountProbe('videoDevices', videoDevices, true, fetchWorkbenchVideoDeviceCount)
+    }
+    if (needsStep('vision') && access.value.canViewVisualScene && loadedScope.visionTasks !== scope) {
+      void runCountProbe('visionTasks', visionTasks, true, fetchWorkbenchVisionTaskCount)
     }
     if (needAlarmConfigFallback.value && loadedScope.alarmConfigFallback !== scope) {
       void runCountProbe('alarmConfigFallback', alarmConfigFallback, true, fetchWorkbenchAlarmConfigCount)
     }
-    if (needsStep('application') && access.value.canViewApplications && loadedScope.applicationsCount !== scope) {
-      void runCountProbe('applicationsCount', applicationsCount, true, fetchWorkbenchApplicationCount)
+    if (needsStep('knowledge') && access.value.canViewKnowledge && loadedScope.knowledgeResources !== scope) {
+      void runCountProbe('knowledgeResources', knowledgeResources, true, fetchWorkbenchKnowledgeCount)
+    }
+    if (needsStep('inspection') && access.value.canViewInspection && loadedScope.inspectionPlans !== scope) {
+      void runCountProbe('inspectionPlans', inspectionPlans, true, fetchWorkbenchInspectionPlanCount)
     }
     if (needsStep('people') && access.value.canViewUsers && loadedScope.people !== scope) {
       void reloadPeopleStatus()
@@ -678,12 +658,14 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     templateCatalog.data = emptyTemplateCatalog()
     templateCatalog.loading = false
     templateCatalog.error = null
-    deviceHealth.value = null
-    spaceBindings.value = null
+    spaceCountFallback.value = null
+    organizationsCount.value = null
     videoDevices.value = null
+    visionTasks.value = null
     alarmConfigFallback.value = null
     visualAlarmConfigs.value = null
-    applicationsCount.value = null
+    knowledgeResources.value = null
+    inspectionPlans.value = null
     peopleProbe.status = 'unknown'
   }
 
@@ -710,9 +692,12 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
       () => access.value.canViewTemplateCatalog,
       catalogScope,
       () => access.value.canViewVideo,
+      () => access.value.canViewVisualScene,
       alarmScope,
-      () => access.value.canViewApplications,
+      () => access.value.canViewDepartments,
       () => access.value.canViewUsers,
+      () => access.value.canViewKnowledge,
+      () => access.value.canViewInspection,
       () => access.value.canViewSpaces,
     ],
     () => {
@@ -726,7 +711,6 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     () => {
       if (showNotices.value) void reloadNotices()
       if (showAlarms.value) void reloadAlarms()
-      if (showDevices.value) void reloadDeviceHealth()
     },
   )
 
@@ -797,13 +781,32 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     return mergeGuideStepStatus(sources)
   })
 
+  const preferVisualAlarmList = computed(() => (
+    (visualAlarmConfigs.value ?? 0) > 0 && !(alarms.data.configCount !== null && alarms.data.configCount > 0)
+  ))
+
+  const alarmListTarget = computed(() => (
+    resolveWorkbenchAlarmListTarget(alarms.data.items, preferVisualAlarmList.value)
+  ))
+
   const autoStepStatus = computed<Record<WorkbenchSetupStepKey, WorkbenchGuideStatus>>(() => {
-    const spaceStatus = access.value.canViewSpaces
-      ? countToGuideStatus(
-        spaceBindings.value,
-        spaceBindings.loading || (showSpaces.value && spaces.loading && loadedScope.spaceBindings !== dataScope.value),
-      )
-      : 'unknown'
+    const spaceStatus: WorkbenchGuideStatus = !access.value.canViewSpaces
+      ? 'unknown'
+      : showSpaces.value
+        ? countToGuideStatus(
+          spaces.error ? null : spaces.data.total,
+          spaces.loading || loadedScope.spaces !== dataScope.value,
+        )
+        : countToGuideStatus(spaceCountFallback.value, spaceCountFallback.loading)
+
+    const peopleSources: WorkbenchGuideStatus[] = []
+    if (access.value.canViewDepartments) {
+      peopleSources.push(countToGuideStatus(organizationsCount.value, organizationsCount.loading))
+    }
+    if (access.value.canViewUsers) {
+      peopleSources.push(peopleProbe.loading ? 'loading' : peopleProbe.status)
+    }
+    const peopleStatus = mergeGuideStepStatus(peopleSources)
 
     const deviceSources: WorkbenchGuideStatus[] = []
     if (showDevices.value) {
@@ -817,36 +820,47 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     }
     const deviceStatus = mergeGuideStepStatus(deviceSources)
 
-    const peopleStatus: WorkbenchGuideStatus = !access.value.canViewUsers
-      ? 'unknown'
-      : peopleProbe.loading
-        ? 'loading'
-        : peopleProbe.status
+    const visionStatus = access.value.canViewVisualScene
+      ? countToGuideStatus(visionTasks.value, visionTasks.loading)
+      : 'unknown'
 
-    const applicationStatus = access.value.canViewApplications
-      ? countToGuideStatus(applicationsCount.value, applicationsCount.loading)
+    const knowledgeStatus = access.value.canViewKnowledge
+      ? countToGuideStatus(knowledgeResources.value, knowledgeResources.loading)
+      : 'unknown'
+
+    const inspectionStatus = access.value.canViewInspection
+      ? countToGuideStatus(inspectionPlans.value, inspectionPlans.loading)
       : 'unknown'
 
     return {
       space: spaceStatus,
-      device: deviceStatus,
-      alarm: alarmConfigStatus.value,
       people: peopleStatus,
-      application: applicationStatus,
+      device: deviceStatus,
+      vision: visionStatus,
+      alarm: alarmConfigStatus.value,
+      knowledge: knowledgeStatus,
+      inspection: inspectionStatus,
     }
   })
 
   const setupSteps = computed<WorkbenchSetupStepView[]>(() => {
+    const missingCamera = access.value.canViewVideo && !videoDevices.loading && videoDevices.value === 0
     return visibleSteps.value.map(step => {
       const autoStatus = autoStepStatus.value[step.key]
       const manual = options.preferences.value.completedSteps[step.key]
       const status = resolveGuideStepFinalStatus(autoStatus, manual)
+      const isVisionMissingCamera = step.key === 'vision' && status === 'incomplete' && missingCamera
+      const actions = step.key === 'vision' && !isVisionMissingCamera
+        ? step.actions.filter(action => action.labelKey !== 'projectWorkbench.setup.steps.vision.actionVideo')
+        : step.actions
       return {
         ...step,
+        actions,
         status,
         autoStatus,
         done: status === 'complete',
         canToggleManual: autoStatus !== 'loading' && autoStatus !== 'unknown',
+        ...(isVisionMissingCamera ? { noticeKey: 'projectWorkbench.setup.steps.vision.noCamera' } : {}),
       }
     })
   })
@@ -866,7 +880,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
         chips.push({
           key: 'alarm',
           color: highestCount !== null && highestCount > 0 ? '#f53f3f' : '#ff7d00',
-          target: WORKBENCH_TARGETS.alarmList,
+          target: alarmListTarget.value,
           label: highestCount !== null && highestCount > 0
             ? t('projectWorkbench.hero.pendingAlarmsWithHighest', {
               pending: alarms.data.pending,
@@ -882,7 +896,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
         chips.push({
           key: 'alarm',
           color: '#c9cdd4',
-          target: unconfigured && access.value.canConfigAlarm ? WORKBENCH_TARGETS.alarmConfig : WORKBENCH_TARGETS.alarmList,
+          target: unconfigured && access.value.canConfigAlarm ? WORKBENCH_TARGETS.alarmConfig : alarmListTarget.value,
           label: unconfigured ? t('projectWorkbench.alarm.freshEmptyTitle') : t('projectWorkbench.hero.noPendingAlarms'),
         })
       }
@@ -991,13 +1005,13 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     availableHideableBlocks,
     alarms,
     alarmConfigStatus,
+    alarmListTarget,
     spaces,
     devices,
     activity,
     notices,
     usage,
     templateCatalog,
-    deviceHealth,
     deviceFilter,
     activeNoticeTab,
     markingNoticesRead,

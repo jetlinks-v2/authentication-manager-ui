@@ -1,5 +1,5 @@
 <template>
-  <WorkbenchCard :header="headerConfig" @hide="emit('hide')">
+  <WorkbenchCard :header="headerConfig" class="wb2-activity-card" @hide="emit('hide')">
     <template #extra>
       <span class="wb2-subtle-meta">{{ $t('projectWorkbench.activity.range30d') }}</span>
     </template>
@@ -30,61 +30,54 @@
       }"
     />
 
-    <template v-else>
-      <div class="wb2-activity__big">
-        <b>{{ formatCount(section.data.total) }}</b>
-        <small>
-          {{ $t('projectWorkbench.activity.alarmSummary', { today: formatCount(section.data.today) }) }}
-        </small>
+    <div v-else class="wb2-activity">
+      <div class="wb2-activity__summary">
+        <div class="wb2-activity__big">
+          <b>{{ formatCount(section.data.total) }}</b>
+          <small>{{ $t('projectWorkbench.activity.totalLabel') }}</small>
+        </div>
+
+        <dl class="wb2-activity__stats">
+          <div class="wb2-activity__stat">
+            <dt>{{ $t('projectWorkbench.activity.todayLabel') }}</dt>
+            <dd>{{ formatCount(section.data.today) }}</dd>
+          </div>
+          <div v-if="peakDay" class="wb2-activity__stat">
+            <dt>
+              {{ $t('projectWorkbench.activity.peakLabel') }}
+              <span class="wb2-activity__stat-date" :title="peakDay.dateKey">
+                {{ peakDay.label || peakDay.dateKey }}
+              </span>
+            </dt>
+            <dd>{{ formatCount(peakDay.count) }}</dd>
+          </div>
+        </dl>
       </div>
 
-      <svg
-        class="wb2-bars"
-        width="100%"
-        :height="CHART_HEIGHT + 22"
-        :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT + 22}`"
-        preserveAspectRatio="none"
+      <div
+        class="wb2-activity__chart"
         role="img"
         :aria-label="$t('projectWorkbench.activity.chartAria')"
       >
-        <line x1="0" :y1="CHART_HEIGHT" :x2="CHART_WIDTH" :y2="CHART_HEIGHT" stroke="#eff0f1" />
-        <g v-for="bar in bars" :key="bar.dateKey">
-          <title>{{ bar.tooltip }}</title>
-          <rect
-            :x="bar.x"
-            :y="bar.y"
-            :width="bar.w"
-            :height="bar.h"
-            rx="3"
-            :fill="bar.count > 0 ? '#4096ff' : '#eff0f1'"
-          />
-        </g>
-        <text x="0" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e">
-          {{ $t('projectWorkbench.activity.axisStart') }}
-        </text>
-        <text :x="CHART_WIDTH" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e" text-anchor="end">
-          {{ $t('projectWorkbench.activity.axisToday') }}
-        </text>
-      </svg>
-    </template>
+        <Echarts :option="chartOption" />
+      </div>
+    </div>
   </WorkbenchCard>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Echarts from '@jetlinks-web-core/components/Echarts'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
 import WorkbenchStateView from './WorkbenchStateView.vue'
 import type {
+  WorkbenchActivityBucket,
   WorkbenchActivitySummary,
   WorkbenchAsyncSection,
 } from '../types'
 
 defineOptions({ name: 'WorkbenchActivityCard' })
-
-const CHART_WIDTH = 860
-const CHART_HEIGHT = 120
-const BAR_GAP = 6
 
 const props = defineProps<{
   section: WorkbenchAsyncSection<WorkbenchActivitySummary>
@@ -106,25 +99,127 @@ const headerConfig = computed<WorkbenchCardHeaderConfig>(() => ({
 
 const formatCount = (value: number): string => Math.round(value).toLocaleString('en-US')
 
-const bars = computed(() => {
-  const list = props.section.data.days
-  const max = Math.max(1, ...list.map(item => item.count))
-  const count = Math.max(1, list.length)
-  const barWidth = (CHART_WIDTH - (count - 1) * BAR_GAP) / count
-
-  return list.map((item, index) => {
-    const height = item.count > 0
-      ? Math.max(4, Math.round((item.count / max) * (CHART_HEIGHT - 6)))
-      : 1
-    return {
-      dateKey: item.dateKey,
-      count: item.count,
-      x: (index * (barWidth + BAR_GAP)).toFixed(1),
-      y: CHART_HEIGHT - height,
-      w: barWidth.toFixed(1),
-      h: height,
-      tooltip: `${item.label}: ${item.count}`,
+const peakDay = computed<WorkbenchActivityBucket | null>(() => {
+  let best: WorkbenchActivityBucket | null = null
+  for (const item of props.section.data.days) {
+    if (item.count > 0 && (!best || item.count >= best.count)) {
+      best = item
     }
-  })
+  }
+  return best
+})
+
+const chartOption = computed(() => {
+  const days = props.section.data.days
+  const today = $t('projectWorkbench.activity.axisToday')
+  const styles = typeof window === 'undefined' ? undefined : window.getComputedStyle(document.documentElement)
+  const color = (name: string) => styles?.getPropertyValue(name).trim() || undefined
+  const splitColor = color('--line-strong')
+  const secondaryTextColor = color('--text-color-secondary')
+
+  return {
+    animationDuration: 300,
+    grid: {
+      top: 10,
+      right: 18,
+      bottom: 8,
+      left: 4,
+      containLabel: true,
+    },
+    tooltip: {
+      trigger: 'axis',
+      renderMode: 'richText',
+      confine: true,
+      backgroundColor: color('--shell-surface-solid'),
+      borderColor: splitColor,
+      borderWidth: 1,
+      padding: [8, 12],
+      textStyle: {
+        color: color('--text-color'),
+        fontSize: 12,
+        lineHeight: 18,
+      },
+      axisPointer: {
+        type: 'shadow',
+        // 主题背景色不透明，高亮带必须绘制在柱体下方。
+        z: 1,
+        shadowStyle: {
+          color: color('--shell-control-bg'),
+        },
+      },
+      formatter: (params: unknown) => {
+        const list = Array.isArray(params) ? params : [params]
+        const first = list[0] as { dataIndex?: number } | undefined
+        const idx = typeof first?.dataIndex === 'number' ? first.dataIndex : -1
+        const bucket = days[idx]
+        if (!bucket) return ''
+        const dateText = bucket.dateKey || bucket.label
+        const heading = idx === days.length - 1 ? `${dateText} · ${today}` : dateText
+        const countText = $t('projectWorkbench.activity.tooltipCount', {
+          count: formatCount(bucket.count),
+        })
+        return `${heading}\n${countText}`
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: days.map(item => item.label || item.dateKey),
+      axisLine: {
+        show: true,
+        lineStyle: { color: splitColor },
+      },
+      axisTick: { show: false },
+      axisLabel: {
+        color: secondaryTextColor,
+        fontSize: 12,
+        margin: 8,
+        interval: 4,
+        hideOverlap: true,
+        showMinLabel: true,
+        showMaxLabel: true,
+      },
+    },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      minInterval: 1,
+      splitNumber: 3,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: secondaryTextColor,
+        fontSize: 12,
+        margin: 8,
+        formatter: (value: number) => formatCount(value),
+      },
+      splitLine: {
+        show: true,
+        lineStyle: {
+          color: splitColor,
+          type: 'dashed',
+          width: 1,
+        },
+      },
+    },
+    series: [
+      {
+        type: 'bar',
+        z: 2,
+        data: days.map(item => (item.count > 0 ? item.count : null)),
+        barMaxWidth: 16,
+        barCategoryGap: '34%',
+        barMinHeight: 3,
+        itemStyle: {
+          color: color('--primary-color'),
+          borderRadius: [4, 4, 0, 0],
+        },
+        emphasis: {
+          itemStyle: {
+            opacity: 0.85,
+          },
+        },
+      },
+    ],
+  }
 })
 </script>

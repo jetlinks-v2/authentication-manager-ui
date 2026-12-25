@@ -7,6 +7,7 @@ import {
   type NotificationTypeDefinition,
 } from '@jetlinks-web-core/api/account/notificationSubscription'
 import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import {
   changeNoticeReadState,
   filterSupportedNoticeProviders,
@@ -29,17 +30,16 @@ import type {
   WorkbenchAlarmItem,
   WorkbenchAlarmSummary,
   WorkbenchDeviceFilter,
-  WorkbenchDeviceHealthSummary,
   WorkbenchDeviceItem,
   WorkbenchDeviceSummary,
   WorkbenchGuideStatus,
   WorkbenchMarketplaceDeviceItem,
-  WorkbenchMarketplaceSceneItem,
   WorkbenchNoticeItem,
   WorkbenchNoticeSummary,
   WorkbenchNoticeTabKey,
   WorkbenchNoticeTabSummary,
   WorkbenchQuotaItem,
+  WorkbenchScenePackage,
   WorkbenchSpaceSummary,
   WorkbenchTemplateCatalogPage,
   WorkbenchUsageSummary,
@@ -48,6 +48,7 @@ import {
   build30DayActivityBuckets,
   classifyNoticeProviders,
   evaluatePeopleGuideStatus,
+  isVisualAlarmTokens,
   mapMarketplaceDeviceRows,
   mapMarketplaceSceneRows,
   selectTopQuotaItems,
@@ -62,19 +63,6 @@ const EDGE_ACCESS_PROVIDERS = new Set([
   'agent-device-gateway',
   'agent-media-device-gateway',
   'official-edge-gateway',
-])
-
-const VISUAL_ALARM_TOKENS = new Set([
-  'visual',
-  'visualalarm',
-  'visual_alarm',
-  'visual-alarm',
-  'ai',
-  'channel',
-  'media',
-  'video',
-  'aitask',
-  'ai_task',
 ])
 
 const recordOf = (value: unknown): JsonRecord => (
@@ -201,15 +189,15 @@ const loadAlarmLevelMap = async (): Promise<Map<number, string>> => {
   return map
 }
 
-const isVisualAlarmRow = (row: JsonRecord, latest: JsonRecord, targetType: string): boolean => {
-  const candidates = [
+const isVisualAlarmRow = (row: JsonRecord, latest: JsonRecord, targetType: string): boolean => (
+  isVisualAlarmTokens([
     targetType,
+    rawEnumValueOf(row.alarmConfigSource, latest.alarmConfigSource),
     rawEnumValueOf(row.sourceType, latest.sourceType),
     rawEnumValueOf(row.alarmType, latest.alarmType),
     rawEnumValueOf(row.sceneType, latest.sceneType),
-  ]
-  return candidates.some(token => VISUAL_ALARM_TOKENS.has(token.toLowerCase()))
-}
+  ])
+)
 
 export interface AlarmLabelOptions {
   highestLevelFallback: string
@@ -333,20 +321,6 @@ export async function fetchWorkbenchSpaces(fallbackTypeLabel: string): Promise<W
   )
   const tree = rowsOf(response) as unknown as RawSpaceNode[]
   return summarizeSpaceTree(tree, fallbackTypeLabel)
-}
-
-/** 统计空间树下设备绑定数量，与数据概览 QuickGuide 完成标准保持一致。 */
-export async function fetchWorkbenchSpaceBindingCount(spaceIds: readonly string[]): Promise<number> {
-  const uniqueIds = [...new Set(spaceIds.filter(Boolean))]
-  if (!uniqueIds.length) return 0
-  const response = await request.post(
-    '/space/data-bind/_count',
-    {
-      terms: [{ column: 'spaceId', termType: 'in', value: uniqueIds }],
-    },
-    { hiddenError: true },
-  )
-  return countOf(response)
 }
 
 const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<string, string> | null> => {
@@ -510,6 +484,46 @@ export async function fetchWorkbenchVisualAlarmConfigCount(): Promise<number> {
   return countOf(response)
 }
 
+/** 轻计数查询当前项目组织节点数量（供「添加组织和人员」引导复用）。 */
+export async function fetchWorkbenchOrganizationCount(): Promise<number> {
+  const response = await request.post(
+    '/organization/_all/tree',
+    { paging: false },
+    { hiddenError: true },
+  )
+  return rowsOf(response).length
+}
+
+/** 轻计数查询当前项目已创建的视觉分析任务数量。 */
+export async function fetchWorkbenchVisionTaskCount(): Promise<number> {
+  const response = await request.post(
+    '/ai/task/_count',
+    { terms: [] },
+    { hiddenError: true },
+  )
+  return countOf(response)
+}
+
+/** 轻计数查询当前项目知识库资料数量。 */
+export async function fetchWorkbenchKnowledgeCount(): Promise<number> {
+  const response = await request.post(
+    '/knowledge/resource/detail/_query',
+    { paging: true, pageIndex: 0, pageSize: 1 },
+    { hiddenError: true },
+  )
+  return countOf(response)
+}
+
+/** 轻计数查询当前项目巡检计划数量。 */
+export async function fetchWorkbenchInspectionPlanCount(): Promise<number> {
+  const response = await request.post(
+    '/inspection/plans/_count',
+    { terms: [] },
+    { hiddenError: true },
+  )
+  return countOf(response)
+}
+
 /** 校验人员与角色引导状态：需存在除当前/内置 admin 外且已分配角色的成员。 */
 export async function fetchWorkbenchPeopleStatus(currentUserId?: string): Promise<WorkbenchGuideStatus> {
   const response = await request.post(
@@ -530,16 +544,6 @@ export async function fetchWorkbenchPeopleStatus(currentUserId?: string): Promis
     roles: row.roles,
   }))
   return evaluatePeopleGuideStatus(rows, total, currentUserId)
-}
-
-/** 查询业务应用总数，与数据概览 QuickGuide 完成标准保持一致。 */
-export async function fetchWorkbenchApplicationCount(): Promise<number> {
-  const response = await request.post(
-    '/business-application/_query',
-    { paging: true, pageIndex: 0, pageSize: 1 },
-    { hiddenError: true },
-  )
-  return countOf(response)
 }
 
 /** 查询近 30 天每天新增告警数量，用于活动柱状图。 */
@@ -816,12 +820,6 @@ export async function fetchWorkbenchUsage(): Promise<WorkbenchUsageSummary> {
   return selectTopQuotaItems(items, 4)
 }
 
-const toNonNegInt = (value: unknown): number => {
-  const num = Number(value)
-  if (!Number.isFinite(num) || num < 0) return 0
-  return Math.floor(num)
-}
-
 const emptyCatalogPage = <T>(): WorkbenchTemplateCatalogPage<T> => ({
   items: [],
   total: null,
@@ -902,43 +900,57 @@ export const fetchWorkbenchMarketplaceDevices = (
   fetchMarketplaceCapabilityPage('device-template', 12, isPrivate, rows => mapMarketplaceDeviceRows(rows, locale))
 )
 
-/** 查询能力市场视觉场景包卡片列表（含 AiModel 依赖算法名）。 */
-export const fetchWorkbenchMarketplaceScenes = (
+// 安装记录用 dataId 关联项目场景，resourceId 才是卡片和预选所用的市场包 ID。
+async function fetchInstalledScenePackageIds() {
+  const queryScenes = moduleRegistry.getResourceItem<(params: Record<string, unknown>) => Promise<unknown>>(
+    'jetlinks-ai-ui', 'apis', 'queryAiScenesNoPaging',
+  )
+  if (!queryScenes) return null
+  const response = await queryScenes({ paging: false, includes: ['id'] })
+  assertOkResponse(response)
+  const scenes = unwrapResult(response)
+  if (!Array.isArray(scenes)) throw new Error('Invalid project scene list')
+  const sceneIds = new Set(scenes.map(scene => textOf(recordOf(scene).id)).filter(Boolean))
+  const installed = new Set<string>()
+  if (!sceneIds.size) return installed
+
+  const bindings = await request.post('/marketplace/capabilities/AiTaskScene/installed', [...sceneIds], { hiddenError: true })
+  assertOkResponse(bindings)
+  const rows = unwrapResult(bindings)
+  if (!Array.isArray(rows)) throw new Error('Invalid scene package bindings')
+  for (const row of rows) {
+    const { type, dataId, resourceId } = recordOf(row)
+    if (type === 'AiTaskScene' && sceneIds.has(textOf(dataId)) && typeof resourceId === 'string' && resourceId.trim()) {
+      installed.add(resourceId.trim())
+    }
+  }
+  return installed
+}
+
+export async function fetchWorkbenchMarketplaceScenes(
   isPrivate: boolean,
   locale: string,
-): Promise<WorkbenchTemplateCatalogPage<WorkbenchMarketplaceSceneItem>> => (
-  fetchMarketplaceCapabilityPage('AiTaskScene', 8, isPrivate, rows => mapMarketplaceSceneRows(rows, locale))
-)
-
-/**
- * 查询设备当前状态汇总快照（复用于 device-manager-ui 的 /device/group/device/_summary）。
- * 后端无“不健康/亚健康”评分接口；调用失败或接口不支持时静默返回 null。
- */
-export async function fetchWorkbenchDeviceHealth(): Promise<WorkbenchDeviceHealthSummary | null> {
-  try {
-    const response = await request.post(
-      '/device/group/device/_summary',
-      {
-        pageIndex: 0,
-        pageSize: 0,
-        sorts: [{ name: 'createTime', order: 'desc' }],
-        terms: [],
-      },
-      { hiddenError: true },
-    )
+): Promise<WorkbenchTemplateCatalogPage<WorkbenchScenePackage>> {
+  const [page, installed] = await Promise.all([
+    fetchMarketplaceCapabilityPage('AiTaskScene', 8, isPrivate, rows => mapMarketplaceSceneRows(rows, locale)),
+    fetchInstalledScenePackageIds(),
+  ])
+  if (!installed) return emptyCatalogPage()
+  const packages = new Map(page.items.map(item => [item.id, item]))
+  const missing = [...installed].filter(id => !packages.has(id))
+  if (page.hasMore && missing.length) {
+    // 单包沿用场景选择器的 ID 检索。多包只补查一次，按 ID 过滤，避免逐包请求。
+    const response = await request.post('/marketplace/capabilities/version/_search', {
+      type: 'AiTaskScene', paging: false, keyword: missing.length === 1 ? missing[0] : undefined,
+    }, { hiddenError: true })
     assertOkResponse(response)
-    const rec = recordOf(unwrapResult(response))
-    const hasKnownField = ['total', 'deviceCount', 'offline', 'watch', 'noData', 'online', 'normal']
-      .some(key => rec[key] !== undefined && rec[key] !== null)
-    if (!hasKnownField) return null
-    return {
-      total: toNonNegInt(rec.total ?? rec.deviceCount),
-      offline: toNonNegInt(rec.offline),
-      watch: toNonNegInt(rec.watch),
-      noData: toNonNegInt(rec.noData),
-      normal: toNonNegInt(rec.normal),
+    const rows = unwrapResult(response)
+    if (!Array.isArray(rows)) throw new Error('Invalid scene package results')
+    for (const item of mapMarketplaceSceneRows(rows, locale)) {
+      if (installed.has(item.id) && !packages.has(item.id)) packages.set(item.id, item)
     }
-  } catch {
-    return null
   }
+  const items = [...packages.values()].map(item => ({ ...item, installed: installed.has(item.id) }))
+  items.sort((a, b) => Number(b.installed) - Number(a.installed))
+  return { ...page, items, hasMore: page.total === null ? page.hasMore : items.length < page.total }
 }
