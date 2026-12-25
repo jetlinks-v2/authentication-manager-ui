@@ -79,8 +79,8 @@
             :label="t('Basis.identity.' + (draft.provider === 'mobile' ? 'smsProvider' : 'emailProvider'))">
             <a-select :value="draft.channelProvider" :options="providerOptions" @change="selectProvider(draft, String($event))" />
           </a-form-item>
-          <p class="description">{{ t('Basis.identity.help.' + draft.provider) }}</p>
-          <NotificationConfig v-if="metadata" :metadata="metadata" :disabled="saving || conflict"
+          <p v-if="draft.provider === 'email'" class="description">{{ t('Basis.identity.help.email') }}</p>
+          <NotificationConfig v-if="selected" :metadata="selected" :disabled="saving || conflict"
             v-model:configuration="draft.configuration" v-model:template="draft.template" :preview-text="previewText">
             <p v-if="draft.provider === 'mobile' && codeToken" class="description">
               {{ t('Basis.identity.smsExample', { variable: codeToken }) }}
@@ -131,22 +131,16 @@ import ContentPanel from '@jetlinks-web-core/components/ContentPanel/index.vue'
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
 import { providers, purposes } from '../../../../api/system/identity'
 import NotificationConfig from '@jetlinks-web-core/components/NotificationConfig/index.vue'
-import type { NotificationField } from '@jetlinks-web-core/components/NotificationConfig/types'
+import { notificationProviderName } from '@jetlinks-web-core/components/NotificationConfig/provider'
 import { changePurpose, selectProvider, validEmailText } from '../identitySettings'
 import { useLoginSettings } from '../useLoginSettings'
 
 const { t } = useI18n()
 const { settings, policy, draft, channel, candidates, selected, canEdit, loading, saving, error, reload, editPolicy, editChannel, cancel, save } = useLoginSettings()
 const conflict = computed(() => error.value === 'conflict')
-const providerOptions = computed(() => candidates.value.map(({ id, name }) => ({
-  value: id, label: t('Basis.identity.' + id, name || id),
+const providerOptions = computed(() => candidates.value.map(provider => ({
+  value: provider.id, label: notificationProviderName(provider, t),
 })))
-function localize(field: NotificationField) {
-  return { ...field, name: t('Basis.identity.field.' + field.id, field.name || field.id) }
-}
-const metadata = computed(() => selected.value && ({
-  ...selected.value, configuration: selected.value.configuration.map(localize), template: selected.value.template.map(localize),
-}))
 const codeToken = computed(() => channel.value && channel.value.codeVariable ? '${' + channel.value.codeVariable + '}' : '')
 const previewText = computed(() => draft.value?.provider === 'email'
   ? draft.value.customText ? draft.value.template.text : channel.value?.defaultText
