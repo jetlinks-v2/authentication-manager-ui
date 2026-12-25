@@ -28,7 +28,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="purpose in purposes" :key="purpose">
+          <tr v-for="{ purpose, cells } in policyRows" :key="purpose">
             <th scope="row">
               <span class="purpose">
                 {{ t('Basis.identity.' + purpose) }}
@@ -39,14 +39,17 @@
                 </a-tooltip>
               </span>
             </th>
-            <td v-for="{ provider, rules } in columns" :key="provider">
+            <td v-for="{ provider, enabled, hint } in cells" :key="provider">
               <a-switch
                 size="small"
                 :aria-label="t('Basis.identity.' + provider) + ' ' + t('Basis.identity.' + purpose)"
-                :checked="rules?.[purpose] === 'enabled'"
+                :checked="enabled"
                 :disabled="!policy || saving || conflict"
                 @change="policy && changePurpose(policy, provider, purpose, $event === true)"
               />
+              <a-tooltip v-if="hint" :title="hint" :trigger="['hover', 'focus']">
+                <span class="inactive" tabindex="0">{{ t('Basis.identity.inactive') }}</span>
+              </a-tooltip>
             </td>
           </tr>
         </tbody>
@@ -155,7 +158,7 @@ import { ExclamationCircleOutlined, MailOutlined, MobileOutlined } from '@ant-de
 import type { Rule } from 'ant-design-vue/es/form'
 import ContentPanel from '@jetlinks-web-core/components/ContentPanel/index.vue'
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
-import { providers, purposes } from '../../../../api/system/identity'
+import { providers, purposes, type ChannelStatus, type Purpose } from '../../../../api/system/identity'
 import NotificationConfig from '@jetlinks-web-core/components/NotificationConfig/index.vue'
 import { notificationProviderName } from '@jetlinks-web-core/components/NotificationConfig/provider'
 import { changePurpose, selectProvider, validEmailText } from '../identitySettings'
@@ -193,6 +196,26 @@ function insertCode() {
 const columns = computed(() => providers.map(provider => ({
   provider, status: settings.value?.channels[provider],
   rules: (policy.value ?? settings.value?.policy)?.channels[provider],
+})))
+
+function inactiveHint(status: ChannelStatus | null | undefined, purpose: Purpose) {
+  // 旧接口或渠道加载失败时无法判断可用性，密码登录不依赖发送渠道。
+  if (!status || purpose === 'passwordAlias') return
+  if (status.available === false) {
+    if (status.mode !== 'disabled') return t('Basis.identity.unavailableHint')
+    return t(status.version ? 'Basis.identity.disabledHint' : 'Basis.identity.unconfiguredHint')
+  }
+  if (status.mode === 'managed' && status.managedLinkOnly && purpose !== 'bind') {
+    return t('Basis.identity.linkOnlyHint')
+  }
+}
+
+const policyRows = computed(() => purposes.map(purpose => ({
+  purpose,
+  cells: columns.value.map(({ provider, status, rules }) => {
+    const enabled = rules?.[purpose] === 'enabled'
+    return { provider, enabled, hint: enabled && inactiveHint(status, purpose) }
+  }),
 })))
 
 const canSubmitChannel = computed(() => {
@@ -250,6 +273,26 @@ const canSubmitChannel = computed(() => {
 .policy-table thead th {
   color: var(--text-color-secondary);
   font-size: var(--fs-13);
+}
+
+.inactive {
+  display: block;
+  color: var(--warn);
+  font-size: var(--fs-12);
+  cursor: help;
+}
+
+@container (min-width: 30rem) {
+  .policy-table tbody td {
+    position: relative;
+  }
+
+  .inactive {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: calc(50% + var(--space-6));
+    transform: translateY(-50%);
+  }
 }
 
 .policy-table tfoot :is(th, td) {
