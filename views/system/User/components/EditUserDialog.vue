@@ -375,6 +375,7 @@ const form = reactive({
                     return;
                 }
                 // The edit endpoint supplies direct assignments for the full replacement on save.
+                // Personnel position roles are effective authorization only and must not enter this form.
                 detail.value = user;
                 form.data = {
                     ...user,

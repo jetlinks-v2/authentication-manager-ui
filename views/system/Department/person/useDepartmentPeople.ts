@@ -222,7 +222,7 @@ export function useDepartmentPeople(scope: PersonScope, onChanged?: () => void, 
   }
 }
 
-export function usePersonUsers(person: PersonRecord) {
+export function usePersonUsers(person: PersonRecord, onChanged: () => void) {
   const { t } = useI18n()
   const auth = useAuthStore()
   const canUnbind = computed(() => auth.hasPermission(personPermissions.bindUser))
@@ -294,6 +294,7 @@ export function usePersonUsers(person: PersonRecord) {
       selectedUserIds.value = []
       if (showCandidates.value) browse(false)
       else table.value?.reload()
+      onChanged()
     } finally {
       saving.value = false
     }

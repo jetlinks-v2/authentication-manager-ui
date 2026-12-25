@@ -81,9 +81,7 @@
         </div>
       </template>
       <template #organizations="person">
-        <a-space v-if="person.organizations?.length" size="small" wrap>
-          <a-tag v-for="org in person.organizations" :key="org.id">{{ org.name }}</a-tag>
-        </a-space>
+        <PersonTags v-if="person.organizations?.length" :items="person.organizations" />
         <span v-else>{{ t(person.organizationAssigned ? 'Department.organization.hiddenOrganization' : 'Department.organization.unassigned') }}
           <a-button v-if="unassigned && canSave" type="link" size="small" @click="editPerson(person)">
             {{ t('Department.organization.assign') }}
@@ -110,9 +108,7 @@
         </div>
       </template>
       <template #types="{ types }">
-        <a-space v-if="types?.length" size="small" wrap>
-          <a-tag v-for="type in types" :key="type.id">{{ type.name }}</a-tag>
-        </a-space>
+        <PersonTags v-if="types?.length" :items="types" />
         <span v-else>-</span>
       </template>
       <template #emptyText>
@@ -171,7 +167,7 @@
     <PersonTransfer v-if="transferOpen && canSave && positionId" :scope="{ orgId, positionId }"
       @close="transferOpen = false" @saved="onTransferred" />
     <PersonUsersDrawer v-if="userTarget && canViewUsers" :key="userTarget.id" :person="userTarget"
-      @close="userTarget = undefined" />
+      @close="userTarget = undefined" @changed="refresh" />
     <DirectoryImportDialog v-if="importOpen && canSave" kind="person" @close="importOpen = false" @saved="handleSaved" />
   </ContentPanel>
   <CloudEmpty v-else :description="t(canView ? 'Department.person.chooseOrganization' : 'Department.person.noPermission')" />
@@ -181,6 +177,7 @@
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { personPositionIds, personPositionName, type PersonRecord } from '@authentication-manager-ui/api/system/person'
 import PersonForm from './PersonForm.vue'
+import PersonTags from './PersonTags.vue'
 import PersonUsersDrawer from './PersonUsersDrawer.vue'
 import PersonTransfer from './PersonTransfer.vue'
 import DirectoryImportDialog from '../components/DirectoryImportDialog.vue'
@@ -275,9 +272,19 @@ function onTransferred() {
 .department-person__filters,
 .department-person__actions { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
 .department-person__toolbar { justify-content: space-between; width: 100%; gap: .625rem 1.5rem; }
-.department-person__filters { flex: 1 1 auto; gap: .5rem; }
-.department-person__filter { flex: 0 1 17rem; max-width: 100%; }
-.department-person__actions { gap: .375rem; }
+.department-person__filters {
+  flex: 1 1 33rem;
+  gap: .5rem;
+}
+.department-person__filter {
+  flex: 1 1 22rem;
+  min-width: 0;
+  max-width: min(100%, 36rem);
+}
+.department-person__actions {
+  gap: .375rem;
+  margin-inline-start: auto;
+}
 .department-person__status {
   display: inline-flex;
   padding: 3px;
@@ -320,8 +327,8 @@ function onTransferred() {
 .department-person__positions > :deep(.j-ellipsis) { width: 100%; }
 .department-person__avatar {
   flex: none;
-  color: var(--ant-primary-color);
-  background: var(--ant-primary-1);
+  color: var(--shell-accent-sky-ink);
+  background-color: var(--shell-accent-sky-bg);
 }
 .department-person__identity-text {
   flex: 1;

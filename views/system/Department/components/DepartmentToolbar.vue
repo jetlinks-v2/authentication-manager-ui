@@ -10,9 +10,16 @@
 .department-toolbar__filters,
 .department-toolbar__actions { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
 .department-toolbar { width: 100%; justify-content: space-between; gap: .5rem 1rem; }
-.department-toolbar__filters { flex: 1 1 auto; gap: .5rem; }
+.department-toolbar__filters {
+  flex: 1 1 22rem;
+  gap: .5rem;
+}
 .department-toolbar__actions { gap: .375rem; margin-inline-start: auto; }
-.department-toolbar__filters :deep(.department-toolbar-search) { flex: 0 1 15rem; min-width: 0; max-width: 100%; }
+.department-toolbar__filters :deep(.department-toolbar-search) {
+  flex: 1 1 22rem;
+  min-width: 0;
+  max-width: min(100%, 36rem);
+}
 .department-toolbar__actions :deep(.ownership-primary:not([disabled])) {
   color: var(--shell-surface-solid, #fff);
   border-color: transparent;

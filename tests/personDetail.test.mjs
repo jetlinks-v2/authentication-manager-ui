@@ -129,15 +129,19 @@ test('detail loading skips unauthorized requests, discards stale data and distin
   assert.equal(state.value.kind, 'forbidden')
 })
 
-test('the read-only qualifications tab can read and expand records but never writes', async t => {
+test('the read-only qualifications tab previews only the selected attachment and never writes', async t => {
   const writes = []
-  const record = { id: 'qual-a', name: 'Qualification' }
+  const reads = []
+  const record = { id: 'qual-a', name: 'Qualification', attachments: [
+    { id: 'a', name: 'first.png' }, { id: 'b', name: 'second.png' },
+  ] }
   const load = createDashboardLoader({
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web/utils': { onlyMessage: () => {} },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
     '@authentication-manager-ui/api/system/person': {
       queryPersonQualifications: async () => ({ success: true, result: { data: [record], total: 1 } }),
+      readPersonQualificationAttachment: (id, signal) => new Promise(resolve => reads.push({ id, signal, resolve })),
       createPersonQualification: async () => { writes.push('create'); return { success: true } },
       updatePersonQualification: async () => { writes.push('update'); return { success: true } },
       deletePersonQualification: async () => { writes.push('delete'); return { success: true } },
@@ -149,8 +153,27 @@ test('the read-only qualifications tab can read and expand records but never wri
   const detail = root.run(() => usePersonQualifications('person-a', () => true))
   await settle()
   assert.deepEqual(detail.records.value, [record])
-  detail.toggleDetails(record.id)
-  assert.equal(detail.openedRecordId.value, record.id)
+  assert.equal(reads.length, 0)
+  detail.openDetails(record)
+  await settle()
+  assert.equal(detail.details.value.id, record.id)
+  assert.deepEqual(reads.map(read => read.id), ['a'])
+  detail.attachmentPage.value = 2
+  await settle()
+  assert.equal(reads[0].signal.aborted, true)
+  assert.equal(reads[1].id, 'b')
+  reads[1].resolve(new Blob(['second']))
+  await settle()
+  const imageUrl = detail.imageUrl.value
+  assert.match(imageUrl, /^blob:/)
+  reads[0].resolve(new Blob(['first']))
+  await settle()
+  assert.equal(detail.imageUrl.value, imageUrl)
+  detail.details.value = undefined
+  await settle()
+  assert.equal(detail.imageUrl.value, undefined)
+  assert.equal(reads[1].signal.aborted, true)
+  await assert.rejects(fetch(imageUrl))
   detail.openEditor(record)
   assert.equal(detail.editor.value, undefined)
   await detail.save({ name: 'Changed' })

@@ -71,9 +71,9 @@ import { personPermissions } from './permissions'
 import { usePersonUsers } from './useDepartmentPeople'
 
 const props = defineProps<{ person: PersonRecord }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
 const {
   t, canBind, canUnbind, showCandidates, loadFailed, saving, selectedUserIds, rowSelection, writeError, params, table,
   defaultQuery, columns, loadUsers, search, browse, changeUsers,
-} = usePersonUsers(props.person)
+} = usePersonUsers(props.person, () => emit('changed'))
 </script>

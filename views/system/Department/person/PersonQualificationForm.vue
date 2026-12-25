@@ -1,49 +1,34 @@
 <template>
-  <a-typography-title v-if="record" :level="5">{{ text('edit') }}</a-typography-title>
   <a-form :model="draft" layout="vertical" :disabled="saving" @finish="submit">
-    <a-form-item name="name" :label="text(record ? 'name' : 'certificate')"
+    <a-form-item name="name" :label="text('certificate')"
       :rules="[{ required: true, whitespace: true, message: text('nameRequired') }]">
-      <a-auto-complete v-if="!record" v-model:value="draft.name" :options="options" :placeholder="text('chooseName')">
+      <a-auto-complete v-model:value="draft.name" :options="options" :placeholder="text('chooseName')">
         <a-input :maxlength="128" />
       </a-auto-complete>
-      <a-input v-else v-model:value="draft.name" :maxlength="128" />
-    </a-form-item>
-    <a-form-item v-if="record" name="type" :label="text('type')">
-      <a-input v-model:value="draft.type" :maxlength="64" />
-    </a-form-item>
-    <a-form-item v-if="record" name="issuerName" :label="text('issuerName')">
-      <a-input v-model:value="draft.issuerName" :maxlength="256" />
-    </a-form-item>
-    <a-form-item v-if="record" :label="text('validFrom')" name="validFrom">
-      <a-date-picker :value="draft.validFrom" :allow-clear="record?.validFrom == null" show-time
-        format="YYYY-MM-DD HH:mm" @update:value="changeDate('validFrom', $event)" />
     </a-form-item>
     <a-form-item :label="text('validTo')" name="validTo" :validate-status="dateError ? 'error' : undefined"
       :help="dateError ? text(dateError) : undefined">
-      <div v-if="!record" class="certificate-expiry">
-        <a-date-picker :value="draft.validTo" :disabled="permanent || saving" @update:value="changeDate('validTo', $event)" />
+      <div class="certificate-expiry">
+        <a-date-picker :value="draft.validTo" :disabled="permanent || saving" :allow-clear="record?.validTo == null"
+          @update:value="changeExpiry" />
         <a-form-item-rest>
-          <a-checkbox v-model:checked="permanent" @change="changeDate('validTo', null)">{{ text('permanent') }}</a-checkbox>
+          <a-checkbox v-model:checked="permanent" :disabled="saving || record?.validTo != null"
+            @change="changeExpiry(null)">{{ text('permanent') }}</a-checkbox>
         </a-form-item-rest>
       </div>
-      <a-date-picker v-else :value="draft.validTo" :allow-clear="record?.validTo == null" show-time
-        format="YYYY-MM-DD HH:mm" @update:value="changeDate('validTo', $event)" />
     </a-form-item>
-    <a-form-item name="certificateNo" :label="text(record ? 'certificateNo' : 'optionalNumber')">
+    <a-form-item name="certificateNo" :label="text('optionalNumber')">
       <a-input v-model:value="draft.certificateNo" :maxlength="128" />
     </a-form-item>
-    <a-form-item :label="text(record ? 'attachments' : 'optionalPhoto')" :validate-status="uploadFailed ? 'error' : undefined"
+    <a-form-item :label="text('optionalPhoto')" :validate-status="uploadFailed ? 'error' : undefined"
       :help="uploadFailed ? text('uploadFailed') : undefined">
-      <a-upload name="file" :accept="record ? undefined : 'image/*'" multiple :disabled="saving" :file-list="files" :custom-request="customRequest"
+      <a-upload name="file" accept="image/*" multiple :disabled="saving" :file-list="files" :custom-request="customRequest"
         :show-upload-list="{ showPreviewIcon: false }" @change="updateFiles">
         <a-button :disabled="saving">
           <AIcon type="UploadOutlined" />
-          {{ text(record ? 'upload' : 'uploadPhoto') }}
+          {{ text('uploadPhoto') }}
         </a-button>
       </a-upload>
-    </a-form-item>
-    <a-form-item v-if="record" name="description" :label="text('description')">
-      <a-textarea v-model:value="draft.description" :maxlength="2000" :rows="3" />
     </a-form-item>
     <a-flex justify="end" gap="small">
       <a-button :disabled="saving" @click="emit('cancel')">{{ text('cancel') }}</a-button>
@@ -64,7 +49,7 @@ const props = defineProps<{ record?: PersonQualification; names: string[]; savin
 const emit = defineEmits<{ save: [draft: PersonQualificationDraft]; cancel: [] }>()
 const { t } = useI18n()
 const text = (key: string) => t('Department.person.qualification.' + key)
-const { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeDate, submit } =
+const { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeExpiry, submit } =
   usePersonQualificationForm(props.record, draft => emit('save', draft))
 const options = computed(() => props.names
   .filter(name => name.toLowerCase().includes(draft.name.trim().toLowerCase()))

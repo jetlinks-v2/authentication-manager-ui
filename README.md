@@ -29,7 +29,16 @@
 
 「系统设置 → 组织与用户 → 组织管理」提供人员和职位入口。组织内可维护人员档案、关联账号和资质。职位详情复用人员列表，可为当前职位新建人员，或通过姓名和已关联账号查找已有档案并增加任职。新增人员可从有权查看的组织和职位中多选。编辑时仅调整当前组织的任职，保留其他组织的职位。
 
-`views/system/Department/person/` 通过 `api/system/person.ts` 对接 `POST /person/_query/detail`、人员写入及资质接口。账号候选使用 `POST /user/detail/_query` 返回的 `linked` 标明关联状态，建档可选多个未关联账号。人员解绑和删除后刷新当前列表。职位列表使用 `POST /position/_counts` 批量查询人员数量。账号编辑使用 `GET /user/detail/{userId}/_edit` 回填直接绑定的组织、角色和职位，用户列表展示有效角色。
+`views/system/Department/person/` 通过 `api/system/person.ts` 对接 `POST /person/_query/detail`、人员写入及资质接口。账号候选使用 `POST /user/detail/_query` 返回的 `linked` 标明关联状态，建档可选多个未关联账号。关联或解绑成功后，`PersonUsersDrawer.vue` 通过 `changed` 通知 `index.vue` 按当前分页和筛选条件刷新成员的登录账号及状态。删除人员后刷新当前列表。职位列表使用 `POST /position/_counts` 批量查询人员数量。账号编辑使用 `GET /user/detail/{userId}/_edit` 回填直接绑定的组织、角色和职位；用户管理列表和导出也只展示直接绑定的角色，人员岗位派生角色只参与登录鉴权。
+
+### 用户管理直绑角色展示修正
+
+- 目标：用户管理列表和编辑用户表单统一只展示用户直接绑定的角色；人员岗位派生角色继续参与登录鉴权，但不进入用户管理的角色展示和编辑提交。
+- 影响范围：认证后端用户列表详情装配、`views/system/User/components/EditUserDialog.vue` 的编辑回显契约及人员账号回归测试；不修改人员岗位页面、岗位角色配置、运营端 `ui/` 或权限派生逻辑。
+- 实现：后端用户管理列表和导出按用户直绑角色批量装配；运行端列表继续渲染接口返回的直绑角色，编辑弹窗继续从 `_edit` 接口回填直绑角色。普通用户详情和登录鉴权保留人员岗位派生角色。
+- 验证：认证模块在线 Maven 定向命令编译成功并返回 `BUILD SUCCESS`；`PersonObjectMetadataTest` 通过，`PersonManagementIntegrationTest` 的 95 项因当前测试配置被跳过。运行端 `pnpm --config.verify-deps-before-run=false build:modules authentication-manager-ui` 通过。`userRoleSelection.test.mjs` 受已有测试宿主缺少 `VITE_APP_NAME` 阻断，`departmentUserPermissions.test.mjs` 通过；模块 `vue-tsc` 仍有既有工作区诊断。Git commit / PR：pending。
+
+账号关联刷新验证覆盖 Chrome 模拟接口下的绑定、解绑、冲突重试和取消。筛选后在第 2 页操作，每次成功只刷新一次成员表。补齐 Node 测试环境的 TypeScript 加载、Vite 变量和浏览器对象后，32 项定向测试通过。运行端执行 `pnpm exec vue-tsc --noEmit --pretty false -p modules/authentication-manager-ui/tsconfig.json` 有 391 条其他文件诊断。模块无独立 lint 脚本，本次局部修复采用组件验证。真实环境可用 `pnpm dev` 登录后核对 `/person/_query/detail` 返回的 `accounts` 与姓名下方的账号。
 
 发布时同步 [认证后端 PR #424](https://github.com/jetlinks-v2/authentication-manager/pull/424) 及网关的人员、资质和关系查询路由。在已有环境同步组织管理菜单权限，为角色配置人员查询、维护、删除及账号关联操作，并授予相应资产范围。若 SaaS 宿主注册了 `hide-department-position`，需随宿主发布移除该注册项才能显示职位页签。
 
@@ -37,7 +46,11 @@
 
 ### 组织管理原型对齐
 
-- 成员列表行高：`views/system/Department/person/index.vue` 保持姓名和账号各一行、岗位最多两行，超出列宽时省略并在悬停时显示完整内容，按双行内容的高度对齐列表。基于 `2.21` 的 `3c59659` 恢复修复后，运行端认证模块 29 项定向测试和生产构建通过；模块 vue-tsc 有其他文件诊断，本次修改文件无诊断，无独立 lint 脚本。此前相同页面代码已通过 Chrome 隔离行高和悬停验证，真实登录页面待复验。
+- 成员列表的所属组织和人员标签在 `views/system/Department/person/index.vue` 共用 `PersonTags.vue`，按列宽最多展示两行，超出时省略，悬停查看全部可见名称。保留未分配、不可见组织和空标签的原有展示与操作。Chrome 隔离组件验证 6 种列宽、两行等高、长名称及浮层开关，24 项定向测试通过。模块无独立 lint，局部展示调整未做生产构建；`vue-tsc --noEmit -p tsconfig.json` 在其他文件仍有 391 条诊断，改动文件无诊断。未登录实测。
+
+- 联系电话：`views/system/Department/person/PersonForm.vue` 保留选填，新增人员或修改号码时，去除首尾空白后校验大陆手机号或带区号的座机号。格式错误时在字段下方提示并阻止提交；编辑其他资料时不拦截未改动的历史号码，不改接口。24 项定向测试通过，Chrome 实际弹窗配合模拟接口验证 18 组新增和编辑输入，未写入真实数据。无独立 lint，局部表单微调免生产构建；模块 `vue-tsc --noEmit -p tsconfig.json` 仍有 391 条其他文件诊断，人员表单无诊断。
+
+- 成员列表：`views/system/Department/person/index.vue` 优先显示人员头像，没有图片时用主题蓝色圆底显示姓名首字。保持姓名和账号各一行、岗位最多两行，超出列宽时省略并在悬停时显示完整内容，按双行内容的高度对齐列表。头像配色通过 Chrome 隔离验证，覆盖亮暗主题和图片头像，20 项定向测试通过；仅调整局部颜色，未重跑类型检查和构建。基于 `2.21` 的 `3c59659` 恢复修复后，运行端认证模块 29 项定向测试和生产构建通过；模块 vue-tsc 有其他文件诊断，本次修改文件无诊断，无独立 lint 脚本。此前相同页面代码已通过 Chrome 隔离行高和悬停验证，真实登录页面待复验。
 
 - 组织与人员导入的 `DirectoryImportDialog.vue` 使用 `api/system/directoryImport.ts` 的 NDJSON 接口消费校验、写入及最终结果。表单保留预览确认流程，只有收到完整的 `complete` 和全部行结果后才确认成功，连接中断后重新核对数据。与认证后端 #433 配套发布。Chrome 组件及人员详情 6 项测试通过，覆盖未完成校验禁用确认、断流后不触发成功和正常刷新；Core `63a893d6` 隔离生产构建通过。本地旧 Core 类型检查仍有 456 项诊断，未命中本次导入 API 或弹窗。
 
@@ -55,7 +68,8 @@
 
 - 方案：沿用 `views/system/Department/` 左树右表的主从工作区。左树默认展开，用小箭头折叠，展示各组织及下级的在职人数；行悬停或键盘聚焦才显示更多操作，沿用现有编辑、新建子组织和删除权限。树区域填满可用高度、内部滚动，「新建组织」贴底，使用原型的无灰底虚线按钮。
 - 左树工具栏：`components/LeftTree.vue` 的搜索框右侧使用等宽浅灰圆形按钮区分组织导入和导出，悬停或键盘聚焦时显示操作名称；导入保留新增权限校验，组织树为空时禁用导出。按钮权限及组织管理定向测试通过，模板和 LESS 编译通过，类型检查未报左树诊断。未单独重跑模块生产构建，登录后外观待复核。
-- 右侧：仅保留「成员 / 岗位 / 数据归属」三个计数页签，使用紧凑分段样式和清晰的表格分隔线。组织资料仍通过具体组织的更多操作查看或编辑，保留原有资料授权与保存能力。成员、岗位复用 `ConditionFilter`，收窄搜索区，新增按钮靠右；窄屏时工具行换行。
+- 右侧：仅保留「成员 / 岗位 / 数据归属」三个计数页签，使用紧凑分段样式和清晰的表格分隔线。组织资料仍通过具体组织的更多操作查看或编辑，保留原有资料授权与保存能力。`views/system/Department/` 下的 `person/index.vue` 和 `components/DepartmentToolbar.vue` 为搜索框预留 `22rem`，随可用空间扩展至 `36rem`，容器更窄时可收缩。操作区靠右、空间不足时换行，展开多条件不改变工具栏分行。
+- 搜索框验证：42 项组织与条件溢出测试、Vue 模板和样式编译通过，Chrome 用编译样式及模拟条件检查了 48 组布局，未登录实测。模块无独立 lint，局部样式微调免生产构建。`vue-tsc --noEmit -p tsconfig.json` 在其他文件有 391 条诊断；额外的 `node --test tests/personDetail.test.mjs` 有一项路由用例受 Node 加载 `@jetlinks-web/constants` 的 TypeScript 源码限制，待在兼容环境复验。
 - 数量：左树复用 `/organization/_counts`，成员页签与在职计数一致，已离职单独统计。岗位数量按岗位表查询范围统计，数据归属合计使用空间、设备、产品各自的可见记录数；不受当前分页和临时搜索影响，切换组织或相应增删后更新。查询失败或无权限不显示为 0，禁止复制原型示例数字。
 - 弹窗：`person/PersonForm.vue` 按原型重排姓名、联系方式、组织与岗位、人员标签、登录账号；复用可搜索的默认展开组织树，组织独立多选、不联动勾选下级，先选组织再开放现有上下级岗位候选。`positions/PositionEditor.vue` 和右侧新增、分配相关弹窗补齐空字段占位，保留岗位多角色及现有字段校验。
 - 人员表单：新增和编辑在 `views/system/Department/person/PersonForm.vue` 共用「添加组织」树和可移除的组织标签，人员标签改用与岗位一致的可搜索、可清空多选下拉框。统一隐藏说明并保留已有值，开通和关联账号仅在新增时提供。新增时从具体组织进入默认选中该组织，从全部组织进入不预选。编辑沿用原组织校验、岗位联动和保存范围。30 项定向测试与模块生产构建通过，隔离浏览器用模拟数据验证新增和编辑的标签搜索、多选、回显、移除与清空。无独立 lint 脚本，pnpm exec vue-tsc --noEmit --pretty false 仍有 468 条其他文件诊断，人员表单无诊断。未在真实环境保存。
@@ -73,8 +87,11 @@
 #### 人员详情维护证书
 
 - 目标与范围：运行端认证模块 `views/system/Department/person/`。在 `index.vue` 将盾牌及证书数量链接指向同一人员详情的资质页签，姓名仍进概况。`Detail/index.vue` 支持刷新定位及原路径返回，沿用查、改、删权限。
-- 布局：沿用人员摘要和页签，在 `PersonQualificationPanel.vue` 中展示「证书」卡片、记录或「还没有证书」、通栏虚线「＋ 添加证书」。点击后原位展开，右下角取消或添加。保留记录查看、编辑、删除和附件下载。
-- 新增：`PersonQualificationForm.vue` 仅展示证书、有效期至（可勾长期有效）、编号和证书照片，后两项选填。证书可从当前人员已有的可读证书名称中选择，也能输入新名称。长期有效不传 validTo，指定日期按当天结束保存。保留原编辑字段和历史数据。暂未定位独立资质类型目录，不新增菜单、后端接口、派单规则或提醒承诺。
+- 布局：沿用人员摘要和页签，在 `PersonQualificationPanel.vue` 中展示「证书」卡片、记录或「还没有证书」、通栏虚线「＋ 添加证书」。点击后原位展开，右下角取消或添加。
+- 点击「资质详情」直接弹窗展示证书照片和历史详情。`usePersonQualifications.ts` 通过 `api/system/person.ts` 按文件 ID 鉴权读取当前图片，支持翻页和放大，关闭或切换时释放图片。
+- 预览验证：33 项定向测试通过。Chrome 使用真实组件和模拟请求验证图片尺寸、放大、翻页、重新打开、无附件、旧 PDF 及读取失败，下载事件为 0。运行端 `pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json` 报 391 条其他文件诊断，本次预览源码无诊断。模块无独立 lint 脚本，局部调整以组件验证替代 `pnpm build:modules authentication-manager-ui`。真实附件读取权限待登录复验。
+- 新增和编辑共用 `PersonQualificationForm.vue` 的证书、有效期至、编号（选填）和证书照片（选填）。`usePersonQualifications.ts` 提供当前人员的证书名称候选，也可手动输入。`usePersonQualificationForm.ts` 保留历史分类、颁发方、开始时间、说明和原附件。新选日期按当天结束保存，原日期未修改时保留原时间。长期有效的证书可改为指定日期，已有截止日期时因更新接口忽略空值而禁用「长期有效」。
+- 表单对齐验证通过 `node --test tests/personQualificationForm.test.mjs` 的 4 项测试及 Chrome 模拟接口检查，覆盖两种模式的字段、名称候选、长期有效、取消与历史数据回传。模块类型检查有 391 条其他文件诊断，三个变更源码文件无诊断。本次局部修复采用组件验证，真实上传和保存待登录联调。
 - 验证：人员、组织、岗位和按钮权限定向测试 37 项通过，覆盖日期、上传失败、路由和历史编辑。运行端根目录 `pnpm build:modules authentication-manager-ui` 通过。Chrome 隔离加载实际人员详情、Vue Router 和模拟接口，验证资质直达、页签切换保留组织、空态、四项表单、长期有效、保存刷新计数、名称选择及只读权限。模块 `vue-tsc --noEmit -p tsconfig.json` 仍有共享 Core 等文件诊断，人员目录未报错。模块及宿主无独立 lint 脚本。登录环境中列表点击、实际上传、保存及返回刷新待复验。
 
 #### 人员详情入口与未分配组织位置
