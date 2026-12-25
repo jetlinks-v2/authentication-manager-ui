@@ -16,7 +16,7 @@
           <a-radio-button v-for="method in loginMethods" :key="method" :value="method">
             <span class="method-picker__label">
               <img :src="methodIcons[method]" alt="" />
-              {{ $t(`ThirdPartyLogin.${method}`) }}
+              <span>{{ $t(`ThirdPartyLogin.${method}`) }}</span>
             </span>
           </a-radio-button>
         </a-radio-group>
@@ -191,20 +191,77 @@ async function submit() {
 }
 </script>
 
-<style scoped>
-.method-picker { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-.method-picker :deep(.ant-radio-button-wrapper) { min-width: 0; padding: 0; border-inline-start-width: 1px; border-radius: var(--r-2); text-align: center; }
-.method-picker :deep(.ant-radio-button-wrapper::before) { display: none; }
-.method-picker__label, .method-locked { display: inline-flex; align-items: center; gap: var(--space-2); }
-.method-picker__label img, .method-locked img { width: 1.125rem; height: 1.125rem; object-fit: contain; }
-.method-locked .form-help { margin: 0 0 0 var(--space-2); }
+<style scoped lang="less">
+.method-picker {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+
+  :deep(.ant-radio-button-wrapper) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding-inline: var(--space-1);
+    border-inline-start-width: 1px;
+    border-radius: var(--r-2);
+  }
+
+  :deep(.ant-radio-button-wrapper::before) {
+    display: none;
+  }
+
+  :deep(.ant-radio-button-wrapper > span:last-child) {
+    min-width: 0;
+  }
+}
+
+.method-picker__label,
+.method-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  img {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    object-fit: contain;
+  }
+}
+
+.method-picker__label {
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: middle;
+
+  span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.method-locked .form-help {
+  margin: 0 0 0 var(--space-2);
+}
+
 .drawer-section-title {
   color: var(--ink-1);
   font-size: var(--fs-14);
   font-weight: 600;
   margin: var(--space-4) 0 var(--space-3);
 }
-.icon-control-row { display: flex; align-items: center; gap: var(--space-3); min-height: 2.75rem; }
+
+.icon-control-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+}
+
 .icon-preview {
   width: 2.75rem;
   height: 2.75rem;
@@ -215,14 +272,47 @@ async function submit() {
   border-radius: var(--r-2);
   background: var(--fill-2, #f5f7fa);
   overflow: hidden;
+
+  img {
+    width: 1.5rem;
+    height: 1.5rem;
+    object-fit: contain;
+  }
+
+  &--wechat {
+    background: #eefbf3;
+  }
+
+  &--dingtalk {
+    background: #eef7ff;
+  }
+
+  &--oauth2 {
+    background: #f4f0ff;
+  }
+
+  &--oidc {
+    background: var(--primary-color-1);
+  }
 }
-.icon-preview img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
-.icon-preview--wechat { background: #eefbf3; }
-.icon-preview--dingtalk { background: #eef7ff; }
-.icon-preview--oauth2 { background: #f4f0ff; }
-.form-help { color: var(--ink-4); font-size: var(--fs-12); margin-top: var(--space-1); }
-.login-entry-switch { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
-.callback-field { margin-bottom: 0; }
+
+.form-help {
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+  margin-top: var(--space-1);
+}
+
+.login-entry-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.callback-field {
+  margin-bottom: 0;
+}
+
 .callback-row {
   display: flex;
   align-items: stretch;
@@ -231,14 +321,35 @@ async function submit() {
   overflow: hidden;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
+
 .callback-row:focus-within {
   border-color: var(--ant-primary-color, #1890ff);
   box-shadow: 0 0 0 2px rgb(24 144 255 / 10%);
 }
-.callback-row :deep(.ant-input) { min-width: 0; border: 0; box-shadow: none; }
-.callback-row :deep(.ant-btn) { flex: none; height: auto; border: 0; border-radius: 0; }
+
+.callback-row :deep(.ant-input) {
+  min-width: 0;
+  border: 0;
+  box-shadow:none;
+}
+
+.callback-row :deep(.ant-btn) {
+  flex: none;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 600px), (min-width: 3840px) {
+  .method-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 600px) {
-  .method-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .icon-control-row { align-items: flex-start; flex-wrap: wrap; }
+  .icon-control-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
 }
 </style>

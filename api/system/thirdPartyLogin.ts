@@ -36,12 +36,43 @@ export interface OAuth2Configuration {
   tokenRequestType?: string
 }
 
+export type OidcClientAuthenticationMethod = 'client_secret_basic' | 'client_secret_post' | 'none'
+
+export interface OAuth2ClientSettings {
+  clientId?: string
+  authenticationMethod?: OidcClientAuthenticationMethod | EnumValue
+  clientSecret?: string
+  secretRef?: string | Record<string, unknown>
+  [key: string]: unknown
+}
+
+export interface OidcConfiguration {
+  issuer?: string
+  discovery?: boolean
+  authorizationUrl?: string
+  tokenUrl?: string
+  jwksUrl?: string
+  fetchUserInfo?: boolean
+  userInfoUrl?: string
+  scope?: string
+  signatureAlgorithm?: string
+  trustedAudiences?: string[]
+  useSharedClient?: boolean
+  client?: OAuth2ClientSettings
+  [key: string]: unknown
+}
+
+interface ApplicationConfigurations extends Record<string, unknown> {
+  authentication?: OAuth2ClientSettings
+}
+
 export interface SsoConfiguration {
-  type?: string
+  type?: string | EnumValue
   appId?: string
   appKey?: string
   appSecret?: string
   oauth2?: OAuth2Configuration
+  oidc?: OidcConfiguration
   scope?: string
   followRequire?: boolean
   token?: string
@@ -68,7 +99,7 @@ export interface ThirdPartyApplication {
   integrationModes?: Array<string | EnumValue>
   sso?: ApplicationSsoConfig
   state?: string | EnumValue
-  configurations?: Record<string, unknown>
+  configurations?: ApplicationConfigurations
   group?: unknown
   code?: string
   createTime?: number
@@ -83,7 +114,7 @@ export interface ThirdPartyApplicationPayload {
   integrationModes: string[]
   sso: ApplicationSsoConfig
   state?: 'enabled' | 'disabled'
-  configurations?: Record<string, unknown>
+  configurations?: ApplicationConfigurations
   group?: unknown
   code?: string
 }
