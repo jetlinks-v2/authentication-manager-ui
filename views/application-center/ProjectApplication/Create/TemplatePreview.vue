@@ -77,7 +77,7 @@ const tabs = computed(() => [
 ])
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .template-preview {
 	display: flex;
 	min-height: 0;
@@ -88,6 +88,7 @@ const tabs = computed(() => [
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
+	overscroll-behavior: contain;
 	padding: var(--space-4);
 }
 
@@ -131,8 +132,9 @@ const tabs = computed(() => [
 }
 
 .template-preview__count {
-	color: var(--ink-4);
+	color: var(--text-color-secondary);
 	font-size: var(--fs-12);
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 </style>

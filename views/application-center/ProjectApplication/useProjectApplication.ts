@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import globalI18n from '@jetlinks-web-core/locales'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import {
   createBusinessApplication,
@@ -14,7 +15,6 @@ import {
 } from '@authentication-manager-ui/api/application-center/businessApplication'
 import {
   buildApplicationTerms,
-  hasApplicationProviderFilter,
   listOf,
   normalizeApplication,
   normalizeRole,
@@ -22,10 +22,7 @@ import {
   normalizeUser,
   resultOf,
 } from './applicationModel'
-import {
-  buildApplicationConfiguration,
-  buildInitialApplicationConfiguration,
-} from './applicationConfiguration'
+import { buildApplicationConfiguration } from './applicationConfiguration'
 import {
   bindProjectUsersToBusinessApplication,
   loadBusinessApplicationUsers,
@@ -64,9 +61,34 @@ const ensureDetail = (applicationId: string) => {
   return details[applicationId]
 }
 
-const rememberApplications = (entities: BusinessApplicationEntity[]) => {
-  entities.forEach(entity => applicationEntities.set(entity.id, entity))
-  return entities.map(entity => normalizeApplication(entity, templates.find(item => item.id === entity.templateId)))
+const checkResponse = (response: { success?: boolean; message?: string }) => {
+  if (response?.success === false) throw new Error(response.message)
+}
+
+// 创建弹窗独立读取快照，不复用上次会话的在途请求，也不改写列表或详情缓存。
+const fetchTemplates = async () => {
+  const response = await queryBusinessApplicationTemplates({
+    paging: false,
+    sorts: [{ name: 'sortIndex', order: 'asc' }],
+  })
+  checkResponse(response)
+  const result = resultOf<unknown>(response)
+  if (!Array.isArray(result) && !(result && typeof result === 'object' && 'data' in result && Array.isArray(result.data))) {
+    throw new Error('Invalid application template response')
+  }
+  return listOf<BusinessApplicationTemplateEntity>(response)
+    .map(normalizeTemplate)
+    .sort((left, right) => left.sortIndex - right.sortIndex)
+}
+
+const queryApplications = async (filters: ApplicationFilters, available: readonly ApplicationTemplate[]) => {
+  const response = await queryBusinessApplications({
+    paging: false,
+    terms: buildApplicationTerms(filters, available),
+    sorts: [{ name: 'createTime', order: 'desc' }],
+  })
+  checkResponse(response)
+  return listOf<BusinessApplicationEntity>(response)
 }
 
 const upsertApplication = (entity: BusinessApplicationEntity) => {
@@ -79,40 +101,31 @@ const upsertApplication = (entity: BusinessApplicationEntity) => {
 }
 
 export const useProjectApplication = () => {
-  /** 加载当前用户有权管理的应用，无需项目上下文。 */
+  /** 固定范围与用户筛选相互独立，只有最后一次查询可以写入共享缓存。 */
   const loadApplications = async (filters: ApplicationFilters) => {
-    // Only the latest filter request may replace the shared ledger state.
     const sequence = ++applicationQuerySequence
-    if (hasApplicationProviderFilter(filters.terms)) {
-      await loadTemplates()
-      if (sequence !== applicationQuerySequence) return applications
-    }
-    const response = await queryBusinessApplications({
-      paging: false,
-      terms: buildApplicationTerms(filters, templates),
-      sorts: [{ name: 'createTime', order: 'desc' }],
-    })
-    const nextApplications = rememberApplications(listOf<BusinessApplicationEntity>(response))
-    if (sequence === applicationQuerySequence) replace(applications, nextApplications)
+    await loadTemplates()
+    if (sequence !== applicationQuerySequence) return applications
+    const entities = await queryApplications(filters, templates)
+    if (sequence !== applicationQuerySequence) return applications
+    const byId = new Map(templates.map(item => [item.id, item]))
+    const thirdParty = entities.filter(entity => byId.get(entity.templateId)?.provider === 'third-party')
+    thirdParty.forEach(entity => applicationEntities.set(entity.id, entity))
+    replace(applications, thirdParty.map(entity => normalizeApplication(entity, byId.get(entity.templateId))))
     return applications
   }
 
-  /** 初次加载与类型筛选共用在途模板请求；失败释放后允许重试。 */
+  /** 列表与详情共用在途模板请求，失败后允许重试。 */
   const loadTemplates = (): Promise<ApplicationTemplate[]> => {
     if (templateQuery) return templateQuery
     const refreshTemplates = async () => {
-      const response = await queryBusinessApplicationTemplates({
-        paging: false,
-        sorts: [{ name: 'sortIndex', order: 'asc' }],
-      })
-      const values = listOf<BusinessApplicationTemplateEntity>(response)
-        .map(normalizeTemplate)
-        .sort((left, right) => left.sortIndex - right.sortIndex)
+      const values = await fetchTemplates()
       replace(templates, values)
-      // 模板与应用并行加载时，模板完成后补齐现有列表的实现类型。
+      // 详情按 ID 与模板并行加载，模板后到时补齐应用信息。
+      const byId = new Map(values.map(item => [item.id, item]))
       replace(applications, applications.map(application => {
         const entity = applicationEntities.get(application.id)
-        return entity ? normalizeApplication(entity, values.find(item => item.id === entity.templateId)) : application
+        return entity ? normalizeApplication(entity, byId.get(entity.templateId)) : application
       }))
       return templates
     }
@@ -126,33 +139,36 @@ export const useProjectApplication = () => {
   }
 
   /** 根据模板创建应用，并兼容后端仅返回 ID 或需重新查询的响应。 */
-  const createApplication = async (draft: ProjectApplicationDraft) => {
-    const template = templates.find(item => item.id === draft.templateId)
+  const createApplication = async (
+    draft: ProjectApplicationDraft,
+    template = templates.find(item => item.id === draft.templateId),
+  ) => {
+    if (template?.provider !== 'third-party' || template.disabled || template.id !== draft.templateId) {
+      throw new Error(globalI18n.global.t('ProjectApplication.create.templateRequired'))
+    }
     const response = await createBusinessApplication({
       templateId: draft.templateId,
       name: draft.name,
       icon: draft.icon,
       description: draft.description,
-      // 创建时形成模板配置快照，模板后续变更不反向影响已有应用。
-      configuration: template?.provider === 'third-party'
-        ? {}
-        : buildInitialApplicationConfiguration(template),
+      configuration: {},
       state: 'enabled',
     })
+    checkResponse(response)
     const result = resultOf<unknown>(response)
-    if (typeof result === 'string') {
-      const created = await loadApplication(result)
-      if (created) return created
-    }
-    if (typeof result === 'object' && result !== null && 'id' in result) {
-      const created = await loadApplication(String(result.id))
-      if (created) return created
+    const id = typeof result === 'object' && result !== null && 'id' in result ? result.id : result
+    if (typeof id === 'string' && id) {
+      const detail = await getBusinessApplication(id)
+      checkResponse(detail)
+      const entity = resultOf<BusinessApplicationEntity>(detail)
+      if (entity?.id === id && entity.templateId === template.id) return normalizeApplication(entity, template)
     }
 
-    await loadApplications({ terms: [] })
-    const created = applications.find(item => item.name === draft.name && item.templateId === draft.templateId)
-    if (!created) throw new Error('Created business application could not be loaded')
-    return created
+    // 无 ID 回执沿用同一查询范围，仅回查所选模板，不覆盖当前筛选或新会话的列表。
+    const matches = await queryApplications({ terms: [] }, [template])
+    const created = matches.find(item => item.name === draft.name && item.templateId === draft.templateId)
+    if (!created) throw new Error(globalI18n.global.t('ProjectApplication.create.notFoundAfterSave'))
+    return normalizeApplication(created, template)
   }
 
   const updateApplication = async (id: string, patch: Partial<ProjectApplication>) => {
@@ -293,6 +309,7 @@ export const useProjectApplication = () => {
     templates,
     details,
     loadApplications,
+    fetchTemplates,
     loadTemplates,
     loadApplication,
     createApplication,

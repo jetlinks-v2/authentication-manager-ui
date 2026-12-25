@@ -1,72 +1,93 @@
 <template>
-  <a-card
+  <article
     class="application-card"
-    :hoverable="actions.edit && !deleting"
-    @click="actions.edit && !deleting && emits('edit')"
+    :class="{ 'is-editable': canEdit }"
+    @click="canEdit && emits('edit')"
   >
-    <template #cover>
-      <a-image
-        class="application-card__cover"
-        :src="getFileReadUrl(cover)"
-        :fallback="defaultCover"
-        :alt="item.application.name"
-        :preview="false"
-        width="100%"
-      />
-    </template>
-
     <div class="application-card__heading">
-      <div class="application-card__name">
-        <j-ellipsis>{{ item.application.name }}</j-ellipsis>
+      <div class="application-card__icon">
+        <a-image
+          :src="getFileReadUrl(cover)"
+          :fallback="defaultCover"
+          :alt="item.application.name"
+          :preview="false"
+          width="100%"
+          height="100%"
+          :style="{ objectFit: 'cover' }"
+        />
       </div>
-      <a-tag class="application-card__type" :title="item.template.name">
-        {{ applicationTypeText }}
-      </a-tag>
-      <TableActions v-if="actions.edit || actions.toggleStatus || actions.remove" class="application-card__more">
-        <TableActionsItem v-if="actions.edit">
-          <a-button type="text" :disabled="deleting" @click="emits('edit')">
+      <div class="application-card__identity">
+        <a-tooltip :title="item.application.name">
+          <span
+            class="application-card__name"
+            :role="canEdit ? 'link' : undefined"
+            :tabindex="canEdit ? 0 : undefined"
+            @keydown.enter.prevent="canEdit && emits('edit')"
+          >
+            {{ item.application.name }}
+          </span>
+        </a-tooltip>
+        <a-tooltip v-if="item.template.name?.trim()" :title="item.template.name">
+          <span class="application-card__template">{{ item.template.name }}</span>
+        </a-tooltip>
+      </div>
+      <TableActions class="application-card__more">
+        <TableActionsItem>
+          <j-permission-button type="text" :has-permission="actions.edit" :disabled="deleting" @click="emits('edit')">
             <template #icon><AIcon type="EditOutlined" /></template>
             {{ $t('ProjectApplication.common.edit') }}
-          </a-button>
+          </j-permission-button>
         </TableActionsItem>
-        <TableActionsItem v-if="actions.toggleStatus">
-          <a-button type="text" :disabled="deleting" :loading="loading" @click="emits('toggle-status')">
+        <TableActionsItem>
+          <j-permission-button
+            type="text"
+            :has-permission="actions.toggleStatus"
+            :disabled="deleting"
+            :loading="loading"
+            @click="emits('toggle-status')"
+          >
             <template #icon>
               <AIcon :type="item.application.status === 'enabled' ? 'StopOutlined' : 'PlayCircleOutlined'" />
             </template>
             {{ statusActionText }}
-          </a-button>
+          </j-permission-button>
         </TableActionsItem>
-        <TableActionsItem v-if="actions.remove" :close-on-click="false">
+        <TableActionsItem separated :close-on-click="false">
           <a-popconfirm
             :title="deleteConfirmText"
-            :disabled="loading || opening || deleting"
+            :disabled="!actions.remove || loading || opening || deleting"
             @confirm="emits('delete')"
           >
-            <a-button type="text" danger :disabled="loading || opening" :loading="deleting">
+            <j-permission-button
+              type="text"
+              danger
+              :has-permission="actions.remove"
+              :disabled="loading || opening"
+              :loading="deleting"
+            >
               <template #icon><AIcon type="DeleteOutlined" /></template>
               {{ $t('ProjectApplication.common.delete') }}
-            </a-button>
+            </j-permission-button>
           </a-popconfirm>
         </TableActionsItem>
       </TableActions>
     </div>
 
-    <div class="application-card__description">
-      <j-ellipsis>{{ description }}</j-ellipsis>
-    </div>
+    <a-tooltip :title="description">
+      <p class="application-card__description">{{ description }}</p>
+    </a-tooltip>
 
     <div class="application-card__footer" @click.stop>
-      <j-badge-status
-        :status="item.application.status"
+      <StatusTag
+        :bordered="false"
+        :status="item.application.status === 'enabled' ? 'success' : 'disabled'"
         :text="item.application.statusText"
-        :status-names="STATUS_NAMES"
       />
-      <a-button class="application-card__open" :disabled="deleting" :loading="opening" @click="emits('open')">
+      <a-button class="application-card__open" :disabled="deleting" :loading="opening" @click.stop="emits('open')">
         {{ $t('ProjectApplication.list.open') }}
       </a-button>
     </div>
-  </a-card>
+  </article>
 </template>
 
 <script setup lang="ts">
@@ -113,18 +134,9 @@ const emits = defineEmits<{
 }>()
 const { t: $t } = useI18n()
 
-// 只有 enabled 需要绿色状态位；disabled 交给 BadgeStatus 回退为灰色。
-const STATUS_NAMES: Record<string, string> = { enabled: 'success', disabled: 'default' }
+const canEdit = computed(() => props.actions.edit && !props.deleting)
 
 const cover = computed(() => applicationImage(props.item.application, props.item.template) || defaultCover)
-
-// 历史空类型沿用业务应用默认值；显式未知 provider 不推断类型。
-const applicationTypeText = computed(() => {
-  const provider = props.item.application.provider || 'official'
-  if (provider === 'official') return $t('ProjectApplication.create.businessApplication')
-  if (provider === 'third-party') return $t('ProjectApplication.create.thirdPartyApplication')
-  return $t('comm.table.empty')
-})
 
 const description = computed(() =>
   props.item.application.description || props.item.template.description || $t('comm.table.empty'))
@@ -143,135 +155,110 @@ const deleteConfirmText = computed(() => $t('ProjectApplication.detail.deleteCon
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100%;
-  min-height: var(--application-card-block-size, 16rem);
-  overflow: hidden;
-  border-color: var(--card-shell-border);
-  border-radius: var(--r-4);
-  background: var(--bg);
-  transition: var(--card-shell-transition);
-}
-
-.application-card.ant-card-hoverable:hover {
-  border-color: var(--card-shell-border-hover);
-  box-shadow: var(--card-shell-shadow-hover);
-}
-
-.application-card :deep(.ant-card-cover) {
-  flex: none;
-  margin: 0;
-}
-
-.application-card :deep(.ant-card-cover .ant-image) {
-  display: block;
-  aspect-ratio: 2.1;
-  overflow: hidden;
-  background: var(--bg-sunken);
-}
-
-.application-card :deep(.application-card__cover) {
-  display: block;
-  height: 100%;
-  object-fit: cover;
-}
-
-.application-card :deep(.ant-card-body) {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
+  gap: var(--space-3);
   padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-6);
+  background: var(--bg);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+
+  &.is-editable {
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--line-strong);
+      box-shadow: var(--shadow-hover);
+    }
+
+    .application-card__name:is(:hover, :focus-visible) {
+      color: var(--primary-color);
+    }
+  }
 }
 
 .application-card__heading {
   display: flex;
-  min-width: 0;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.application-card__name {
-  flex: 0 1 auto;
   min-width: 0;
-  color: var(--ink-1);
-  font-size: var(--fs-18);
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.application-card__name :deep(.j-ellipsis) {
-  font: inherit;
-}
-
-.application-card__type {
-  flex-shrink: 0;
-  margin-inline-end: 0;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--r-2);
-  background: var(--bg-sunken);
-  color: var(--ink-3);
-  font-size: var(--fs-meta);
-  line-height: 1.8;
-}
-
-.application-card__more {
-  flex: none;
-  margin-left: auto;
-  color: var(--ink-2);
-}
-
-.application-card__more :deep(.table-actions__trigger .anticon) {
-  transform: rotate(90deg);
-}
-
-.application-card__description {
-  margin-top: var(--space-2);
-  color: var(--ink-3);
-  font-size: var(--fs-body);
-  line-height: 1.5;
-}
-
-.application-card__footer {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: var(--space-4);
   gap: var(--space-3);
-  cursor: default;
 }
 
-.application-card__open {
-  flex-shrink: 0;
-  height: var(--space-9);
-  padding-inline: var(--space-5);
-  border-color: var(--card-shell-border);
-  border-radius: var(--r-3);
-  color: var(--ink-1);
-  font-size: var(--fs-body);
-}
-
-.application-card__footer :deep(.j-badge-status) {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.application-card__footer :deep(.j-badge-status .ant-badge-status-dot) {
+.application-card__icon {
   flex: none;
-  top: 0;
+  width: var(--space-12);
+  height: var(--space-12);
+  overflow: hidden;
+  border-radius: var(--r-5);
+  background: var(--bg-sunken);
 }
 
-.application-card__footer :deep(.j-badge-status .ant-badge-status-text) {
+.application-card__identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.application-card__name,
+.application-card__template {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.application-card__footer :deep(.j-badge-status.success .ant-badge-status-text) {
-  color: var(--card-tone-success);
+.application-card__name {
+  color: var(--text-color);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.4;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.application-card__template {
+  padding-inline: var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--bg-sunken);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.65;
+}
+
+.application-card__more {
+  flex: none;
+  align-self: flex-start;
+}
+
+.application-card__description {
+  display: -webkit-box;
+  min-height: 3.1em;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.application-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.application-card__open {
+  flex: none;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-13);
 }
 </style>

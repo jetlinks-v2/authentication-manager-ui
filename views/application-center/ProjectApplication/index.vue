@@ -1,92 +1,147 @@
 <template>
+  <DefineEmptyCreate>
+    <j-permission-button
+      :has-permission="`${permission}:add`"
+      type="primary"
+      :aria-label="$t('ProjectApplication.list.create')"
+      @click="openCreate"
+    >
+      <template #icon><AIcon type="PlusOutlined" /></template>
+      <span>
+        <span class="application-create-label">{{ $t('ProjectApplication.list.create') }}</span>
+        <span class="application-create-short">{{ $t('ProjectApplication.list.createShort') }}</span>
+      </span>
+    </j-permission-button>
+  </DefineEmptyCreate>
+
   <j-page-container>
-    <div class="project-application-page">
-      <full-page transparentBackground hasPadding>
-        <a-spin :spinning="loading">
-          <div style="margin-bottom: var(--space-4);">
-            <a-flex justify="space-between" align="center">
-              <h2 class="project-page-title">{{ $t('ProjectApplication.list.title') }}</h2>
-	            <a-space>
-		            <ConditionFilter
-			            :fields="filterFields"
-			            @change="handleSearch"
-		            />
-
-		            <j-permission-button
-			            :hasPermission="`${permission}:add`"
-			            class="create-application-button"
-			            type="primary"
-			            @click="openCreate"
-		            >
-			            <template #icon><AIcon type="PlusOutlined" /></template>
-			            {{ $t('ProjectApplication.list.create') }}
-		            </j-permission-button>
-	            </a-space>
-            </a-flex>
-          </div>
-          <CloudEmpty v-if="loadFailed" type="page" :description="$t('ProjectApplication.list.loadFailed')">
-            <a-button :loading="loading" @click="refresh">{{ $t('ProjectApplication.list.retry') }}</a-button>
-          </CloudEmpty>
-          <ResponsiveGrid
-            v-else-if="cardItems.length"
-            class="application-grid"
-            :cols="4"
-            gap="var(--space-3)"
+    <FullPage transparentBackground flex>
+      <ResponsiveToolbar class="application-toolbar" :stack-below="0">
+        <template #leading>
+          <a-segmented
+            v-model:value="statusFilter"
+            :options="statusOptions"
+            :aria-label="$t('ProjectApplication.detail.status')"
           >
-            <ApplicationCard
-              v-for="item in cardItems"
-              :key="item.application.id"
-              :item="item"
-              :actions="actions"
-              :loading="updatingApplicationIds.includes(item.application.id)"
-              :opening="openingApplicationIds.includes(item.application.id)"
-              :deleting="deletingApplicationIds.has(item.application.id)"
-              @delete="handleDelete(item.application)"
-              @edit="openDetail(item.application.id)"
-              @toggle-status="toggleApplicationStatus(item.application)"
-              @open="openApplication(item.application)"
+            <template #label="{ payload }">
+              <span class="application-status">
+                <span v-if="payload.dot" class="application-status__dot" :class="payload.dot" aria-hidden="true" />
+                {{ payload.text }}
+                <a-tooltip v-if="loadFailed" :title="$t('ProjectApplication.list.loadFailed')">
+                  <AIcon type="ExclamationCircleOutlined" :aria-label="$t('ProjectApplication.list.loadFailed')" />
+                </a-tooltip>
+                <SkeletonText v-else-if="!loaded" :width="16" :height="12" />
+                <span v-else class="application-status__count" :class="{ 'is-zero': payload.count === 0 }">
+                  {{ payload.count }}
+                </span>
+              </span>
+            </template>
+          </a-segmented>
+        </template>
+        <template #search>
+          <div class="application-search">
+            <ConditionFilter
+              v-model="filterTerms"
+              :fields="filterFields"
+              :placeholder="$t('ProjectApplication.list.filterPlaceholder')"
+              :common-fields="['name']"
+              @change="handleSearch"
             />
-          </ResponsiveGrid>
-          <CloudEmpty
-            v-else
-            type="page"
-            :description="$t(hasFilters
-              ? 'ProjectApplication.list.empty'
-              : 'ProjectApplication.list.noApplications')" :search="hasFilters" :search-name="$t('components.EditForm.949962-3')">
-            <j-permission-button v-if="!hasFilters" :hasPermission="`${permission}:add`" type="primary" @click="openCreate">
-              {{ $t('ProjectApplication.list.create') }}
-            </j-permission-button>
-          </CloudEmpty>
-        </a-spin>
-      </full-page>
+          </div>
+        </template>
+        <template #actions>
+          <EmptyCreateButton />
+          <a-tooltip :title="$t('ProjectApplication.list.refresh')">
+            <a-button
+              type="text"
+              shape="circle"
+              :aria-label="$t('ProjectApplication.list.refresh')"
+              :loading="loading"
+              @click="refresh"
+            >
+              <template #icon><AIcon type="ReloadOutlined" /></template>
+            </a-button>
+          </a-tooltip>
+        </template>
+      </ResponsiveToolbar>
 
-      <ApplicationCreateDialog
-        v-if="canCreate"
-        v-model:open="createOpen"
-        embedded
-        @created="handleCreated"
-      />
-    </div>
+      <div class="application-results" :aria-busy="loading">
+        <CloudEmpty v-if="loadFailed" type="page" :description="$t('ProjectApplication.list.loadFailed')">
+          <a-button @click="refresh">{{ $t('ProjectApplication.list.retry') }}</a-button>
+        </CloudEmpty>
+        <a-spin v-else-if="!loaded || (loading && !cardItems.length)" class="application-loading" />
+        <ResponsiveGrid
+          v-else-if="cardItems.length"
+          :cols="fourColumnLayout ? 4 : undefined"
+          :inert="loading || undefined"
+          min="min(100%, 18.5rem)"
+          gap="var(--space-4)"
+        >
+          <ApplicationCard
+            v-for="item in cardItems"
+            :key="item.application.id"
+            :item="item"
+            :actions="actions"
+            :loading="updatingApplicationIds.includes(item.application.id)"
+            :opening="openingApplicationIds.includes(item.application.id)"
+            :deleting="deletingApplicationIds.has(item.application.id)"
+            @delete="handleDelete(item.application)"
+            @edit="openDetail(item.application.id)"
+            @toggle-status="toggleApplicationStatus(item.application)"
+            @open="openApplication(item.application)"
+          />
+        </ResponsiveGrid>
+        <CloudEmpty
+          v-else-if="!loading"
+          type="page"
+          :description="$t('ProjectApplication.list.noApplications')"
+          :search="hasFilters"
+          :search-name="$t('ProjectApplication.list.objectName')"
+        >
+          <EmptyCreateButton />
+          <template #search-action>
+            <a-button @click="clearFilters">{{ $t('ProjectApplication.list.clearFilters') }}</a-button>
+          </template>
+        </CloudEmpty>
+      </div>
+    </FullPage>
+    <ApplicationCreateDialog
+      v-if="canCreate"
+      v-model:open="createOpen"
+      embedded
+      @created="handleCreated"
+    />
   </j-page-container>
 </template>
 
 <script setup lang="ts">
+import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText/index.vue'
 import ApplicationCreateDialog from './Create/index.vue'
 import ApplicationCard from './components/ApplicationCard.vue'
 import { useApplicationList } from './useApplicationList'
 
 defineOptions({ name: 'ProjectApplication' })
 
+// 标准大屏限制为四列，2K 起由网格按根字号自动扩列。
+const fourColumnLayout = useMediaQuery('(min-width: 100rem) and (max-width: 127.99rem)')
+const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 const {
   permission,
   actions,
   canCreate,
   openCreate,
   loading,
+  loaded,
   loadFailed,
   createOpen,
   filterFields,
+  filterTerms,
+  statusFilter,
+  statusOptions,
+  clearFilters,
   hasFilters,
   cardItems,
   updatingApplicationIds,
@@ -102,43 +157,64 @@ const {
 } = useApplicationList()
 </script>
 
-<style scoped>
-.project-application-page {
-  /* 应用卡片使用统一行高。 */
-  --application-card-block-size: 16rem;
-
-  min-height: 100%;
+<style scoped lang="less">
+.application-create-short {
+  display: none;
 }
 
-.project-page-title {
-	font-size: var(--fs-18);
-	font-weight: 600;
-}
-
-.page-filters {
-  width: min(34rem, 46vw);
-  min-width: 0;
-}
-
-.application-grid {
-  grid-auto-rows: 1fr;
-}
-
-@media (max-width: 62rem) {
-  .application-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-}
-
-@media (max-width: 48rem) {
-  .project-application-header :deep(.cloud-page-header__actions) {
-    width: 100%;
-    align-items: stretch;
-    flex-direction: column;
+@container (max-width: 48rem) {
+  .application-create-label {
+    display: none;
   }
-  .page-filters,
-  .create-application-button { width: 100%; }
+
+  .application-create-short {
+    display: inline;
+  }
 }
 
-@media (max-width: 40rem) {
-  .application-grid { grid-template-columns: 1fr !important; }
+.application-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.application-status__dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: var(--r-pill);
+  background: var(--shell-ink-muted);
+
+  &.enabled {
+    background: var(--success);
+  }
+}
+
+.application-status__count {
+  color: var(--shell-ink-muted);
+  font-variant-numeric: tabular-nums;
+
+  &.is-zero {
+    color: var(--text-color-disabled);
+  }
+}
+
+.application-search {
+  max-width: 36rem;
+}
+
+.application-results {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  margin-top: var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.application-loading {
+  display: block;
+  padding-block: var(--space-10);
 }
 </style>
