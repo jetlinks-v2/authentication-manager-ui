@@ -42,13 +42,17 @@ const { outputFiles } = await build({
           return http.handler(method, url, data, config);
         }])); export const ndJson = request;`,
       '@jetlinks-web/utils': `export const onlyMessage = () => {}; export const downloadFileByUrl = () => {};`,
-      '@jetlinks-web-core/utils/comm': `export { onlyMessage } from '@jetlinks-web/utils';`,
+      '@jetlinks-web-core/utils/comm': `import { sessionFixture } from '@jetlinks-web-core/store/user';
+        export { onlyMessage } from '@jetlinks-web/utils';
+        export const getRequestTenantDomain = () => sessionFixture.tenantDomain;`,
       '@jetlinks-web-core/utils': `import { sessionFixture } from '@jetlinks-web-core/store/user';
         export const getToken = () => sessionFixture.token;
         export const onlyMessage = (text, type = 'success') => sessionFixture.messages.push([type, text]);
         export const filterSelectNode = (value, node, key) => node[key].includes(value);`,
       '@jetlinks-web-core/utils/consts': `export const isSubApp = false; export const isCloud = false; export const edgeDefaultUrl = '/edge';`,
-      '@jetlinks-web-core/utils/project-runtime': `export const getLegacyApplicationPathCode = () => '';`,
+      '@jetlinks-web-core/utils/project-runtime': `import { sessionFixture } from '@jetlinks-web-core/store/user';
+        export const getLegacyApplicationPathCode = () => '';
+        export const isProjectRuntime = () => sessionFixture.projectRuntime;`,
       '@jetlinks-web-core/utils/project-storage': `export const getProjectStorage = () => undefined;`,
       '@jetlinks-web-core/utils/validate': `export const passwordRegEx = () => true;`,
       '@jetlinks-web-core/hooks': `export const useTabSaveSuccess = () => ({ onOpen() {} });`,
@@ -88,8 +92,10 @@ const applications = [{ id: 'a', name: '应用A' }, { id: 'b', name: '应用B' }
 const user = { id: 'user-1', name: '测试用户', username: 'tester', orgList: [{ id: 'org', name: '组织' }],
   positions: [{ id: 'position' }], roleList: [{ id: 'a-role', name: '管理员' }, { id: 'hidden', name: '保留角色' }] }
 const editUserPath = '/user/detail/user-1/_edit'
-function fixture({ catalog = roles, groups = [group], apps = applications } = {}) {
+function fixture({ catalog = roles, groups = [group], apps = applications, projectRuntime = false, tenantDomain } = {}) {
   applicationStore.scopeSupported = true
+  sessionFixture.projectRuntime = projectRuntime
+  sessionFixture.tenantDomain = tenantDomain
   sessionFixture.userInfo = {}
   sessionFixture.steps = []
   http.calls = []
@@ -347,6 +353,47 @@ test('adding a username keeps typed or pasted @ visible and blocks remote valida
   assert.equal(http.calls.find(call => call.url === '/user/username/_validate').data, 'corrected')
   assert.equal(http.calls.find(call => call.url === '/user/detail/_create').data.user.username, 'corrected')
   assert.deepEqual(closed, [false])
+})
+
+async function enterUsername(t, context, taken = []) {
+  fixture(context)
+  const handler = http.handler
+  http.handler = async (method, url, data) => url === '/user/username/_validate'
+    ? success({ passed: !taken.includes(data), reason: 'taken' })
+    : handler(method, url, data)
+  const dialog = mountUsernameDialog(t, 'add')
+  await flush()
+  dialog.input()['onUpdate:value']('sy002')
+  await nextTick()
+  return dialog
+}
+
+test('a username taken on the platform and in another project is available in the current project', async t => {
+  const { input, validate, submit } = await enterUsername(t,
+    { projectRuntime: true, tenantDomain: 'project-b' }, ['sy002', 'sy002@project-a'])
+  await validate('blur')
+  await submit()
+  assert.deepEqual(http.calls.filter(call => call.url === '/user/username/_validate').map(call => call.data),
+    ['sy002@project-b', 'sy002@project-b'])
+  assert.equal(input().value, 'sy002')
+  assert.equal(http.calls.find(call => call.url === '/user/detail/_create').data.user.username, 'sy002')
+})
+
+test('a duplicate in the current project blocks direct submit and reports the server reason on blur', async t => {
+  const { validate, submit, closed } = await enterUsername(t,
+    { projectRuntime: true, tenantDomain: 'project-a' }, ['sy002@project-a'])
+  await submit()
+  assert.deepEqual(closed, [])
+  assert.ok(!http.calls.some(call => call.url === '/user/detail/_create'))
+  await assert.rejects(validate('blur'), errors => errors[0].errors[0] === 'taken')
+})
+
+test('username validation keeps the original name outside projects or without a project domain', async t => {
+  for (const context of [{ projectRuntime: false, tenantDomain: 'tenant' }, { projectRuntime: true }]) {
+    const { validate } = await enterUsername(t, context)
+    await validate('blur')
+    assert.equal(http.calls.find(call => call.url === '/user/username/_validate').data, 'sy002')
+  }
 })
 
 test('editing a legacy username containing @ still saves the unchanged username', async t => {
