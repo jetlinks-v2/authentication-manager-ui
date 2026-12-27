@@ -7,7 +7,7 @@ import { parse, compileTemplate } from 'vue/compiler-sfc'
 
 const root = resolve(import.meta.dirname, '..')
 const registrationName = 'registerAdministrationHelpPoints'
-const expectedCount = 15
+const expectedCount = 14
 const locales = Object.fromEntries(['zh', 'en', 'ja'].map(locale => [locale,
   JSON.parse(readFileSync(resolve(root, 'locales/lang', locale + '.json'), 'utf8'))]))
 let currentLocale = 'zh'
@@ -60,6 +60,7 @@ function bindingFiles(point) {
 
 test('module startup registers stable, unique help identities without opening business pages', () => {
   const before = registry.getDocumentHelpPoints()
+  assert.equal(before.some(point => point.code === 'system/User' && point.key === 'roles.application'), false)
   assert.equal(before.length, expectedCount)
   assert.equal(new Set(before.map(identity)).size, expectedCount)
   register()

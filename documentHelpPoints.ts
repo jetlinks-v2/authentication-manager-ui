@@ -4,7 +4,6 @@ import { registerDocumentHelpPoints } from '@jetlinks-web-core/utils/documentHel
 export function registerAdministrationHelpPoints() {
   registerDocumentHelpPoints([
     ['system/Role', 'permissions.scope', 'rolePermissions', 'roles', 'authorization'],
-    ['system/User', 'roles.application', 'applicationRoles', 'users', 'userEditor'],
     ['application-center/ApiApplication', 'permissions.operations', 'apiPermissions', 'apiApplications', 'authorization'],
     ['application-center/ThirdPartyApplication', 'credential.secret', 'credentialSecret', 'openPlatform', 'credentials'],
     ['application-center/ThirdPartyApplication', 'credential.tokenEndpoint', 'tokenEndpoint', 'openPlatform', 'credentials'],

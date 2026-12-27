@@ -145,10 +145,12 @@ function mount(t, component, props = {}, validate = async () => {}) {
   const rootNode = { children: [] }
   const app = renderer.createApp(component, props)
   const passthrough = tag => defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => h(tag, attrs, slots.default?.()) })
-  for (const name of ['a-modal', 'a-row', 'a-col', 'a-form-item', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex', 'a-alert',
+  for (const name of ['a-modal', 'a-row', 'a-col', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex', 'a-alert',
     'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
     'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'j-badge-status', 'TableActions', 'TableActionsItem',
     'CloudEmpty', 'BatchImport', 'form-item-role', 'form-item-position']) app.component(name, passthrough(name))
+  app.component('a-form-item', defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) =>
+    () => h('a-form-item', attrs, [slots.label?.(), slots.default?.()]) }))
   app.component('a-form', defineComponent({ setup: (_, { attrs, slots, expose }) => {
     expose({ validate, clearValidate() {} })
     return () => h('form', attrs, slots.default?.())
@@ -510,6 +512,17 @@ test('a failed edit detail request cannot submit empty assignments', async t => 
   assert.equal(ui.find('a-modal').props['ok-button-props'].disabled, true)
   await ui.find('a-modal').props.onOk()
   assert.ok(!http.calls.some(call => call.method === 'put'))
+})
+
+test('add and edit dialogs show a plain role label without document help', async t => {
+  for (const type of ['add', 'edit']) {
+    fixture()
+    const ui = mount(t, EditDialog, { type, data: type === 'edit' ? { id: user.id } : {}, visible: true })
+    await flush()
+    const field = ui.find('a-form-item', node => node.props.name === 'roleIdList')
+    assert.equal(descendants(field).some(node => node.props?.['data-help-key'] !== undefined), false)
+    assert.equal(field.props.label, 'components.EditUserDialog.939453-12')
+  }
 })
 
 test('new users can receive roles from multiple applications through the existing create request', async t => {

@@ -78,10 +78,7 @@
             </a-row>
             <a-row :gutter="24" v-if="form.IsShow('add', 'edit')">
                 <a-col :span="12">
-                    <a-form-item name="roleIdList">
-                      <template #label>
-                        <UserRoleLabel />
-                      </template>
+                    <a-form-item name="roleIdList" :label="$t('components.EditUserDialog.939453-12')">
 <!--                      :rules="[-->
 <!--                      { required: form.data.username !== 'admin', message: $t('components.EditUserDialog.939453-13') },-->
 <!--                      ]"-->
@@ -216,7 +213,6 @@ import { useApplicationRoleSelection, type ApplicationRoleItem } from '../useApp
 import { useUserPasswordReset } from '../useUserPasswordReset'
 import { resolveProjectValidationUsername } from '../usernameValidation'
 import ApplicationRoleSelector from './ApplicationRoleSelector.vue'
-import UserRoleLabel from './UserRoleLabel.vue'
 
 const { t: $t } = useI18n();
 
