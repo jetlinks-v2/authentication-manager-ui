@@ -146,6 +146,7 @@ import { useI18n } from 'vue-i18n';
 import { queryPositionDetailNoPage } from "@authentication-manager-ui/api/system/positions";
 import { isNoCommunity } from '@jetlinks-web-core/utils/utils';
 import { useMenuStore } from '@jetlinks-web-core/store'
+import { resolveProjectValidationUsername } from '@authentication-manager-ui/views/system/User/usernameValidation';
 
 const { t: $t } = useI18n();
 
@@ -238,17 +239,15 @@ const form = reactive({
 });
 
 const rules = {
-    checkUserName: (_rule: Rule, value: string): Promise<any> =>
-        new Promise((resolve, reject) => {
-            if (props.type === 'edit') return resolve('')
-            else if (!value) return reject($t('components.EditUserDialog.939453-18'));
-            else if (value.length > 64) return reject($t('components.EditUserDialog.939453-5'));
-            validateField_api('username', value).then((resp: any): any => {
-                resp.result.passed
-                    ? resolve('')
-                    : reject(resp.result.reason);
-            });
-        }),
+    checkUserName: async (_rule: Rule, value: string) => {
+        if (props.type !== 'add') return;
+        if (!value) throw new Error($t('components.EditUserDialog.939453-18'));
+        if (value.length > 64) throw new Error($t('components.EditUserDialog.939453-5'));
+        const resp: any = await validateField_api('username', resolveProjectValidationUsername(value));
+        if (!resp?.result?.passed) {
+            throw new Error(resp?.result?.reason || resp?.message || '');
+        }
+    },
     checkPassword: (_rule: Rule, value: string): Promise<any> =>
         new Promise((resolve, reject) => {
             if (!value) return reject($t('components.EditUserDialog.939453-20'));

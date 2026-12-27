@@ -11,8 +11,10 @@ const core = fileURLToPath(new URL('../../../jetlinks-web-core/src', import.meta
 const { outputFiles } = await build({
   stdin: { resolveDir: root, contents: `
     export * from './views/system/User/useApplicationRoleSelection';
+    export { resolveProjectValidationUsername } from './views/system/User/usernameValidation';
     export { default as Selector } from './views/system/User/components/ApplicationRoleSelector.vue';
     export { default as EditDialog } from './views/system/User/components/EditUserDialog.vue';
+    export { default as DepartmentDialog } from './views/system/Department/positions/Detail/AddUserDialog.vue';
     export { default as UserPage } from './views/system/User/index.vue';
     export { effectScope, nextTick, reactive, ref, createRenderer, h, defineComponent } from 'vue';
     export { http } from '@jetlinks-web/core';
@@ -50,13 +52,16 @@ const { outputFiles } = await build({
         export const onlyMessage = (text, type = 'success') => sessionFixture.messages.push([type, text]);
         export const filterSelectNode = (value, node, key) => node[key].includes(value);`,
       '@jetlinks-web-core/utils/consts': `export const isSubApp = false; export const isCloud = false; export const edgeDefaultUrl = '/edge';`,
+      '@jetlinks-web-core/utils/deployment': `import { sessionFixture } from '@jetlinks-web-core/store/user';
+        export const isPrivateDeployment = () => Boolean(sessionFixture.privateDeployment);`,
       '@jetlinks-web-core/utils/project-runtime': `import { sessionFixture } from '@jetlinks-web-core/store/user';
         export const getLegacyApplicationPathCode = () => '';
         export const isProjectRuntime = () => sessionFixture.projectRuntime;`,
       '@jetlinks-web-core/utils/project-storage': `export const getProjectStorage = () => undefined;`,
       '@jetlinks-web-core/utils/validate': `export const passwordRegEx = () => true;`,
+      '@jetlinks-web-core/utils/utils': `export const isNoCommunity = false;`,
       '@jetlinks-web-core/hooks': `export const useTabSaveSuccess = () => ({ onOpen() {} });`,
-      '@jetlinks-web-core/store': `export const useMenuStore = () => ({});
+      '@jetlinks-web-core/store': `export const useMenuStore = () => ({ hasMenu: () => false });
         export const applicationStore = { scopeSupported: true };
         export const useBusinessApplicationStore = () => applicationStore;`,
       '@jetlinks-web-core/store/user': `export const sessionFixture = { userInfo: {}, steps: [], messages: [], token: 'self-token', currentSession: true, isCurrentSession: () => sessionFixture.currentSession };
@@ -80,6 +85,7 @@ const { outputFiles } = await build({
   } }],
 })
 const { useApplicationRoleSelection, Selector, EditDialog, UserPage, effectScope, nextTick,
+  DepartmentDialog, resolveProjectValidationUsername,
   reactive, ref, createRenderer, h, defineComponent, http, applicationStore, sessionFixture, registryFixture } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
@@ -92,8 +98,9 @@ const applications = [{ id: 'a', name: '应用A' }, { id: 'b', name: '应用B' }
 const user = { id: 'user-1', name: '测试用户', username: 'tester', orgList: [{ id: 'org', name: '组织' }],
   positions: [{ id: 'position' }], roleList: [{ id: 'a-role', name: '管理员' }, { id: 'hidden', name: '保留角色' }] }
 const editUserPath = '/user/detail/user-1/_edit'
-function fixture({ catalog = roles, groups = [group], apps = applications, projectRuntime = false, tenantDomain } = {}) {
+function fixture({ catalog = roles, groups = [group], apps = applications, privateDeployment = false, projectRuntime = false, tenantDomain } = {}) {
   applicationStore.scopeSupported = true
+  sessionFixture.privateDeployment = privateDeployment
   sessionFixture.projectRuntime = projectRuntime
   sessionFixture.tenantDomain = tenantDomain
   sessionFixture.userInfo = {}
@@ -141,7 +148,7 @@ function mount(t, component, props = {}, validate = async () => {}) {
   for (const name of ['a-modal', 'a-row', 'a-col', 'a-form-item', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex', 'a-alert',
     'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
     'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'j-badge-status', 'TableActions', 'TableActionsItem',
-    'CloudEmpty', 'BatchImport']) app.component(name, passthrough(name))
+    'CloudEmpty', 'BatchImport', 'form-item-role', 'form-item-position']) app.component(name, passthrough(name))
   app.component('a-form', defineComponent({ setup: (_, { attrs, slots, expose }) => {
     expose({ validate, clearValidate() {} })
     return () => h('form', attrs, slots.default?.())
@@ -310,9 +317,9 @@ test('application roles can be selected and removed; unseen bindings stay protec
   assert.equal(descendants(ui.rootNode).some(node => String(node.props?.class).includes('tag-blue')), false)
 })
 
-function mountUsernameDialog(t, type) {
+function mountUsernameDialog(t, type, component = EditDialog) {
   const closed = []
-  const ui = mount(t, EditDialog, {
+  const ui = mount(t, component, {
     type, data: { id: user.id }, visible: true, 'onUpdate:visible': value => closed.push(value),
   }, () => validate())
   const field = () => ui.find('a-form-item', node => node.props.name === 'username')
@@ -355,18 +362,66 @@ test('adding a username keeps typed or pasted @ visible and blocks remote valida
   assert.deepEqual(closed, [false])
 })
 
-async function enterUsername(t, context, taken = []) {
+async function enterUsername(t, { component = EditDialog, ...context }, taken = []) {
   fixture(context)
   const handler = http.handler
   http.handler = async (method, url, data) => url === '/user/username/_validate'
     ? success({ passed: !taken.includes(data), reason: 'taken' })
     : handler(method, url, data)
-  const dialog = mountUsernameDialog(t, 'add')
+  const dialog = mountUsernameDialog(t, 'add', component)
   await flush()
   dialog.input()['onUpdate:value']('sy002')
   await nextTick()
   return dialog
 }
+
+test('project username validation trims the domain and adds a nonempty suffix only once', () => {
+  const project = { projectRuntime: true, tenantDomain: '  project-b  ' }
+  assert.equal(resolveProjectValidationUsername('', project), '')
+  assert.equal(resolveProjectValidationUsername('sy002', { ...project, tenantDomain: '   ' }), 'sy002')
+  assert.equal(resolveProjectValidationUsername('sy002', project), 'sy002@project-b')
+  assert.equal(resolveProjectValidationUsername('sy002@project-b', project), 'sy002@project-b')
+})
+
+test('private deployment takes precedence over project runtime when resolving usernames', () => {
+  assert.equal(resolveProjectValidationUsername('sy002', {
+    privateDeployment: true, projectRuntime: true, tenantDomain: 'project-b',
+  }), 'sy002')
+})
+
+test('both dialogs validate the raw username in private deployments even with project context', async t => {
+  for (const component of [EditDialog, DepartmentDialog]) {
+    const { validate } = await enterUsername(t, {
+      component, privateDeployment: true, projectRuntime: true, tenantDomain: 'project-b',
+    })
+    await validate('blur')
+    assert.deepEqual(http.calls.filter(call => call.url === '/user/username/_validate').map(call => call.data),
+      ['sy002'])
+  }
+})
+
+test('both dialogs reject username validation with the response message when result is missing', async t => {
+  for (const component of [EditDialog, DepartmentDialog]) {
+    const { validate } = await enterUsername(t, { component, projectRuntime: true, tenantDomain: 'project-b' })
+    http.handler = async () => ({ message: 'validation unavailable' })
+    await assert.rejects(validate('blur'), errors => errors[0].errors[0] === 'validation unavailable')
+  }
+})
+
+test('department user creation scopes only the validation request to the current project', async t => {
+  for (const [projectRuntime, expected] of [[true, 'sy002@project-b'], [false, 'sy002']]) {
+    const { input, validate, submit } = await enterUsername(t, {
+      component: DepartmentDialog, projectRuntime, tenantDomain: 'project-b',
+    })
+    await validate('blur')
+    assert.equal(input().value, 'sy002')
+    await submit()
+    await flush()
+    assert.deepEqual(http.calls.filter(call => call.url === '/user/username/_validate').map(call => call.data),
+      [expected, expected])
+    assert.equal(http.calls.find(call => call.url === '/user/detail/_create').data.user.username, 'sy002')
+  }
+})
 
 test('a username taken on the platform and in another project is available in the current project', async t => {
   const { input, validate, submit } = await enterUsername(t,

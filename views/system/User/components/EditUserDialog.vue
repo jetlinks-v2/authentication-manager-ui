@@ -207,14 +207,14 @@ import {
 import { Rule } from 'ant-design-vue/es/form';
 import { AxiosResponse } from 'axios';
 import { passwordRegEx } from '@jetlinks-web-core/utils/validate';
-import { getRequestTenantDomain, onlyMessage } from '@jetlinks-web-core/utils/comm';
-import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime';
+import { onlyMessage } from '@jetlinks-web-core/utils/comm';
 import { useI18n } from 'vue-i18n';
 // import {queryPositionDetailNoPage} from "@authentication-manager-ui/api/system/positions";
 // import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
 import { useMenuStore } from '@jetlinks-web-core/store';  
 import { useApplicationRoleSelection, type ApplicationRoleItem } from '../useApplicationRoleSelection'
 import { useUserPasswordReset } from '../useUserPasswordReset'
+import { resolveProjectValidationUsername } from '../usernameValidation'
 import ApplicationRoleSelector from './ApplicationRoleSelector.vue'
 import UserRoleLabel from './UserRoleLabel.vue'
 
@@ -330,10 +330,10 @@ const form = reactive({
             if (props.type !== 'add') return;
             if (!value) throw new Error($t('components.EditUserDialog.939453-18'));
             if (value.length > 64) throw new Error($t('components.EditUserDialog.939453-5'));
-            // 创建时后端会补上项目编码，查重接口则按传入的完整用户名查询。
-            const projectCode = isProjectRuntime() ? getRequestTenantDomain() : undefined;
-            const { result } = await validateField_api('username', projectCode ? `${value}@${projectCode}` : value);
-            if (!result.passed) throw new Error(result.reason);
+            const resp: any = await validateField_api('username', resolveProjectValidationUsername(value));
+            if (!resp?.result?.passed) {
+                throw new Error(resp?.result?.reason || resp?.message || '');
+            }
         },
         checkPassword: (_rule: Rule, value: string): Promise<any> =>
             new Promise((resolve, reject) => {
