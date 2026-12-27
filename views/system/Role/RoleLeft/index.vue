@@ -5,10 +5,10 @@
       :placeholder="searchPlaceholder" @change="expandSearchResults">
       <template #suffix><AIcon type="SearchOutlined" /></template>
     </a-input>
-    <a-alert v-if="groupError || applicationError" type="error" show-icon
-      :message="$t(groupError ? 'Role.application.groupLoadFailed' : 'Role.application.loadFailed')">
+    <a-alert v-if="groupError" type="error" show-icon
+      :message="$t('Role.application.groupLoadFailed')">
       <template #action>
-        <a-button size="small" @click="groupError ? loadGroups() : loadApplications()">{{ $t('ProjectApplication.list.retry') }}</a-button>
+        <a-button size="small" @click="loadGroups">{{ $t('ProjectApplication.list.retry') }}</a-button>
       </template>
     </a-alert>
     <div class="listBox">
@@ -22,12 +22,10 @@
               <a-input ref="inputRef" v-model:value="editName" :maxlength="64" :disabled="saving"
                 @blur="saveGroup(node.group)" @press-enter="saveGroup(node.group)" @keydown.esc="cancelEdit" />
             </div>
-            <div v-else class="treeItem" @click="node.kind === 'application-root' && toggleApplicationRoot()">
+            <div v-else class="treeItem">
               <div class="itemText">
-                <AIcon class="treeItem__icon" :type="node.kind === 'application' || node.kind === 'application-root'
-                  ? 'AppstoreOutlined' : node.kind === 'global' ? 'icon-jiaose' : 'icon-moren'" />
+                <AIcon class="treeItem__icon" :type="node.kind === 'global' ? 'icon-jiaose' : 'icon-moren'" />
                 <j-ellipsis style="flex: 1; min-width: 0">{{ node.name }}</j-ellipsis>
-                <a-spin v-if="node.kind === 'application-root' && applicationLoading" size="small" />
               </div>
               <div v-if="node.kind === 'group' && node.group.id !== 'default_group'" class="treeItem__actions" @click.stop>
                 <j-permission-button type="link" danger size="small"
@@ -63,9 +61,9 @@ import { useRoleNavigation } from './useRoleNavigation'
 defineOptions({ name: 'RoleLeft' })
 const props = defineProps({ scope: { type: Object as PropType<RoleScope>, required: true } })
 const emit = defineEmits<{ select: [scope: RoleScope] }>()
-const { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading, applicationLoading,
-  groupError, applicationError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
-  loadGroups, loadApplications, onSelect, toggleApplicationRoot, addGroup, editGroup, cancelEdit, saveGroup, removeGroup,
+const { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading,
+  groupError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
+  loadGroups, onSelect, addGroup, editGroup, cancelEdit, saveGroup, removeGroup,
   expandSearchResults } = useRoleNavigation(props, scope => emit('select', scope))
 </script>
 

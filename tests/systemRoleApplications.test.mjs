@@ -113,51 +113,48 @@ test('scope is always ANDed outside user OR conditions', () => {
   ])
 })
 
-test('disabled applications leave group navigation available without an application request', async t => {
+test('role navigation always excludes applications, their requests and search labels', async t => {
   fixture()
-  applicationStore.scopeSupported = false
-  const { rootNode } = mount(t, () => ({}), () => h(Left, { scope: { kind: 'global' } }))
+  applicationStore.scopeSupported = true
+  const props = reactive({ scope: { kind: 'global' } })
+  const { state, rootNode } = mount(t, () => useRoleNavigation(props, scope => props.scope = scope), () => h(Left, { scope: props.scope }))
   await flush()
   const nodes = descendants(rootNode)
   assert.equal(http.calls.some(call => call.url.startsWith('/business-application/')), false)
   assert.deepEqual(nodes.filter(node => node.tag === 'node').map(node => node.props.kind), ['global', 'group', 'group'])
   assert.equal(nodes.find(node => node.tag === 'a-input').props.placeholder, 'RoleLeft.index.507330-0')
   assert.equal(nodes.some(node => node.tag === 'a-alert'), false)
+  assert.deepEqual(state.expandedKeys.value, ['global_role'])
+  assert.equal(state.treeData.value.some(node => node.kind === 'application-root' || node.kind === 'application'), false)
+  state.searchValue.value = '自定义'
+  state.expandSearchResults()
+  assert.deepEqual(state.expandedKeys.value, ['global_role'])
+  assert.deepEqual(state.treeData.value.map(node => node.kind), ['global'])
+  assert.deepEqual(state.treeData.value[0].children.map(node => node.group.name), ['自定义分组'])
 })
 
-test('navigation loads sources independently and retries failed applications', async t => {
+test('group navigation retries failures, supports group selection and gates creation by scope', async t => {
   fixture(); const handler = http.handler; let fail = true
-  http.handler = (method, url, data) => url.startsWith('/business-application/_query') && fail ? Promise.reject(new Error('offline')) : handler(method, url, data)
+  http.handler = (method, url, data) => url === '/role/group/_query/no-paging' && fail ? Promise.reject(new Error('offline')) : handler(method, url, data)
   const props = reactive({ scope: { kind: 'global' } })
-  const { state } = mount(t, () => useRoleNavigation(props, scope => props.scope = scope))
+  const { state, rootNode } = mount(t, () => useRoleNavigation(props, scope => props.scope = scope), () => h(Left, { scope: props.scope }))
   await flush()
-  assert.equal(state.applicationError.value, true)
+  assert.equal(state.groupError.value, true)
+  assert.equal(descendants(rootNode).some(node => node.tag === 'a-alert'), true)
+  assert.equal(state.canCreateGroup.value, true)
+  fail = false; await state.loadGroups()
+  assert.equal(state.groupError.value, false)
   assert.equal(state.treeData.value[0].children.length, 2)
-  fail = false; await state.loadApplications()
-  assert.equal(state.applicationError.value, false)
-  assert.equal(state.treeData.value[1].children.length, 2)
-  const last = state.treeData.value[1].children[1]
-  state.onSelect([last.key], { node: { key: last.key } })
-  assert.equal(roleScopeKey(props.scope), 'application:b')
+  const groupNode = state.treeData.value[0].children[1]
+  state.onSelect([groupNode.key], { node: { key: groupNode.key } })
+  assert.equal(roleScopeKey(props.scope), 'group:same')
+  assert.equal(state.canCreateGroup.value, true)
   state.addGroup()
-  assert.equal(state.editingId.value, '')
-  const key = state.selectedKeys.value[0]
-  state.selectNode(state.treeData.value[1]); state.toggleApplicationRoot()
-  assert.equal(state.selectedKeys.value[0], key)
-  assert(!state.expandedKeys.value.includes('application_roles'))
-})
-
-test('rendered application nodes have no group actions and application selection hides group creation', async t => {
-  fixture()
-  const props = reactive({ scope: { kind: 'global' } })
-  const { rootNode } = mount(t, () => props, () => h(Left, { scope: props.scope, onSelect: scope => props.scope = scope }))
+  assert.equal(state.editingId.value, 'new-group')
+  state.cancelEdit()
+  props.scope = appScope()
   await flush()
-  const nodes = descendants(rootNode).filter(node => node.tag === 'node')
-  for (const node of nodes.filter(node => node.props.kind.startsWith('application'))) {
-    assert.equal(descendants(node).filter(item => item.tag === 'j-permission-button').length, 0)
-  }
-  assert(descendants(rootNode).some(node => node.props?.class === 'left-contain__create'))
-  props.scope = appScope(); await flush()
+  assert.equal(state.canCreateGroup.value, false)
   assert(!descendants(rootNode).some(node => node.props?.class === 'left-contain__create'))
 })
 

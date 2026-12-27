@@ -2,42 +2,33 @@ import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage, randomString } from '@jetlinks-web/utils'
 import { queryRoleGroup, saveRoleGroup, deleteRoleGroup } from '@authentication-manager-ui/api/system/role'
-import { useBusinessApplicationStore } from '@jetlinks-web-core/store'
-import { queryBusinessApplications } from '@authentication-manager-ui/api/application-center/businessApplication'
-import type { BusinessApplicationEntity } from '@authentication-manager-ui/api/application-center/businessApplication'
 import { buildRoleNavigation, roleScopeKey, sortRoleGroups } from '../roleScope'
 import type { RoleGroup, RoleNavigationNode, RoleScope } from '../roleScope'
 
-/** 分别加载分组与应用，任一来源失败不清空另一来源；选择范围由页面持有。 */
+/** 角色管理左树仅展示全局角色分组；选择范围由页面持有。 */
 export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: RoleScope) => void) {
   const { t } = useI18n()
-  const applicationStore = useBusinessApplicationStore()
   const groups = ref<RoleGroup[]>([])
-  const applications = ref<BusinessApplicationEntity[]>([])
   const groupLoading = ref(false)
-  const applicationLoading = ref(false)
   const groupError = ref(false)
-  const applicationError = ref(false)
   const searchValue = ref('')
-  const expandedKeys = ref<string[]>(['global_role', 'application_roles'])
+  const expandedKeys = ref<string[]>(['global_role'])
   const editingId = ref('')
   const editName = ref('')
   const saving = ref(false)
   const inputRef = ref<{ focus: () => void }>()
   let groupSequence = 0
-  let applicationSequence = 0
   let disposed = false
-  onScopeDispose(() => { disposed = true; groupSequence++; applicationSequence++ })
+  onScopeDispose(() => { disposed = true; groupSequence++ })
 
   const selectedKeys = computed(() => [roleScopeKey(props.scope)])
   const canCreateGroup = computed(() => props.scope.kind !== 'application')
-  const searchPlaceholder = computed(() => t(applicationStore.scopeSupported
-    ? 'Role.application.searchPlaceholder' : 'RoleLeft.index.507330-0'))
+  const searchPlaceholder = computed(() => t('RoleLeft.index.507330-0'))
   const treeData = computed(() => {
-    const nodes = buildRoleNavigation(groups.value, applications.value, searchValue.value, {
+    const nodes = buildRoleNavigation(groups.value, [], searchValue.value, {
       global: t('RoleLeft.index.507330-5'), applications: t('ProjectApplication.role.title'),
     })
-    return applicationStore.scopeSupported ? nodes : nodes.filter(node => node.kind !== 'application-root')
+    return nodes.filter(node => node.kind !== 'application-root')
   })
 
   const loadGroups = async () => {
@@ -60,25 +51,6 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
     }
   }
 
-  const loadApplications = async () => {
-    if (!applicationStore.scopeSupported) return
-    const sequence = ++applicationSequence
-    applicationLoading.value = true
-    applicationError.value = false
-    try {
-      const response = await queryBusinessApplications({ paging: false, sorts: [{ name: 'createTime', order: 'desc' }] })
-      if (response.success === false) throw new Error('Application query failed')
-      if (sequence !== applicationSequence) return
-      applications.value = response.result || []
-      const scope = props.scope
-      if (scope.kind === 'application' && !applications.value.some(app => app.id === scope.application.id)) select({ kind: 'global' })
-    } catch {
-      if (sequence === applicationSequence) applicationError.value = true
-    } finally {
-      if (sequence === applicationSequence) applicationLoading.value = false
-    }
-  }
-
   const selectNode = (node: RoleNavigationNode) => {
     if (editingId.value || saving.value) return
     if (node.scope) select(node.scope)
@@ -89,12 +61,6 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
     const node = nodes.find(item => item.key === info.node.key)
     if (node) selectNode(node)
   }
-  const toggleApplicationRoot = () => {
-    expandedKeys.value = expandedKeys.value.includes('application_roles')
-      ? expandedKeys.value.filter(key => key !== 'application_roles')
-      : [...expandedKeys.value, 'application_roles']
-  }
-
   const focusEditor = () => nextTick(() => inputRef.value?.focus())
   const addGroup = () => {
     if (!canCreateGroup.value || editingId.value || groupError.value || groupLoading.value) return
@@ -147,10 +113,10 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
   }
 
   const expandSearchResults = () => {
-    if (searchValue.value.trim()) expandedKeys.value = ['global_role', 'application_roles']
+    if (searchValue.value.trim()) expandedKeys.value = ['global_role']
   }
-  onMounted(() => { void loadGroups(); void loadApplications() })
-  return { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading, applicationLoading,
-    groupError, applicationError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
-    loadGroups, loadApplications, selectNode, onSelect, toggleApplicationRoot, addGroup, editGroup, cancelEdit, saveGroup, removeGroup, expandSearchResults }
+  onMounted(() => { void loadGroups() })
+  return { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading,
+    groupError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
+    loadGroups, selectNode, onSelect, addGroup, editGroup, cancelEdit, saveGroup, removeGroup, expandSearchResults }
 }
