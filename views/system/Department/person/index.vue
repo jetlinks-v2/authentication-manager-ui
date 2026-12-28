@@ -95,10 +95,10 @@
         <span v-else>-</span>
       </template>
       <template #accounts="person">
-        <a-tooltip v-if="person.accounts?.length" :title="person.accounts.map(account => account.username).filter(Boolean).join('、')">
+        <a-tooltip v-if="person.accounts?.length" :title="usernames(person)">
           <span class="department-person__accounts">
-            <a-tag :color="person.accounts[0].status === 1 ? 'green' : undefined">{{ person.accounts[0].username || '-' }}</a-tag>
-            <a-tag v-if="person.accounts.length > 1">+{{ person.accounts.length - 1 }}</a-tag>
+            <a-tag class="department-person__account-name" :color="person.accounts[0].status === 1 ? 'green' : undefined">{{ person.accounts[0].username || '-' }}</a-tag>
+            <a-tag v-if="person.accounts.length > 1" class="department-person__account-count">+{{ person.accounts.length - 1 }}</a-tag>
           </span>
         </a-tooltip>
         <span v-else>-</span>
@@ -339,6 +339,23 @@ small {
   display: block;
   color: var(--ant-text-color-secondary);
 }
-.department-person__accounts { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; }
-.department-person__accounts :deep(.ant-tag) { margin-inline-end: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.department-person__accounts {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.department-person__accounts :deep(.ant-tag) {
+  margin-inline-end: 0;
+}
+.department-person__account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.department-person__account-count {
+  flex: none;
+}
 </style>

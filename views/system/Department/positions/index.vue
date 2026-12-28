@@ -275,7 +275,23 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   </div>
 </template>
 <style scoped lang="less">
-.position-table { flex: 0 1 auto; height: auto; }
-.position-name { display: block; max-width: 100%; padding: 0; height: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.position-table {
+  flex: 0 1 auto;
+  height: auto;
+}
+.position-name {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  height: auto;
+  text-align: start;
+}
+.position-name :deep(> span) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .position-description { max-width: 100%; color: var(--ant-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

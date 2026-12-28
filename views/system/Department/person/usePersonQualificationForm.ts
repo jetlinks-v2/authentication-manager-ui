@@ -21,10 +21,20 @@ export function usePersonQualificationForm(
   record: PersonQualification | undefined,
   onSubmit: (draft: PersonQualificationDraft) => void,
 ) {
+  const originalStart = record?.validFrom == null ? undefined : dayjs(record.validFrom)
   const originalExpiry = record?.validTo == null ? undefined : dayjs(record.validTo)
-  const draft = reactive({
+  const draft = reactive<{
+    name: string; certificateNo: string; type?: string; issuerName?: string; description?: string;
+    validFrom?: Dayjs; validTo?: Dayjs;
+  }>({
     name: record?.name ?? '',
     certificateNo: record?.certificateNo ?? '',
+    ...(record ? {
+      type: record.type ?? '',
+      issuerName: record.issuerName ?? '',
+      description: record.description ?? '',
+    } : {}),
+    validFrom: originalStart,
     validTo: originalExpiry,
   })
   const files = ref<FileItem[]>((record?.attachments ?? []).map(file => ({
@@ -68,8 +78,14 @@ export function usePersonQualificationForm(
     dateError.value = undefined
   }
 
+  function changeStart(value: Dayjs | string | null | undefined) {
+    const next = value ? dayjs(value) : undefined
+    draft.validFrom = !next ? undefined : next.isValid() && !originalStart?.isSame(next, 'day') ? next.startOf('day') : originalStart
+    dateError.value = undefined
+  }
+
   function submit() {
-    const validFrom = record?.validFrom
+    const validFrom = draft.validFrom?.valueOf()
     const validTo = permanent.value ? undefined : draft.validTo?.valueOf()
     if (!permanent.value && validTo == null) {
       dateError.value = 'expiryRequired'
@@ -82,16 +98,20 @@ export function usePersonQualificationForm(
     if (uploading.value || uploadFailed.value) return
 
     // Normalize the platform's file response to references. Access URLs and access keys never enter the record.
+    const legacy = record ? {
+      ...(record.type != null ? { type: draft.type?.trim() ?? '' } : {}),
+      ...(record.issuerName != null ? { issuerName: draft.issuerName?.trim() ?? '' } : {}),
+      ...(record.description != null ? { description: draft.description?.trim() ?? '' } : {}),
+      ...(validFrom != null ? { validFrom } : record.validFrom != null ? { validFrom: undefined } : {}),
+    } : {}
     onSubmit({
       name: draft.name.trim(),
       certificateNo: draft.certificateNo.trim(),
-      ...(record ? {
-        type: record.type, issuerName: record.issuerName, description: record.description, validFrom,
-      } : {}),
+      ...legacy,
       ...(validTo != null ? { validTo } : {}),
       attachments: attachments.value,
     })
   }
 
-  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeExpiry, submit }
+  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeStart, changeExpiry, submit }
 }

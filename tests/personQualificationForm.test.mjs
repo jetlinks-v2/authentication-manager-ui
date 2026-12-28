@@ -72,6 +72,26 @@ test('editing a certificate preserves legacy details and validates changed dates
   assert.deepEqual(saved[1], { ...record, validTo: dayjs('2027-01-02').endOf('day').valueOf() })
 })
 
+test('editing a certificate exposes and submits changed legacy fields and start date', () => {
+  const saved = []
+  const record = {
+    name: 'Electrician', type: 'Trade', issuerName: 'Board', description: 'Original',
+    validFrom: dayjs('2027-01-02 08:00').valueOf(), validTo: dayjs('2027-01-10 12:30').valueOf(),
+    attachments: [],
+  }
+  const form = usePersonQualificationForm(record, draft => saved.push(draft))
+  form.draft.type = 'Safety'
+  form.draft.issuerName = 'New Board'
+  form.draft.description = 'Updated'
+  form.changeStart(dayjs('2027-01-05'))
+  form.submit()
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].type, 'Safety')
+  assert.equal(saved[0].issuerName, 'New Board')
+  assert.equal(saved[0].description, 'Updated')
+  assert.equal(saved[0].validFrom, dayjs('2027-01-05').startOf('day').valueOf())
+})
+
 test('editing a permanent certificate preselects no expiry and requires a date when unchecked', () => {
   const saved = []
   const form = usePersonQualificationForm({ name: 'Electrician' }, draft => saved.push(draft))
