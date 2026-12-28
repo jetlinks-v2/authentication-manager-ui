@@ -9,10 +9,22 @@ import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import { USER_CENTER_MENU_CODE } from '@jetlinks-web-core/utils/consts'
 import { NotificationSubscriptionCode } from '@jetlinks-web-core/router/menu'
 import { getOwnMenuThree, readOwnMenuTree } from '@jetlinks-web-core/api/system/menu'
+import {
+  listSubscribedAppMetas,
+  resolveModuleAppDisplayName,
+} from '@jetlinks-web-core/layout/runtime/subscribedModules'
 import { getPermissionDetail_api } from '@authentication-manager-ui/api/system/role'
 import { getAssetsType } from '@authentication-manager-ui/api/system/menu'
 import { cleanRoleAssetPermissions } from './roleAssetPermissions'
-import { buildGlobalRoleMenuGroups, buildOwnerEditTree, buildRoleGrantSnapshot, globalRoleMenuScopeFingerprint } from './roleMenuPermissions'
+import {
+  GLOBAL_MENU_OWNER,
+  buildGlobalRoleMenuGroups,
+  buildOwnerEditTree,
+  buildRoleGrantSnapshot,
+  countRoleMenuGroupSelection,
+  globalRoleMenuScopeFingerprint,
+  parseModuleAppGroupKey,
+} from './roleMenuPermissions'
 
 const BUSINESS_APPLICATION_SUPPORT_ID = 'business_application'
 
@@ -36,15 +48,27 @@ const requirePermissionResult = <T>(response: { success?: boolean; result?: T; m
 const loadUserMenus = async (): Promise<MenuPermissionNode[]> =>
   readOwnMenuTree(await getOwnMenuThree({ paging: false }, false))
 
-/** 全局角色仅编辑基础菜单，保存前复核可编辑范围并保留其他菜单的历史授权。 */
+export interface RolePermissionGroupOption {
+  value: string
+  payload: {
+    key: string
+    label: string
+    selected: number
+    total: number
+  }
+}
+
+/** 全局角色支持在「项目平台 (iot)」与本项目已订阅行业模块 (appId) 间分组编辑，并一次提交完整授权快照。 */
 export function useGlobalRolePermissions() {
   const route = useRoute()
-  const { t } = useI18n()
+  const { t, te } = useI18n()
+  const translateExists = typeof te === 'function' ? te : undefined
   const loading = ref(false)
   const validating = ref(false)
   const initialized = ref(false)
   const loadError = ref(false)
   const scopeChanged = ref(false)
+  const activeGroupKey = ref<string>(GLOBAL_MENU_OWNER)
   let sequence = 0
   let fingerprint = ''
   let sourceMenus: MenuPermissionNode[] = []
@@ -53,8 +77,58 @@ export function useGlobalRolePermissions() {
     notificationScopeMode: 'deployment',
     defaultSupportIds: ['creator'], protectedMenuCode: USER_CENTER_MENU_CODE, protectedButtonId: 'view',
   })
+
+  const resolveGroupLabel = (groupKey: string, fallback: string) => {
+    if (groupKey === GLOBAL_MENU_OWNER) {
+      return t('Role.globalPermissions.projectPlatform')
+    }
+    const appId = parseModuleAppGroupKey(groupKey)
+    if (!appId) return fallback
+    return resolveModuleAppDisplayName(appId, t, translateExists, fallback)
+  }
+
+  const groupOptions = computed<RolePermissionGroupOption[]>(() => (
+    draft.ownerGroups.value.map(group => {
+      const counts = countRoleMenuGroupSelection(group.menus)
+      return {
+        value: group.key,
+        payload: {
+          key: group.key,
+          label: resolveGroupLabel(group.key, group.label),
+          selected: counts.selected,
+          total: counts.total,
+        },
+      }
+    })
+  ))
+
+  const showGroupSegmented = computed(() => groupOptions.value.length > 1)
+
+  watch(
+    () => draft.ownerGroups.value.map(group => group.key),
+    keys => {
+      if (!keys.length) {
+        activeGroupKey.value = GLOBAL_MENU_OWNER
+        return
+      }
+      if (!keys.includes(activeGroupKey.value)) {
+        activeGroupKey.value = keys[0]
+      }
+    },
+    { immediate: true },
+  )
+
+  const activeOwnerGroups = computed(() => {
+    const groups = draft.ownerGroups.value
+    if (groups.length <= 1) return groups
+    const active = groups.find(group => group.key === activeGroupKey.value) || groups[0]
+    return active ? [active] : []
+  })
+
   const editor = {
     ...draft,
+    // 顶部 a-segmented 负责在项目平台与已订阅行业模块间切换，避免编辑器内部重复渲染第二套标签页。
+    ownerGroups: activeOwnerGroups,
     showMenuGroups: computed(() => false),
     visibleAssets: computed(() => draft.visibleAssets.value.map(asset => ({
       ...asset,
@@ -77,6 +151,15 @@ export function useGlobalRolePermissions() {
   ])
   const { mergedOptions: columns } = useRegistryOptions({ baseOptions: baseColumns, code: 'permission-tree-columns' })
   const query = { 'terms[0].column': 'options', 'terms[0].termType': 'nlike', 'terms[0].value': '%show":false%' }
+
+  const buildMenuGroups = (candidates: MenuPermissionNode[], userMenus: MenuPermissionNode[]) => {
+    const metas = listSubscribedAppMetas()
+    return buildGlobalRoleMenuGroups(candidates, userMenus, {
+      orderedAppIds: metas.map(item => item.meta.appId),
+      iotLabel: t('Role.globalPermissions.projectPlatform'),
+      resolveAppLabel: (appId) => resolveModuleAppDisplayName(appId, t, translateExists),
+    })
+  }
 
   const loadAssetTypes = async (): Promise<AssetTypeName[]> => {
     if (!isNoCommunity) return []
@@ -104,7 +187,7 @@ export function useGlobalRolePermissions() {
       const detail = requirePermissionResult(response)
       if (!Array.isArray(detail.menus) || !Array.isArray(detail.assetAccesses)) throw new Error('Role permissions unavailable')
       const menus = filterMenus(detail.menus)
-      const groups = buildGlobalRoleMenuGroups(menus, userMenus)
+      const groups = buildMenuGroups(menus, userMenus)
       const input = cleanRoleAssetPermissions({
         menus, assetAccesses: detail.assetAccesses, assetTypes,
         menuGroups: groups,
@@ -135,7 +218,7 @@ export function useGlobalRolePermissions() {
     try {
       const userMenus = await loadUserMenus()
       if (current !== sequence || !initialized.value) return undefined
-      const groups = buildGlobalRoleMenuGroups(sourceMenus, userMenus)
+      const groups = buildMenuGroups(sourceMenus, userMenus)
       if (globalRoleMenuScopeFingerprint(groups) !== fingerprint) {
         scopeChanged.value = true
         return undefined
@@ -156,5 +239,20 @@ export function useGlobalRolePermissions() {
   watch(() => route.params.id, load, { immediate: true, flush: 'sync' })
   onScopeDispose(() => { sequence++; initialized.value = false })
   const canSave = computed(() => initialized.value && !scopeChanged.value && !validating.value)
-  return { editor, columns, loading, validating, initialized, loadError, scopeChanged, canSave, load, onSave, isNoCommunity }
+  return {
+    editor,
+    columns,
+    loading,
+    validating,
+    initialized,
+    loadError,
+    scopeChanged,
+    canSave,
+    load,
+    onSave,
+    isNoCommunity,
+    activeGroupKey,
+    groupOptions,
+    showGroupSegmented,
+  }
 }

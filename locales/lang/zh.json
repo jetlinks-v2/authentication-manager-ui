@@ -17,11 +17,19 @@
       "hideBlock": "隐藏「{name}」"
     },
     "blocks": {
+      "subscribedApps": "已订阅的应用",
       "activity": "告警趋势",
       "setup": "开始使用",
       "quickLinks": "快速链接",
       "templateStart": "模板中心",
       "space": "空间"
+    },
+    "subscribedApps": {
+      "title": "已订阅的应用",
+      "roleManage": "角色管理",
+      "loadFailed": "模块入口加载失败，请重试",
+      "retry": "重试",
+      "openInNewTab": "在新标签页打开 {name}"
     },
     "hero": {
       "setupProgress": "开始使用 {done} / {total}",
@@ -4138,5 +4146,10 @@
   "Department.org.product": "产品",
   "Department.org.device": "设备",
   "packages.ProjectHome.bandwidthLimit": "速率上限",
-  "packages.ProjectHome.unlimitedBandwidth": "不限速"
+  "packages.ProjectHome.unlimitedBandwidth": "不限速",
+  "Role.globalPermissions.projectPlatform": "项目平台",
+  "Role.globalPermissions.groupSwitch": "权限归属分组",
+  "MenuSetting.appFilter.ariaLabel": "按行业模块筛选应用菜单",
+  "MenuSetting.appFilter.all": "全部",
+  "MenuSetting.appFilter.ungrouped": "其他应用"
 }

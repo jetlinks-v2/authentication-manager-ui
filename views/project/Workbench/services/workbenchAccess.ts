@@ -40,6 +40,7 @@ export interface WorkbenchAccess {
   canViewInspection: boolean
   canViewActivity: boolean
   canViewUsage: boolean
+  canViewSubscribedApps: boolean
   canViewTemplateCatalog: boolean
   canViewTemplateStart: boolean
   setupSteps: WorkbenchSetupStepDefinition[]
@@ -145,6 +146,9 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
   const canViewUsage = menuReady
     && shouldShowWorkbenchUsage(context)
     && granted(WORKBENCH_TARGETS.usage)
+  const canViewSubscribedApps = menuReady
+    && context.isProjectRuntime
+    && !context.isApplicationRuntime
 
   const canViewTemplateCatalog = context.hasMarketplaceService && (canAddDevice || canAddVisualScene)
   const canViewTemplateMore = WORKBENCH_TEMPLATE_EXTRA_LINKS.some(link => granted(link.target))
@@ -172,6 +176,7 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
     canViewInspection,
     canViewActivity: canViewAlarms,
     canViewUsage,
+    canViewSubscribedApps,
     canViewTemplateCatalog,
     canViewTemplateStart,
     setupSteps,

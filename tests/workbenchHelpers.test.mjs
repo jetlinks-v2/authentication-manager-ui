@@ -53,13 +53,13 @@ const { WORKBENCH_TARGETS } = constantsMod
 test('parseWorkbenchPreferences 过滤非法键与已移除的 application 并保留显式 boolean（支持默认隐藏块开启）', () => {
   const raw = JSON.stringify({
     version: 1,
-    hiddenBlocks: { act: false, space: true, mobile: true, bogus: false },
+    hiddenBlocks: { act: false, space: true, subscribedApps: true, mobile: true, bogus: false },
     quickLinkIds: ['space', 'devices', 'space', ''],
     completedSteps: { space: true, vision: false, knowledge: true, inspection: false, application: false, bogus: true },
   })
 
   const parsed = parseWorkbenchPreferences(raw)
-  assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true })
+  assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true, subscribedApps: true })
   assert.deepEqual(parsed.quickLinkIds, ['space', 'devices'])
   assert.deepEqual(parsed.completedSteps, { space: true, vision: false, knowledge: true, inspection: false })
 
@@ -522,6 +522,7 @@ test('工作台只依赖本模块和公共能力，不静态引入其他业务�
   const files = [
     'index.vue',
     'constants.ts',
+    'components/WorkbenchSubscribedAppsCard.vue',
     'components/WorkbenchTemplateStartCard.vue',
     'components/WorkbenchAlarmCard.vue',
     'services/workbenchAccess.ts',
@@ -536,4 +537,23 @@ test('工作台只依赖本模块和公共能力，不静态引入其他业务�
     const content = readFileSync(resolve(src, file), 'utf8')
     assert.equal(/@(?!authentication-manager-ui\/)[a-z0-9-]+-ui\//.test(content), false, `${file} must not statically import other business modules`)
   }
+})
+
+test('resolveWorkbenchAccess 仅在项目运行态且菜单就绪时开放已订阅应用挂件探测', () => {
+  const base = {
+    isPrivate: false,
+    isProjectRuntime: true,
+    isApplicationRuntime: false,
+    projectCode: 'proj-01',
+    isAdmin: false,
+    isSuperAdmin: false,
+    menuReady: true,
+    grantedCodes: new Set([]),
+    hasPermission: () => false,
+    hasMarketplaceService: false,
+  }
+  assert.equal(resolveWorkbenchAccess(base).canViewSubscribedApps, true)
+  assert.equal(resolveWorkbenchAccess({ ...base, menuReady: false }).canViewSubscribedApps, false)
+  assert.equal(resolveWorkbenchAccess({ ...base, isProjectRuntime: false }).canViewSubscribedApps, false)
+  assert.equal(resolveWorkbenchAccess({ ...base, isApplicationRuntime: true }).canViewSubscribedApps, false)
 })

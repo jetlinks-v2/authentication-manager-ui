@@ -1,5 +1,5 @@
 import { cloneDeep } from 'lodash-es'
-import { flattenMenus } from './utils'
+import { flattenMenus, normalizeMenuAppId } from './utils'
 import type { MenuDrafts, MenuNode, MenuRecord } from './utils'
 
 export interface MenuDrop {
@@ -8,10 +8,15 @@ export interface MenuDrop {
   placement: 'inside' | 'before' | 'after'
 }
 
-const findNode = (tree: MenuNode[], id: string): MenuNode | undefined => {
+const findNodeWithEffectiveAppId = (
+  tree: MenuNode[],
+  id: string,
+  inheritedAppId = '',
+): { node: MenuNode; effectiveAppId: string } | undefined => {
   for (const node of tree) {
-    if (node.id === id) return node
-    const child = findNode(node.children || [], id)
+    const effectiveAppId = normalizeMenuAppId(node.appId) || inheritedAppId
+    if (node.id === id) return { node, effectiveAppId }
+    const child = findNodeWithEffectiveAppId(node.children || [], id, effectiveAppId)
     if (child) return child
   }
 }
@@ -23,7 +28,7 @@ export const selectMenu = (tree: MenuNode[], id: string, selected: boolean): Men
     node.options = { ...node.options, show: value }
     node.children?.forEach(child => setSelected(child, value))
   }
-  const target = findNode(result, id)
+  const target = findNodeWithEffectiveAppId(result, id)?.node
   if (target) setSelected(target, selected)
   const restoreParents = (nodes: MenuNode[]): boolean => {
     let shown = false
@@ -44,9 +49,12 @@ export const selectMenu = (tree: MenuNode[], id: string, selected: boolean): Men
 /** 拖拽显式更新父级；未移动的跨 owner 根节点继续保留原始父级引用。 */
 export const moveMenu = (tree: MenuNode[], drop: MenuDrop): MenuNode[] => {
   const result = cloneDeep(tree)
-  const dragged = findNode(result, drop.dragId)
-  const target = findNode(result, drop.targetId)
-  if (!dragged || !target || dragged.owner !== target.owner || findNode([dragged], target.id)) return result
+  const draggedEntry = findNodeWithEffectiveAppId(result, drop.dragId)
+  const targetEntry = findNodeWithEffectiveAppId(result, drop.targetId)
+  const dragged = draggedEntry?.node
+  const target = targetEntry?.node
+  if (!dragged || !target || dragged.owner !== target.owner || findNodeWithEffectiveAppId([dragged], target.id)) return result
+  if (dragged.owner === 'app' && draggedEntry.effectiveAppId !== targetEntry.effectiveAppId) return result
   const remove = (nodes: MenuNode[]): boolean => {
     const index = nodes.findIndex(node => node.id === dragged.id)
     if (index >= 0) { nodes.splice(index, 1); return true }

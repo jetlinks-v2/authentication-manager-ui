@@ -167,6 +167,7 @@ export const WORKBENCH_DEFAULT_HIDDEN_BLOCKS: Readonly<Partial<Record<WorkbenchH
 }
 
 export const WORKBENCH_HIDEABLE_BLOCKS: readonly WorkbenchHideableBlockDefinition[] = [
+  { key: 'subscribedApps', labelKey: 'projectWorkbench.blocks.subscribedApps' },
   { key: 'templateStart', labelKey: 'projectWorkbench.blocks.templateStart' },
   { key: 'space', labelKey: 'projectWorkbench.blocks.space' },
   { key: 'act', labelKey: 'projectWorkbench.blocks.activity' },

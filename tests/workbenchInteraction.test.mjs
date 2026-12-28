@@ -56,6 +56,10 @@ async function mountWorkbench({
     fetchWorkbenchInspectionPlanCount: async () => 1,
     fetchWorkbenchPeopleStatus: async () => 'complete',
     fetchWorkbenchNotices: async () => ({ unreadTotal: 0, tabs: [] }),
+    fetchWorkbenchSubscribedAppIds: async () => {
+      calls.push('subscribed-apps')
+      return []
+    },
     fetchWorkbenchMarketplaceDevices: async () => {
       calls.push('device-template')
       return page(['温湿度传感器', '智能电表'].map((name, i) => ({ id: 'device-' + i, name })))
@@ -80,7 +84,22 @@ async function mountWorkbench({
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => write }) },
-    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => project.code, isProjectRuntime: () => true, isApplicationRuntime: () => false },
+    '@jetlinks-web-core/utils/project-runtime': {
+      getProjectCodeFromLocation: () => project.code,
+      isProjectRuntime: () => true,
+      isApplicationRuntime: () => false,
+      createModuleAppRuntimeHref: (appId, path = '/', code = project.code) => `/app/${code}/${appId}/#${path}`,
+    },
+    '@jetlinks-web-core/layout/runtime/subscribedModules': {
+      listSubscribedAppMetas: () => [
+        { moduleName: 'fire-control-saas-ui', priority: 10, meta: { appId: 'fire-control', nameKey: 'fire.name', descKey: 'fire.desc', fallbackName: '智慧消防', accent: 'danger', sortIndex: 10 } },
+        { moduleName: 'jetlinks-smart-park-ui', priority: -100, meta: { appId: 'smart-park', nameKey: 'park.name', descKey: 'park.desc', fallbackName: '智慧园区', accent: 'info', sortIndex: 20 } },
+        { moduleName: 'jetlinks-eldercare-ui', priority: -100, meta: { appId: 'eldercare', nameKey: 'elder.name', descKey: 'elder.desc', fallbackName: '智慧养老', accent: 'warning', sortIndex: 30 } },
+        { moduleName: 'property-base-ui', priority: -100, meta: { appId: 'property-base', nameKey: 'prop.name', descKey: 'prop.desc', fallbackName: '智慧物业', accent: 'success', sortIndex: 40 } },
+      ],
+      resolveSubscribedAppName: meta => meta.fallbackName || meta.appId,
+      resolveSubscribedAppDesc: meta => ({ 'fire.desc': '消控室值守与巡检', 'park.desc': '招商与园区运营' }[meta.descKey] || ''),
+    },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
     '@authentication-manager-ui/visDashboard/Base/Saas/useSaasRecent': {
       useSaasRecent: () => ({ rows: { value: recent }, open: item => jumps.push(item.id) }),
@@ -89,13 +108,14 @@ async function mountWorkbench({
     'vue-router': { useRoute: () => ({ fullPath: '/workbench' }) },
     '../services/workbenchData.service': { ...service, ...overrides },
     '@jetlinks-web/components': { AIcon: () => h('span') },
+    '@jetlinks-web-core/components': { AIcon: () => h('span') },
     '@jetlinks-web-core/components/Echarts': ({ option }) => h('div', { class: 'test-trend-chart', option }),
     '@jetlinks-web-core/components/IconValue': { IconValueView: () => h('span') },
   }
   const load = createComponentLoader(stubs)
   for (const name of ['Card', 'Collapse', 'ListRow', 'StateView', 'MetricStrip', 'SpaceTreeIllustration',
     'TemplateRail', 'TemplateStartCard', 'Hero', 'AlarmCard', 'ActivityCard', 'DeviceCard', 'SpaceCard', 'SetupCard',
-    'NoticesCard', 'QuickLinksCard', 'CustomizePanel']) {
+    'SubscribedAppsCard', 'NoticesCard', 'QuickLinksCard', 'CustomizePanel']) {
     const file = 'Workbench' + name + '.vue'
     const component = load(workbenchFile('components/' + file))
     stubs['./' + file] = stubs['./components/' + file] = component
@@ -104,6 +124,8 @@ async function mountWorkbench({
   const app = renderer.createApp(load(workbenchFile('index.vue')).default)
   app.use(createI18n({ legacy: false, locale: 'zh', messages: { zh } }))
   for (const name of ['a-tooltip', 'a-popover', 'a-skeleton', 'a-switch']) app.component(name, slot)
+  app.component('a-alert', (props, { slots }) => h('div', { class: 'test-alert', type: props.type }, [props.message, slots.action?.()]))
+  app.component('a-button', (props, { slots }) => h('button', { onClick: props.onClick }, slots.default?.()))
   app.mount(root)
   await flush()
   const byClass = name => walk(root, node => node.props.class?.split(' ').includes(name))
@@ -388,6 +410,13 @@ function loadDataService(post, queryAiScenesNoPaging) {
       } },
     },
     '@jetlinks-web-core/api/account/center': {},
+    '@jetlinks-web-core/api/system/menu': {
+      getOwnMenuThree: async (data, scope, cfg) => post('/menu/user-own/tree', data, { scope, ...cfg }),
+      readOwnMenuTree: resp => resp.result || [],
+    },
+    '@jetlinks-web-core/layout/runtime/subscribedModules': {
+      collectAuthorizedModuleAppIds: menus => new Set((menus || []).filter(m => m.owner === 'app' && m.appId).map(m => m.appId)),
+    },
     '@jetlinks-web-core/api/account/notificationRecord': { queryLevel: async () => [] },
     '@jetlinks-web-core/api/account/notificationSubscription': {},
     '@jetlinks-web-core/utils/components-registry': {},
@@ -515,4 +544,110 @@ test('仅设备权限时不渲染空间列，也不查询空间绑定，最近�
   const withSpaces = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
   assert.equal(spaceRequests, 1)
   assert.equal(withSpaces.items[0].spaceName, '—')
+})
+
+test('已订阅应用挂件在 0 模块时不渲染，隐藏时不发请求，1-4 模块自适应且按 system/Role 门控角色管理入口', async t => {
+  // 0 个可用模块：不渲染挂件
+  const zero = await mountWorkbench()
+  t.after(() => zero.app.unmount())
+  assert.equal(zero.byClass('wb2-sub-apps').length, 0)
+  assert.doesNotMatch(textContent(zero.root), /已订阅的应用/)
+
+  // 隐藏挂件：不发请求
+  let probeCalls = 0
+  const hidden = await mountWorkbench({
+    hiddenBlocks: { subscribedApps: true },
+    overrides: {
+      fetchWorkbenchSubscribedAppIds: async () => {
+        probeCalls += 1
+        return ['fire-control']
+      },
+    },
+  })
+  t.after(() => hidden.app.unmount())
+  assert.equal(probeCalls, 0)
+  assert.equal(hidden.byClass('wb2-sub-apps').length, 0)
+
+  // 4 个可用模块且具备 system/Role 菜单：置于右侧栏首位、原生 target=_blank 链接、不暴露 appId 文本、可见「角色管理」
+  const four = await mountWorkbench({
+    menus: defaultMenus,
+    overrides: {
+      fetchWorkbenchSubscribedAppIds: async () => ['property-base', 'fire-control', 'eldercare', 'smart-park'],
+    },
+  })
+  t.after(() => four.app.unmount())
+  const sideCol = four.byClass('wb2-col--side')[0]
+  assert.match(textContent(sideCol.children[0]), /已订阅的应用/)
+  const links = walk(four.byClass('wb2-sub-apps')[0], node => node.type === 'a')
+  assert.deepEqual(links.map(link => link.props.href), [
+    '/app/p/fire-control/#/',
+    '/app/p/smart-park/#/',
+    '/app/p/eldercare/#/',
+    '/app/p/property-base/#/',
+  ])
+  for (const link of links) {
+    assert.equal(link.props.target, '_blank')
+    assert.equal(link.props.rel, 'noopener noreferrer')
+  }
+  assert.doesNotMatch(textContent(four.byClass('wb2-sub-apps')[0]), /fire-control|smart-park|eldercare|property-base/)
+  const roleButton = walk(sideCol.children[0], node => node.type === 'button' && textContent(node).includes('角色管理'))[0]
+  assert.ok(roleButton)
+  roleButton.props.onClick()
+  assert.deepEqual(four.jumps, [['system/Role', {}]])
+
+  // 无 system/Role 菜单的普通账号：不渲染「角色管理」入口，1 个模块使用单行横条展示定位文案
+  const member = await mountWorkbench({
+    menus: ['iot-user-device-list'],
+    overrides: {
+      fetchWorkbenchSubscribedAppIds: async () => ['fire-control'],
+    },
+  })
+  t.after(() => member.app.unmount())
+  const memberSide = member.byClass('wb2-col--side')[0]
+  assert.equal(walk(memberSide.children[0], node => node.type === 'button' && textContent(node).includes('角色管理')).length, 0)
+  assert.equal(member.byClass('wb2-sub-quick').length, 1)
+  assert.match(textContent(member.byClass('wb2-sub-quick')[0]), /消控室值守与巡检/)
+})
+
+test('已订阅应用探测失败不吞错伪装成无订阅，重试后恢复；切换项目中止迟到请求', async t => {
+  let attempts = 0
+  const errCase = await mountWorkbench({
+    overrides: {
+      fetchWorkbenchSubscribedAppIds: async () => {
+        if (++attempts === 1) throw new Error('network down')
+        return ['fire-control', 'smart-park']
+      },
+    },
+  })
+  t.after(() => errCase.app.unmount())
+  assert.equal(errCase.byClass('test-alert').length, 1)
+  walk(errCase.byClass('test-alert')[0], node => node.type === 'button')[0].props.onClick()
+  await flush()
+  assert.equal(attempts, 2)
+  assert.equal(errCase.byClass('wb2-sub-quick').length, 2)
+
+  // 切换项目时中止旧请求且忽略迟到响应
+  const project = reactive({ code: 'proj-a' })
+  let staleSignal
+  let resolveStale
+  const race = await mountWorkbench({
+    project,
+    overrides: {
+      fetchWorkbenchSubscribedAppIds: async signal => {
+        if (project.code === 'proj-a') {
+          staleSignal = signal
+          return new Promise(resolve => { resolveStale = resolve })
+        }
+        return ['eldercare']
+      },
+    },
+  })
+  t.after(() => race.app.unmount())
+  project.code = 'proj-b'
+  await flush()
+  assert.equal(staleSignal?.aborted, true)
+  resolveStale?.(['fire-control'])
+  await flush()
+  const links = walk(race.byClass('wb2-sub-apps')[0], node => node.type === 'a')
+  assert.deepEqual(links.map(link => link.props.href), ['/app/proj-b/eldercare/#/'])
 })

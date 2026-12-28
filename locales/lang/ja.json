@@ -17,11 +17,19 @@
       "hideBlock": "「{name}」を非表示"
     },
     "blocks": {
+      "subscribedApps": "契約済みアプリ",
       "activity": "アラーム推移",
       "setup": "はじめに",
       "quickLinks": "クイックリンク",
       "templateStart": "テンプレートセンター",
       "space": "スペース"
+    },
+    "subscribedApps": {
+      "title": "契約済みアプリ",
+      "roleManage": "ロール管理",
+      "loadFailed": "モジュールの読み込みに失敗しました",
+      "retry": "再試行",
+      "openInNewTab": "新しいタブで {name} を開く"
     },
     "hero": {
       "setupProgress": "はじめに {done} / {total}",
@@ -4196,5 +4204,10 @@
   "packages.ProjectHome.saasBillingNextExpiry": "更新後の有効期限（予定）：{date}",
   "packages.ProjectHome.saasBillingQuota": "利用枠",
   "packages.ProjectHome.saasBillingEnterprisePreview": "エンタープライズ版の利用枠の例",
-  "packages.ProjectHome.saasBillingUnlimited": "無制限"
+  "packages.ProjectHome.saasBillingUnlimited": "無制限",
+  "Role.globalPermissions.projectPlatform": "プロジェクト基盤",
+  "Role.globalPermissions.groupSwitch": "権限グループ切替",
+  "MenuSetting.appFilter.ariaLabel": "モジュール別にアプリメニューを絞り込む",
+  "MenuSetting.appFilter.all": "すべて",
+  "MenuSetting.appFilter.ungrouped": "その他アプリ"
 }

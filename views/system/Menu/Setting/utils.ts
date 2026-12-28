@@ -4,12 +4,24 @@ import { messageSubscribe, USER_CENTER_MENU_CODE } from '@jetlinks-web-core/util
 
 export const MENU_OWNERS = ['iot', 'app'] as const
 export type MenuOwner = typeof MENU_OWNERS[number]
+export const APP_MENU_FILTER_ALL = '__all__'
+export const APP_MENU_FILTER_UNGROUPED = '__ungrouped__'
 export interface MenuRecord extends MenuDefinition { id: string }
 export interface MenuNode extends MenuRecord { key: string; owner: MenuOwner; children?: MenuNode[] }
 export type MenuDrafts = Record<MenuOwner, MenuNode[]>
 export type MenuPayloads = Record<MenuOwner, MenuRecord[]>
+export interface AppMenuGroupSummary {
+  key: string
+  appId?: string
+  count: number
+}
 export const isMenuOwner = (owner: string): owner is MenuOwner => owner === 'iot' || owner === 'app'
 const normalizeOwner = (owner?: string | null) => owner || 'iot'
+export const normalizeMenuAppId = (appId?: string | null): string | undefined => {
+  if (typeof appId !== 'string') return undefined
+  const trimmed = appId.trim()
+  return trimmed || undefined
+}
 
 /** 只补齐缺失的 ID、父级与 owner，不根据父节点覆盖子节点归属。 */
 export const flattenMenus = (menus: MenuDefinition[], parentId: string | null = null): MenuRecord[] =>
@@ -58,8 +70,14 @@ export const createMenuDrafts = (base: MenuDefinition[], saved: MenuDefinition[]
   }
   for (const menu of flattenMenus(saved)) {
     const local = configured.get(menu.id)
-    merged.set(menu.id, { ...local, ...menu, owner: local?.owner ?? menu.owner,
-      options: { ...local?.options, ...menu.options, show: menu.options?.show !== false } })
+    const resolvedAppId = normalizeMenuAppId(local?.appId) ?? normalizeMenuAppId(menu.appId)
+    merged.set(menu.id, {
+      ...local,
+      ...menu,
+      owner: local?.owner ?? menu.owner,
+      ...(resolvedAppId !== undefined ? { appId: resolvedAppId } : {}),
+      options: { ...local?.options, ...menu.options, show: menu.options?.show !== false },
+    })
   }
   const hiddenCodes = new Set([USER_CENTER_MENU_CODE, messageSubscribe])
   const isHidden = (menu: MenuRecord): boolean => {
@@ -111,11 +129,77 @@ export const synchronizeMenuDefinitions = (drafts: MenuDrafts, base: MenuDefinit
       buttons.set(button.id, { ...button, ...existing,
         permissions: mergePermissions(existing?.permissions, button.permissions) })
     }
+    const syncedAppId = normalizeMenuAppId(local?.appId) ?? normalizeMenuAppId(menu.appId)
     return { ...cloneDeep(menu), buttons: [...buttons.values()],
+      ...(syncedAppId !== undefined ? { appId: syncedAppId } : {}),
       permissions: mergePermissions(menu.permissions, local?.permissions).filter(({ permission }) => !removedPermissions.has(permission)),
       assetTypes: [...new Set([...(menu.assetTypes || []), ...(local?.assetTypes || [])])].filter(type => !removedAssets.has(type)),
       ...(menu.assetType && removedAssets.has(menu.assetType) && { assetType: null }),
       children: sync(menu.children || []) }
   })
   return { iot: sync(drafts.iot), app: sync(drafts.app) }
+}
+
+/** 统计应用菜单树中按 appId 分布的分组与节点数，保留已知模块排序权重。 */
+export const collectAppMenuGroups = (
+  tree: MenuNode[],
+  orderedAppIds: string[] = [],
+): AppMenuGroupSummary[] => {
+  const counts = new Map<string, number>()
+  const visit = (nodes: MenuNode[], inheritedAppId?: string) => {
+    for (const node of nodes) {
+      const effectiveAppId = normalizeMenuAppId(node.appId) ?? inheritedAppId
+      const key = effectiveAppId ?? APP_MENU_FILTER_UNGROUPED
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+      if (node.children?.length) visit(node.children, effectiveAppId)
+    }
+  }
+  visit(tree)
+
+  const orderIndex = new Map(orderedAppIds.map((id, index) => [id, index]))
+  const appIds = [...counts.keys()]
+    .filter(key => key !== APP_MENU_FILTER_UNGROUPED)
+    .sort((left, right) => {
+      const leftOrder = orderIndex.get(left) ?? Number.MAX_SAFE_INTEGER
+      const rightOrder = orderIndex.get(right) ?? Number.MAX_SAFE_INTEGER
+      return leftOrder !== rightOrder ? leftOrder - rightOrder : left.localeCompare(right)
+    })
+
+  const groups: AppMenuGroupSummary[] = appIds.map(appId => ({
+    key: appId,
+    appId,
+    count: counts.get(appId) ?? 0,
+  }))
+
+  const ungroupedCount = counts.get(APP_MENU_FILTER_UNGROUPED) ?? 0
+  if (ungroupedCount > 0) {
+    groups.push({ key: APP_MENU_FILTER_UNGROUPED, count: ungroupedCount })
+  }
+
+  return groups
+}
+
+/** 按指定 appId 过滤展示树，仅用于渲染视图，不改变完整草稿中的其他模块节点。 */
+export const filterMenuTreeByAppId = (
+  tree: MenuNode[],
+  filterKey: string,
+): MenuNode[] => {
+  if (!filterKey || filterKey === APP_MENU_FILTER_ALL) return tree
+
+  const matches = (effectiveAppId?: string) => (
+    filterKey === APP_MENU_FILTER_UNGROUPED
+      ? !effectiveAppId
+      : effectiveAppId === filterKey
+  )
+
+  const visit = (nodes: MenuNode[], inheritedAppId?: string): MenuNode[] => nodes.flatMap(node => {
+    const effectiveAppId = normalizeMenuAppId(node.appId) ?? inheritedAppId
+    const children = visit(node.children || [], effectiveAppId)
+    if (matches(effectiveAppId) || children.length) {
+      return [{ ...node, children }]
+    }
+    return []
+  })
+
+  return visit(tree)
 }

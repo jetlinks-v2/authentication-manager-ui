@@ -17,11 +17,19 @@
       "hideBlock": "Hide \"{name}\""
     },
     "blocks": {
+      "subscribedApps": "Subscribed Apps",
       "activity": "Alarm Trend",
       "setup": "Getting Started",
       "quickLinks": "Quick Links",
       "templateStart": "Template Center",
       "space": "Spaces"
+    },
+    "subscribedApps": {
+      "title": "Subscribed Apps",
+      "roleManage": "Roles",
+      "loadFailed": "Failed to load subscribed modules",
+      "retry": "Retry",
+      "openInNewTab": "Open {name} in a new tab"
     },
     "hero": {
       "setupProgress": "Getting started {done} / {total}",
@@ -4184,5 +4192,10 @@
   "resourceDashboard.tenantDomain.uploaded": "Certificate uploaded",
   "resourceDashboard.tenantDomain.validateCname": "Verify DNS",
   "packages.ProjectHome.bandwidthLimit": "Rate limit",
-  "packages.ProjectHome.unlimitedBandwidth": "No rate limit"
+  "packages.ProjectHome.unlimitedBandwidth": "No rate limit",
+  "Role.globalPermissions.projectPlatform": "Project Platform",
+  "Role.globalPermissions.groupSwitch": "Permission scope groups",
+  "MenuSetting.appFilter.ariaLabel": "Filter application menus by module",
+  "MenuSetting.appFilter.all": "All",
+  "MenuSetting.appFilter.ungrouped": "Other Apps"
 }

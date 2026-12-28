@@ -30,6 +30,7 @@ export interface MenuDefinition extends MenuDataAccess {
   name?: string
   i18nName?: string
   owner?: string | null
+  appId?: string | null
   parentId?: string | null
   sortIndex?: number
   options?: { show?: boolean; [key: string]: unknown }

@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
 import { request } from '@jetlinks-web/core'
+import { getOwnMenuThree, readOwnMenuTree } from '@jetlinks-web-core/api/system/menu'
 import { getReceivedNoticeProviders } from '@jetlinks-web-core/api/account/center'
+import { collectAuthorizedModuleAppIds } from '@jetlinks-web-core/layout/runtime/subscribedModules'
 import { queryLevel } from '@jetlinks-web-core/api/account/notificationRecord'
 import {
   getTypeList_api,
@@ -962,4 +964,23 @@ export async function fetchWorkbenchMarketplaceScenes(
   const items = [...packages.values()].map(item => ({ ...item, installed: installed.has(item.id) }))
   items.sort((a, b) => Number(b.installed) - Number(a.installed))
   return { ...page, items, hasMore: page.total === null ? page.hasMore : items.length < page.total }
+}
+
+/**
+ * 探测当前项目下当前账号至少拥有 1 条可访问叶子菜单的行业模块 appId 列表。
+ *
+ * 显式禁用旧 `X-Asset-Scope: business_application` 头，按项目上下文查询 `owner = 'app'` 授权菜单树。
+ */
+export async function fetchWorkbenchSubscribedAppIds(signal?: AbortSignal): Promise<string[]> {
+  const response = await getOwnMenuThree(
+    {
+      paging: false,
+      terms: [{ column: 'owner', value: 'app' }],
+      sorts: [{ name: 'sortIndex', order: 'asc' }],
+    },
+    false,
+    signal ? { signal } : undefined,
+  )
+  const menus = readOwnMenuTree(response)
+  return [...collectAuthorizedModuleAppIds(menus)]
 }
