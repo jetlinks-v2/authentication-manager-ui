@@ -18,8 +18,9 @@
         <a-input v-model:value="draft.name" :maxlength="128" :placeholder="t('Department.organization.personNameExample')" />
       </a-form-item>
       <div class="person-form__contact">
-        <a-form-item name="telephone" :label="t('Department.person.telephone')">
-          <a-input v-model:value="draft.telephone" :maxlength="32" :placeholder="t('Department.organization.optional')" />
+        <a-form-item name="telephone" :label="t('Department.person.telephone')"
+          :rules="[{ validator: validateTelephone, transform: trim }]">
+          <a-input v-model:value="draft.telephone" type="tel" :maxlength="32" :placeholder="t('Department.organization.optional')" />
         </a-form-item>
         <a-form-item name="email" :label="t('Department.person.email')"
           :rules="[{ type: 'email', transform: trim, message: t('Department.person.emailInvalid') }]">
@@ -122,6 +123,16 @@ const organizationLabels = computed(() => new Map(
 watch(organizationNodes, (nodes) => {
   expandedOrganizations.value = nodes.filter(node => node.children?.length).map(node => node.id)
 }, { immediate: true })
+
+async function validateTelephone(_rule: unknown, value: string) {
+  // 修改其他资料时，不因未改动的历史号码阻止保存。
+  if (!value || value === props.person?.telephone?.trim()) return
+  const mobile = /^(?:(?:\+?86|0086)-?)?1[3-9]\d{9}$/
+  const landline = /^0[1-9]\d{1,2}-?[2-9]\d{6,7}$/
+  if (!mobile.test(value) && !landline.test(value)) {
+    throw new Error(t('Department.person.telephoneInvalid'))
+  }
+}
 
 function toPickerTree(organizations: PersonOrganization[]): NonNullable<TreeProps['treeData']> {
   return organizations.map(org => ({

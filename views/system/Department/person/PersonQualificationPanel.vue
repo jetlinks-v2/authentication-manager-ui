@@ -23,7 +23,7 @@
                     </a-flex>
                     <a-typography-text type="secondary">{{ validity(record) }}</a-typography-text>
                     <a-button type="link" size="small" class="qualification-details-button"
-                      :aria-expanded="openedRecordId === record.id" @click="toggleDetails(record.id)">
+                      aria-haspopup="dialog" @click="openDetails(record)">
                       {{ text('details', { count: record.attachments?.length ?? 0 }) }}
                     </a-button>
                   </a-flex>
@@ -54,33 +54,6 @@
                     </TableActionsItem>
                   </TableActions>
                 </a-flex>
-                <a-flex v-if="openedRecordId === record.id" vertical gap="small">
-                  <a-descriptions v-if="record.type || record.certificateNo || record.issuerName || record.description"
-                    size="small" :column="1">
-                    <a-descriptions-item v-if="record.type" :label="text('type')">
-                      {{ record.type }}
-                    </a-descriptions-item>
-                    <a-descriptions-item v-if="record.certificateNo" :label="text('certificateNo')">
-                      {{ record.certificateNo }}
-                    </a-descriptions-item>
-                    <a-descriptions-item v-if="record.issuerName" :label="text('issuerName')">
-                      {{ record.issuerName }}
-                    </a-descriptions-item>
-                    <a-descriptions-item v-if="record.description" :label="text('description')">
-                      {{ record.description }}
-                    </a-descriptions-item>
-                  </a-descriptions>
-                  <a-typography-text v-if="!record.attachments?.length" type="secondary">
-                    {{ text('noAttachments') }}
-                  </a-typography-text>
-                  <a-button v-for="file in record.attachments" :key="file.id" type="link" size="small"
-                    class="qualification-details-button" :loading="downloadingId === file.id"
-                    :disabled="Boolean(downloadingId)" :title="text('download', { name: file.name })"
-                    @click="download(file)">
-                    <AIcon type="DownloadOutlined" />
-                    {{ file.name }}
-                  </a-button>
-                </a-flex>
               </a-flex>
             </a-list-item>
           </template>
@@ -94,6 +67,36 @@
         </j-permission-button>
       </template>
     </a-flex>
+    <a-modal v-if="details" open centered :title="details.name" :width="720" :footer="null"
+      @cancel="details = undefined">
+      <a-flex vertical gap="middle">
+        <a-flex v-if="attachment" vertical align="center" gap="small" class="qualification-preview">
+          <a-alert v-if="previewFailed" type="warning" show-icon
+            :message="text('previewFailed', { name: attachment.name })" />
+          <a-image v-else-if="imageUrl" :key="imageUrl" :src="imageUrl" :alt="attachment.name"
+            width="100%" @error="previewFailed = true" />
+          <a-spin v-else />
+          <a-pagination v-if="details.attachments && details.attachments.length > 1"
+            v-model:current="attachmentPage" simple :page-size="1" :total="details.attachments.length" />
+        </a-flex>
+        <a-typography-text v-else type="secondary">{{ text('noAttachments') }}</a-typography-text>
+        <a-descriptions v-if="details.type || details.certificateNo || details.issuerName || details.description"
+          size="small" :column="1">
+          <a-descriptions-item v-if="details.type" :label="text('type')">
+            {{ details.type }}
+          </a-descriptions-item>
+          <a-descriptions-item v-if="details.certificateNo" :label="text('certificateNo')">
+            {{ details.certificateNo }}
+          </a-descriptions-item>
+          <a-descriptions-item v-if="details.issuerName" :label="text('issuerName')">
+            {{ details.issuerName }}
+          </a-descriptions-item>
+          <a-descriptions-item v-if="details.description" :label="text('description')">
+            {{ details.description }}
+          </a-descriptions-item>
+        </a-descriptions>
+      </a-flex>
+    </a-modal>
   </section>
 </template>
 
@@ -107,8 +110,8 @@ const emit = defineEmits<{ totalChange: [total: number] }>()
 const props = defineProps<{ personId: string; readOnly?: boolean }>()
 const {
   text, canSave, canDelete, names, records, page, pageSize, total, loading, loadError, writeError,
-  editor, openedRecordId, writing, downloadingId, retry, changePage, toggleDetails, openEditor, closeEditor,
-  save, changeRecord, status, validity, download,
+  editor, writing, retry, changePage, openEditor, closeEditor, save, changeRecord, status, validity,
+  openDetails, details, attachmentPage, attachment, imageUrl, previewFailed,
 } = usePersonQualifications(props.personId, () => props.readOnly === true)
 watch([total, loading], () => {
   if (!loading.value && !loadError.value) emit('totalChange', total.value)
@@ -128,6 +131,11 @@ defineExpose({ writing })
   min-width: 0;
   width: 100%;
   overflow-wrap: anywhere;
+}
+
+.qualification-preview :deep(img) {
+  max-height: 60vh;
+  object-fit: contain;
 }
 
 .qualification-details-button {

@@ -5,6 +5,7 @@ import test from 'node:test'
 import { transformSync } from 'esbuild'
 
 const require = createRequire(import.meta.url)
+const dayjs = require('dayjs')
 const source = new URL('../views/system/Department/person/usePersonQualificationForm.ts', import.meta.url)
 const compiled = transformSync(readFileSync(source, 'utf8'), { loader: 'ts', format: 'cjs' })
 const module = { exports: {} }
@@ -48,19 +49,63 @@ test('parallel upload events preserve each result and save just the file referen
   assert.deepEqual(uploads[0].attachments, [{ id: 'f-one', name: 'proof.pdf' }])
 })
 
-test('the date form validates the period and retains a stored date on a clear event', () => {
-  const dates = []
-  const form = usePersonQualificationForm({ name: 'Electrician', validFrom: 1000 }, draft => dates.push(draft))
-  form.changeDate('validFrom', null)
-  assert.equal(form.draft.validFrom.valueOf(), 1000)
-  const dayjs = require('dayjs')
-  form.changeDate('validTo', dayjs(999))
+test('editing a certificate preserves legacy details and validates changed dates against its original start', () => {
+  const saved = []
+  const record = {
+    name: 'Electrician', certificateNo: 'E1', type: 'Trade', issuerName: 'Board', description: 'Original',
+    validFrom: dayjs('2027-01-02 08:00').valueOf(), validTo: dayjs('2027-01-10 12:30').valueOf(),
+    attachments: [{ id: 'old', name: 'proof.pdf' }],
+  }
+  const form = usePersonQualificationForm(record, draft => saved.push(draft))
+  assert.equal(form.permanent.value, false)
+  form.changeExpiry(null)
+  assert.equal(form.draft.validTo.valueOf(), record.validTo)
+  form.changeExpiry(dayjs('2027-01-01'))
   form.submit()
   assert.equal(form.dateError.value, 'invalidPeriod')
-  assert.equal(dates.length, 0)
-  form.changeDate('validTo', dayjs(2000))
+  assert.equal(saved.length, 0)
+  form.changeExpiry(dayjs('2027-01-10'))
   form.submit()
-  assert.deepEqual([dates[0].validFrom, dates[0].validTo], [1000, 2000])
+  assert.deepEqual(saved[0], record)
+  form.changeExpiry(dayjs('2027-01-02'))
+  form.submit()
+  assert.deepEqual(saved[1], { ...record, validTo: dayjs('2027-01-02').endOf('day').valueOf() })
+})
+
+test('editing a certificate exposes and submits changed legacy fields and start date', () => {
+  const saved = []
+  const record = {
+    name: 'Electrician', type: 'Trade', issuerName: 'Board', description: 'Original',
+    validFrom: dayjs('2027-01-02 08:00').valueOf(), validTo: dayjs('2027-01-10 12:30').valueOf(),
+    attachments: [],
+  }
+  const form = usePersonQualificationForm(record, draft => saved.push(draft))
+  form.draft.type = 'Safety'
+  form.draft.issuerName = 'New Board'
+  form.draft.description = 'Updated'
+  form.changeStart(dayjs('2027-01-05'))
+  form.submit()
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].type, 'Safety')
+  assert.equal(saved[0].issuerName, 'New Board')
+  assert.equal(saved[0].description, 'Updated')
+  assert.equal(saved[0].validFrom, dayjs('2027-01-05').startOf('day').valueOf())
+})
+
+test('editing a permanent certificate preselects no expiry and requires a date when unchecked', () => {
+  const saved = []
+  const form = usePersonQualificationForm({ name: 'Electrician' }, draft => saved.push(draft))
+  assert.equal(form.permanent.value, true)
+  form.submit()
+  assert.equal('validTo' in saved[0], false)
+  form.permanent.value = false
+  form.submit()
+  assert.equal(form.dateError.value, 'expiryRequired')
+  assert.equal(saved.length, 1)
+  const day = dayjs('2027-01-05')
+  form.changeExpiry(day)
+  form.submit()
+  assert.equal(saved[1].validTo, day.endOf('day').valueOf())
 })
 
 test('new certificates require an expiry choice and never submit hidden legacy fields', () => {
@@ -70,8 +115,8 @@ test('new certificates require an expiry choice and never submit hidden legacy f
   form.submit()
   assert.equal(form.dateError.value, 'expiryRequired')
   assert.equal(saved.length, 0)
-  const day = require('dayjs')('2027-01-05')
-  form.changeDate('validTo', day)
+  const day = dayjs('2027-01-05')
+  form.changeExpiry(day)
   form.submit()
   const expected = { name: 'Certificate', certificateNo: '', attachments: [] }
   assert.deepEqual(saved[0], { ...expected, validTo: day.endOf('day').valueOf() })

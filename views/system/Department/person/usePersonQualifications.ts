@@ -2,12 +2,12 @@ import dayjs from 'dayjs'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
-import { downloadFileByUrl, onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import {
-  createPersonQualification, deletePersonQualification, downloadPersonQualificationAttachment,
-  queryPersonQualifications, updatePersonQualification,
-  type PersonQualification, type PersonQualificationAttachment, type PersonQualificationDraft,
+  createPersonQualification, deletePersonQualification, queryPersonQualifications,
+  readPersonQualificationAttachment, updatePersonQualification,
+  type PersonQualification, type PersonQualificationDraft,
 } from '@authentication-manager-ui/api/system/person'
 import { personPermissions } from './permissions'
 
@@ -27,9 +27,7 @@ export function usePersonQualifications(personId: string, readOnly: () => boolea
   const loadError = ref<string>()
   const writeError = ref<string>()
   const editor = ref<{ record?: PersonQualification }>()
-  const openedRecordId = ref<string>()
   const writing = ref(false)
-  const downloadingId = ref<string>()
   let disposed = false
   onScopeDispose(() => { disposed = true })
 
@@ -70,13 +68,37 @@ export function usePersonQualifications(personId: string, readOnly: () => boolea
   }
 
   function changePage(value: number) {
-    openedRecordId.value = undefined
+    details.value = undefined
     page.value = value
   }
 
-  function toggleDetails(id: string) {
-    openedRecordId.value = openedRecordId.value === id ? undefined : id
+  const details = ref<PersonQualification>()
+  const attachmentPage = ref(1)
+  const attachment = computed(() => details.value?.attachments?.[attachmentPage.value - 1])
+  const imageUrl = ref<string>()
+  const previewFailed = ref(false)
+
+  function openDetails(record: PersonQualification) {
+    attachmentPage.value = 1
+    details.value = record
   }
+
+  watch(attachment, async (file, _, onCleanup) => {
+    previewFailed.value = false
+    if (!file) return
+    const controller = new AbortController()
+    onCleanup(() => {
+      controller.abort()
+      if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
+      imageUrl.value = undefined
+    })
+    try {
+      const blob = await readPersonQualificationAttachment(file.id, controller.signal)
+      if (!controller.signal.aborted) imageUrl.value = URL.createObjectURL(blob)
+    } catch {
+      if (!controller.signal.aborted) previewFailed.value = true
+    }
+  })
 
   function openEditor(record?: PersonQualification) {
     if (!canSave.value || writing.value) return
@@ -86,7 +108,7 @@ export function usePersonQualifications(personId: string, readOnly: () => boolea
 
   const names = ref<string[]>([])
   watch(editor, async (current, _, onCleanup) => {
-    if (!current || current.record) return
+    if (!current) return
     const unique = new Set(records.value.map(item => item.name))
     names.value = [...unique]
     if (total.value <= records.value.length) return
@@ -157,24 +179,8 @@ export function usePersonQualifications(personId: string, readOnly: () => boolea
       deleting ? 'deleted' : 'voided',
     )
     if (!saved || disposed) return
-    if (deleting && openedRecordId.value === record.id) openedRecordId.value = undefined
+    if (deleting && details.value?.id === record.id) details.value = undefined
     retry()
-  }
-
-  async function download(file: PersonQualificationAttachment) {
-    if (downloadingId.value) return
-    downloadingId.value = file.id
-    try {
-      const blob = await downloadPersonQualificationAttachment(file.id)
-      if (disposed) return
-      const url = URL.createObjectURL(blob)
-      downloadFileByUrl(url, file.name)
-      setTimeout(() => URL.revokeObjectURL(url), 0)
-    } catch {
-      if (!disposed) onlyMessage(text('downloadFailed', { name: file.name }), 'error')
-    } finally {
-      if (!disposed) downloadingId.value = undefined
-    }
   }
 
   watch(canSave, allowed => { if (!allowed) closeEditor() })
@@ -200,7 +206,7 @@ export function usePersonQualifications(personId: string, readOnly: () => boolea
 
   return {
     text, canSave, canDelete, names, records, page, pageSize, total, loading, loadError, writeError,
-    editor, openedRecordId, writing, downloadingId, retry, changePage, toggleDetails, openEditor, closeEditor,
-    save, changeRecord, status, validity, download,
+    editor, writing, retry, changePage, openEditor, closeEditor, save, changeRecord, status, validity,
+    openDetails, details, attachmentPage, attachment, imageUrl, previewFailed,
   }
 }

@@ -82,6 +82,7 @@
           </template>
           <template #roleList="slotProps">
             <j-ellipsis>
+              <!-- The user management API returns direct role bindings only. -->
               {{
                 slotProps?.roleList
                     ?.map(formatRoleName)

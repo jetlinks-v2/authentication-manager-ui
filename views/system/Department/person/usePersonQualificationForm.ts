@@ -21,14 +21,21 @@ export function usePersonQualificationForm(
   record: PersonQualification | undefined,
   onSubmit: (draft: PersonQualificationDraft) => void,
 ) {
-  const draft = reactive({
+  const originalStart = record?.validFrom == null ? undefined : dayjs(record.validFrom)
+  const originalExpiry = record?.validTo == null ? undefined : dayjs(record.validTo)
+  const draft = reactive<{
+    name: string; certificateNo: string; type?: string; issuerName?: string; description?: string;
+    validFrom?: Dayjs; validTo?: Dayjs;
+  }>({
     name: record?.name ?? '',
-    type: record?.type ?? '',
     certificateNo: record?.certificateNo ?? '',
-    issuerName: record?.issuerName ?? '',
-    description: record?.description ?? '',
-    validFrom: record?.validFrom == null ? undefined : dayjs(record.validFrom),
-    validTo: record?.validTo == null ? undefined : dayjs(record.validTo),
+    ...(record ? {
+      type: record.type ?? '',
+      issuerName: record.issuerName ?? '',
+      description: record.description ?? '',
+    } : {}),
+    validFrom: originalStart,
+    validTo: originalExpiry,
   })
   const files = ref<FileItem[]>((record?.attachments ?? []).map(file => ({
     uid: file.id,
@@ -42,7 +49,7 @@ export function usePersonQualificationForm(
   }))
   const uploading = computed(() => files.value.some(file => file.status === 'uploading'))
   const uploadFailed = computed(() => !uploading.value && files.value.length !== attachments.value.length)
-  const permanent = ref(false)
+  const permanent = ref(!!record && record.validTo == null)
   const dateError = ref<string>()
   const customRequest = createFileUploadCustomRequest(false)
 
@@ -64,21 +71,26 @@ export function usePersonQualificationForm(
     files.value.splice(index, 1, file)
   }
 
-  function changeDate(field: 'validFrom' | 'validTo', value: Dayjs | string | null | undefined) {
-    // A null in the generic update is ignored. Keep pre-existing dates until a clear operation is supported.
-    const previous = record?.[field]
+  function changeExpiry(value: Dayjs | string | null | undefined) {
     const next = value ? dayjs(value) : undefined
-    draft[field] = next?.isValid() ? next : previous == null ? undefined : dayjs(previous)
+    // Keep the exact time on legacy certificates when the displayed date is unchanged.
+    draft.validTo = next?.isValid() && !originalExpiry?.isSame(next, 'day') ? next.endOf('day') : originalExpiry
+    dateError.value = undefined
+  }
+
+  function changeStart(value: Dayjs | string | null | undefined) {
+    const next = value ? dayjs(value) : undefined
+    draft.validFrom = !next ? undefined : next.isValid() && !originalStart?.isSame(next, 'day') ? next.startOf('day') : originalStart
     dateError.value = undefined
   }
 
   function submit() {
     const validFrom = draft.validFrom?.valueOf()
-    if (!record && !permanent.value && !draft.validTo) {
+    const validTo = permanent.value ? undefined : draft.validTo?.valueOf()
+    if (!permanent.value && validTo == null) {
       dateError.value = 'expiryRequired'
       return
     }
-    const validTo = record ? draft.validTo?.valueOf() : draft.validTo?.endOf('day').valueOf()
     if (validFrom != null && validTo != null && validTo < validFrom) {
       dateError.value = 'invalidPeriod'
       return
@@ -86,16 +98,20 @@ export function usePersonQualificationForm(
     if (uploading.value || uploadFailed.value) return
 
     // Normalize the platform's file response to references. Access URLs and access keys never enter the record.
+    const legacy = record ? {
+      ...(record.type != null ? { type: draft.type?.trim() ?? '' } : {}),
+      ...(record.issuerName != null ? { issuerName: draft.issuerName?.trim() ?? '' } : {}),
+      ...(record.description != null ? { description: draft.description?.trim() ?? '' } : {}),
+      ...(validFrom != null ? { validFrom } : record.validFrom != null ? { validFrom: undefined } : {}),
+    } : {}
     onSubmit({
       name: draft.name.trim(),
       certificateNo: draft.certificateNo.trim(),
-      ...(record ? {
-        type: draft.type.trim(), issuerName: draft.issuerName.trim(), description: draft.description.trim(), validFrom,
-      } : {}),
-      ...(!permanent.value && validTo != null ? { validTo } : {}),
+      ...legacy,
+      ...(validTo != null ? { validTo } : {}),
       attachments: attachments.value,
     })
   }
 
-  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeDate, submit }
+  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeStart, changeExpiry, submit }
 }
