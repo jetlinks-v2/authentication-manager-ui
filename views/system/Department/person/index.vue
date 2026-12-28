@@ -95,11 +95,12 @@
         <span v-else>-</span>
       </template>
       <template #accounts="person">
-        <a-space v-if="person.accounts?.length" size="small" wrap>
-          <a-tag v-for="account in person.accounts" :key="account.id" :color="account.status === 1 ? 'green' : undefined">
-            {{ t(account.status === 1 ? 'Department.organization.accountEnabled' : 'Department.organization.accountDisabled') }}
-          </a-tag>
-        </a-space>
+        <a-tooltip v-if="person.accounts?.length" :title="person.accounts.map(account => account.username).filter(Boolean).join('、')">
+          <span class="department-person__accounts">
+            <a-tag :color="person.accounts[0].status === 1 ? 'green' : undefined">{{ person.accounts[0].username || '-' }}</a-tag>
+            <a-tag v-if="person.accounts.length > 1">+{{ person.accounts.length - 1 }}</a-tag>
+          </span>
+        </a-tooltip>
         <span v-else>-</span>
       </template>
       <template #positionId="person">
@@ -338,4 +339,6 @@ small {
   display: block;
   color: var(--ant-text-color-secondary);
 }
+.department-person__accounts { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; }
+.department-person__accounts :deep(.ant-tag) { margin-inline-end: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

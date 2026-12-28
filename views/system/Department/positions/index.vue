@@ -234,8 +234,8 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
         </DepartmentToolbar>
       </template>
       <template #name="row">
-        <a-button type="link" class="position-name" @click="onJumpPage(row)">{{ row.name }}</a-button>
-        <div v-if="row.description" class="position-description">{{ row.description }}</div>
+        <a-button type="link" class="position-name" :title="row.name" @click="onJumpPage(row)">{{ row.name }}</a-button>
+        <div v-if="row.description" class="position-description" :title="row.description">{{ row.description }}</div>
       </template>
       <template #orgName="row">{{ row.orgName || '-' }}</template>
       <template #roles="slotProps">
@@ -276,6 +276,6 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </template>
 <style scoped lang="less">
 .position-table { flex: 0 1 auto; height: auto; }
-.position-name { padding: 0; height: auto; }
-.position-description { color: var(--ant-text-color-secondary); overflow-wrap: anywhere; }
+.position-name { display: block; max-width: 100%; padding: 0; height: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.position-description { max-width: 100%; color: var(--ant-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
