@@ -8,21 +8,21 @@ import {getUserList_api, queryRole_api} from "@authentication-manager-ui/api/sys
 export const ArrayToTree = (list: any[]): any[] => {
     const treeList: any[] = []
     // 所有项都使用对象存储起来
-    const map = {}
+    const map = new Map<string, (typeof list)[number]>()
 
     // 建立一个映射关系：通过id快速找到对应的元素
     list.forEach((item) => {
         if (!item.children) {
             item.children = []
         }
-        map[item.id] = item
+        map.set(item.id, item)
     })
 
     list.forEach((item) => {
         // 对于每一个元素来说，先找它的上级
         //    如果能找到，说明它有上级，则要把它添加到上级的children中去
         //    如果找不到，说明它没有上级，直接添加到 treeList
-        const parent = map[item.parentId]
+        const parent = map.get(item.parentId)
         // 如果存在则表示item不是最顶层的数据
         if (parent) {
             parent.children.push(item)
@@ -64,17 +64,16 @@ export const filterTree = (treeNode: TreeType[]) => {
     })
 }
 
-const assetPermissionLabels: Record<string, { zh: string; en: string; ja: string }> = {
-    read: { zh: '查看', en: 'View', ja: '閲覧' },
-    save: { zh: '编辑', en: 'Edit', ja: '編集' },
-    delete: { zh: '删除', en: 'Delete', ja: '削除' },
-    share: { zh: '共享', en: 'Share', ja: '共有' },
-}
+const assetPermissionLabels = new Map([
+    ['read', 'ButtonMange.index.544049-2'],
+    ['save', 'Department.person.edit'],
+    ['delete', 'Department.person.delete'],
+    ['share', 'Department.organization.share'],
+])
 
 export const localizeAssetPermission = (id?: string, fallback?: string): string => {
-    const lang = String(i18n.global.locale.value || 'zh').split(/[-_]/)[0] as 'zh' | 'en' | 'ja'
-    const entry = id ? assetPermissionLabels[id] : undefined
-    return entry?.[lang] || fallback || id || ''
+    const key = id && assetPermissionLabels.get(id)
+    return key ? i18n.global.t(key) : fallback || id || ''
 }
 
 // 用户
@@ -219,7 +218,6 @@ export const bindUserColumns = [
 
 // 请求数据
 export const requestFun = async (parentId: string, oParams: any, defaultParams: any) => {
-    console.log(parentId, oParams)
     if (parentId) {
         const params = {
             ...oParams,
@@ -232,6 +230,7 @@ export const requestFun = async (parentId: string, oParams: any, defaultParams: 
         return await getUserList_api(params)
     } else {
         return {
+            success: true,
             code: 200,
             result: {
                 data: [],

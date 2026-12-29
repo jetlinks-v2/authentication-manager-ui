@@ -82,7 +82,7 @@ function remove(id: string) {
 }
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .person-selection {
   display: flex;
   flex-wrap: wrap;

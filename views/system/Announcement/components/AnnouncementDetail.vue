@@ -64,6 +64,7 @@ const languagePanes = computed(() => {
 .announcement-detail-scroll {
   max-height: min(70dvh, 48rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 :deep(.ant-alert) {

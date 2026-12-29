@@ -47,7 +47,7 @@ export const openAnnouncementDetail = ({
   let handle: ModalHandle | undefined
   handle = Modal.info({
     class: 'announcement-notification-modal',
-    content: h(NotificationDetail, { data: payload }),
+    content: h(NotificationDetail, { data: payload, showTitle: true }),
     width: 900,
     closable: true,
     icon: null,

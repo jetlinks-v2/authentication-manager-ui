@@ -1,5 +1,5 @@
 <template>
-  <a-modal class="add-device-or-product-dialog-container" :title="$t('components.AddDeviceOrProductDialog.314014-0')" :width="1440" :maskClosable="false" @ok="confirm"
+  <a-modal class="add-device-or-product-dialog-container" :title="$t('components.AddDeviceOrProductDialog.314014-0')" width="min(960px, calc(100vw - 48px))" :maskClosable="false" @ok="confirm"
       :confirmLoading="loading" @cancel="cancel" open>
       <div class="batch-config">
           <a-space>
@@ -23,7 +23,7 @@
         <div>
           <TabsCard :options="typeOptions" v-model:activeKey="activeKey"/>
         </div>
-        <div style="color: rgba(0, 0, 0, 0.25)">
+        <div style="color: var(--text-color-secondary)">
           {{ $t('components.AddDeviceOrProductDialog.314014-1') }}
         </div>
       </div>
@@ -107,7 +107,7 @@ const confirm = async () => {
     const data = await typeRef.value?.getAllAssets().catch(() => loading.value = false);
     if(!data.length) {
       loading.value = false;
-      return onlyMessage($t('请选择数据'), 'warning');
+      return onlyMessage($t('components.AddDeviceOrProductDialog.314014-11'), 'warning');
     }
     params = data.map((item: any) => ({
         targetType: 'org',
@@ -122,7 +122,7 @@ const confirm = async () => {
     const data = await typeRef.value?.getOrgAssets().catch(() => loading.value = false);
     if(!data.length) {
       loading.value = false;
-      return onlyMessage($t('该组织下暂无可共享数据'), 'warning');
+      return onlyMessage($t('components.AddDeviceOrProductDialog.314014-12'), 'warning');
     }
     params = data.map((item: any) => ({
         targetType: 'org',
@@ -226,14 +226,14 @@ watch(() => activeKey.value, (val) => {
   h5 {
       padding: 0.75rem;
       padding-left: 1.5rem;
-      background-color: #f6f6f6;
+      background-color: var(--bg-hover);
       font-size: var(--fs-14);
   }
   .batch-config {
       padding: 0.5rem 1rem;
-      background: #F5F5F5;
+      background: var(--bg-hover);
       border-radius: 0.375rem;
-      border: 1px solid #CCCCCC;
+      border: 1px solid var(--line-strong);
       display: flex;
       align-items: center;
       justify-content: space-between;

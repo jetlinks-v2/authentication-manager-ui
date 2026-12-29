@@ -75,9 +75,9 @@ const options = computed(() => {
 
 <style scoped lang="less">
 .alert-info {
-    background: #f3f3f3;
+    background: var(--bg-hover);
     border-radius: 0.125rem;
     padding: 0.375rem;
-    color: rgba(0, 0, 0, 0.55);
+    color: var(--text-color-secondary);
 }
 </style>

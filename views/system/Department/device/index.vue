@@ -14,10 +14,14 @@
     </j-permission-button>
   </DefineEmptyCreate>
   <div v-bind="$attrs" class="product-container">
-      <j-pro-table
+      <a-alert v-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+        <template #action><a-button @click="tableRef?.reload()">{{ $t('Department.person.retry') }}</a-button></template>
+      </a-alert>
+      <j-pro-table @request-error="loadError = true"
         ref="tableRef"
         class="pro-table__no-padding"
-        :request="table.requestFun"
+        :body-style="{ padding: 0, background: 'transparent' }"
+          :request="requestPage"
         mode="TABLE"
         mode-value="TABLE"
         :gridColumn="2"
@@ -32,8 +36,10 @@
         :columns="displayColumns"
       >
         <template #emptyText>
-          <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-1')">
-          </CloudEmpty>
+          <div>
+            <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="queryParams?.terms" :search-name="$t('Department.index.945805-1')">
+            </CloudEmpty>
+          </div>
         </template>
         <template #headerLeftRender>
             <DepartmentToolbar>
@@ -115,24 +121,16 @@
         <template #spaceLabel="row">{{ row.spaceLabel || '-' }}</template>
         <template #organizationLabel="row">{{ row.organizationLabel || '-' }}</template>
         <template #action="slotProps">
-          <a-popover v-if="status === 'assigned' && matchingOwner([slotProps], parentId)" trigger="click" placement="bottomRight">
-            <a-button size="small" type="text" :aria-label="$t('Department.organization.moreActions', { name: slotProps.name })"><AIcon type="EllipsisOutlined" /></a-button>
-            <template #content>
-          <a-space direction="vertical" :size="4">
-            <j-permission-button
-              v-for="i in table.getActions(slotProps, 'table')"
-              :hasPermission="i.permission"
-              type="link"
-              :tooltip="i?.tooltip"
-              :pop-confirm="i.popConfirm"
-              @click="i.onClick"
-            >
-              <AIcon :type="i.icon"/>
-              {{ i.text }}
-            </j-permission-button>
-          </a-space>
-            </template>
-          </a-popover>
+          <TableActions v-if="status === 'assigned' && matchingOwner([slotProps], parentId)">
+            <TableActionsItem v-for="action in table.getActions(slotProps, 'table')" :key="action.key"
+              :common="action.key === 'edit'" :close-on-click="!action.popConfirm" v-slot="{ placement }">
+              <j-permission-button :has-permission="action.permission" type="link" :tooltip="action.tooltip"
+                :aria-label="action.text" :pop-confirm="action.popConfirm" @click="action.onClick">
+                <template #icon><AIcon :type="action.icon" /></template>
+                <template v-if="placement === 'more'">{{ action.text }}</template>
+              </j-permission-button>
+            </TableActionsItem>
+          </TableActions>
         </template>
       </j-pro-table>
 
@@ -171,6 +169,7 @@
 </template>
 
 <script setup lang="ts">
+import { useDepartmentTable } from '../hooks/useDepartmentTable'
 import type { ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
 import { createReusableTemplate } from '@vueuse/core'
@@ -192,7 +191,7 @@ import {intersection} from 'lodash-es';
 import type {dictType} from '../typings';
 import {useDepartmentStore} from '@jetlinks-web-core/store/department';
 import { useI18n } from 'vue-i18n';
-import { downloadFileByUrl } from '@jetlinks-web/utils';
+import { downloadFileByUrl } from '@jetlinks-web-core/utils';
 import { watch } from 'vue'
 import { useMenuStore } from '@jetlinks-web-core/store'
 import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
@@ -551,7 +550,7 @@ const handleBatchExport = () => {
   }).then((resp: any) => {
     const blob = new Blob([resp], {type: 'xlsx'});
     const url = URL.createObjectURL(blob);
-    downloadFileByUrl(url, '设备资产', 'xlsx');
+    downloadFileByUrl(url, $t('Department.organization.deviceAssets'), 'xlsx');
   })
 }
 watchEffect(() => {
@@ -567,8 +566,16 @@ watch(() => departmentStore.productId, (newVal) => {
 })
 
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
+const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(table.requestFun)
 </script>
 
-<style scoped>
+<style lang="less" scoped>
+.product-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
 .ownership-name { padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 </style>

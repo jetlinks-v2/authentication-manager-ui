@@ -28,13 +28,13 @@ const statusReasons: Record<number, string> = {
 /** HTTP 标准状态码按类别呈现；历史缺失或非法值保持中性。 */
 export const getHttpStatus = (value: unknown) => {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 100 || value > 599) {
-        return { label: '-', color: 'default', icon: 'QuestionCircleOutlined' };
+        return { label: '-', color: 'default' as const, icon: 'QuestionCircleOutlined' };
     }
     const color = value >= 500 ? 'error' : value >= 400 ? 'warning'
         : value >= 300 || value < 200 ? 'processing' : 'success';
     const icon = value >= 400 ? 'ExclamationCircleOutlined'
         : value >= 300 || value < 200 ? 'InfoCircleOutlined' : 'CheckCircleOutlined';
-    return { label: [value, statusReasons[value]].filter(Boolean).join(' '), color, icon };
+    return { label: [value, statusReasons[value]].filter(Boolean).join(' '), color, icon } as const;
 };
 
 /** 只接受真实时间戳，避免缺失数据被格式化成当前时间或 epoch。 */

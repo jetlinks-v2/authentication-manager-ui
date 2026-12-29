@@ -9,21 +9,22 @@
       <ApplicationRolePermissions v-else-if="application" :state="permissions" :show-asset-permissions="isNoCommunity" height="60vh" />
       <PermissionTree v-else ref="permissionTreeRef" :saving="loading" />
       <div class="role-bottom">
-        <a-button @click="goBack">
-          {{ $t('Api.index.558884-1') }}
-        </a-button>
-        <a-button
+        <j-permission-button
+            has-permission="system/Role:update"
             type="primary"
             :loading="loading"
             :disabled="!canSave"
             @click="clickSave"
-        >{{ $t('Permission.index.071527-1') }}</a-button>
+        >{{ $t('Permission.index.071527-1') }}</j-permission-button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Modal } from 'ant-design-vue'
+import { useI18n } from 'vue-i18n'
+import { useRegisterDetailLeaveGuard } from '@jetlinks-web-core/components'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import PermissionTree from '../components/PermissionTree.vue'
 import ApplicationRolePermissions from '@authentication-manager-ui/components/ApplicationRolePermissions/index.vue'
@@ -34,54 +35,45 @@ import { useRolePermission } from './useRolePermission'
 defineOptions({ name: 'RolePermission' })
 
 const props = defineProps({ application: { type: Object as PropType<ApplicationRoleDetail>, default: undefined } })
-const { permissionTreeRef, permissions, loading, canSave, clickSave, isNoCommunity, goBack } = useRolePermission(props)
+const { permissionTreeRef, permissions, loading, canSave, clickSave: save, isNoCommunity } = useRolePermission(props)
+const { t } = useI18n()
+const initialized = computed(() => props.application
+  ? permissions.initialized.value : permissionTreeRef.value?.initialized)
+const snapshot = () => JSON.stringify(props.application
+  ? permissions.editor.getSnapshot() : permissionTreeRef.value?.getSnapshot())
+let original: string | undefined
+watch(initialized, ready => {
+  if (ready) original = snapshot()
+}, { immediate: true, flush: 'sync' })
+
+async function clickSave() {
+  if (!canSave.value || loading.value) return
+  const submitted = snapshot()
+  // Application grants reload their authoritative snapshot after a successful save.
+  if (await save()) original = submitted
+}
+
+useRegisterDetailLeaveGuard(() => {
+  if (loading.value) return false
+  if (!initialized.value || original === snapshot()) return true
+  return new Promise<boolean>(resolve => Modal.confirm({
+    title: t('SystemList.discardChanges'),
+    onOk: () => resolve(true),
+    onCancel: () => resolve(false),
+  }))
+})
 </script>
 
 <style lang="less" scoped>
 .role-permiss-container {
   .card {
-    margin-bottom: 1.5rem;
-
-    h5 {
-      position: relative;
-      display: flex;
-      align-items: center;
-      margin-bottom: 1.25rem;
-      padding: 0.25rem 0 0.25rem 0.75rem;
-      font-weight: bold;
-      font-size: var(--fs-16);
-
-      &::before {
-        position: absolute;
-        top: 0.4375rem;
-        left: 0;
-        width: 0.25rem;
-        height: calc(100% - 0.875rem);
-        background-color: var(--jet-theme-primary, #1677FF);
-        border-radius: 0.125rem;
-        content: ' ';
-      }
-    }
-
-    .basic-form {
-      :deep(.ant-form-item-required) {
-        padding-right: 0.75rem;
-
-        &::before {
-          right: 0;
-        }
-      }
-      .ant-form-item {
-        display: block;
-        width: 60%;
-      }
-    }
+    margin-bottom: var(--space-6);
   }
 
   .role-bottom {
     margin-top: var(--space-4);
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
   }
 }
 </style>

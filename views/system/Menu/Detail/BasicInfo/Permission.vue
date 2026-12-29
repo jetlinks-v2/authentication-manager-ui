@@ -1,5 +1,8 @@
 <template>
   <div>
+    <a-alert v-if="treeFailed || assetsFailed" type="error" show-icon :message="$t('Permission.index.071527-3')">
+      <template #action><a-button size="small" @click="retry">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
     <a-form
       ref="formRef"
       :model="formModel"
@@ -13,7 +16,7 @@
             <AIcon
               type="QuestionCircleOutlined"
               class="img-style"
-              style="color: #a6a6a6"
+              style="color: var(--text-color-secondary)"
             />
           </a-tooltip>
         </template>
@@ -62,6 +65,7 @@
             :dropdown-style="{
               maxHeight: '25rem',
               overflow: 'auto',
+              overscrollBehavior: 'contain',
             }"
             :placeholder="$t('BasicInfo.Permission.040830-7')"
             multiple
@@ -97,6 +101,10 @@ import { isNoCommunity } from '@jetlinks-web-core/utils'
 import { buildMenuPermissionPayload, createMenuPermissionForm } from './permissionForm'
 import type { MenuPermissionSource } from './permissionForm'
 
+defineOptions({ name: 'MenuBasicPermission' })
+
+const treeFailed = ref(false)
+const assetsFailed = ref(false)
 const props = defineProps({
   value: {
     type: Object as PropType<MenuPermissionSource>,
@@ -123,19 +131,28 @@ watch(
 
 // 获取关联菜单
 const queryMenuTree = () => {
-  getMenuTree({ paging: false }).then((resp: { result: TreeSelectProps['treeData'] }) => {
+  treeFailed.value = false
+  getMenuTree({ paging: false }).then((resp: { success?: boolean; result: TreeSelectProps['treeData'] }) => {
+    if (resp.success === false || !Array.isArray(resp.result)) throw resp
     treeData.value = resp.result
-  })
+  }).catch(() => { treeFailed.value = true })
 }
 
 // 获取资产类型
 const queryAssetsType = () => {
+  assetsFailed.value = false
   getAssetsType().then((resp) => {
+    if (resp.success === false || !Array.isArray(resp.result)) throw resp
     assetsType.value = resp.result.map((item) => ({
       label: item.i18nName || item.name,
       value: item.id,
     }))
-  })
+  }).catch(() => { assetsFailed.value = true })
+}
+
+function retry() {
+  if (treeFailed.value) queryMenuTree()
+  if (assetsFailed.value) queryAssetsType()
 }
 
 // 模式间的资产和关联菜单互斥，切换时清空草稿，保存时再次按模式过滤。

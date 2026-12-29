@@ -6,6 +6,7 @@
             >
             <j-permission-button
                 type="text"
+                has-permission="system/Calendar:delete"
                 :disabled="rapidChecked"
                 :popConfirm="{
                     placement: 'bottomRight',
@@ -65,35 +66,36 @@
                 </a-space>
                 <div>
                     <a-button type="text" @click="reselect">{{ $t('CalendarRight.index.810845-8') }}</a-button>
-                    <a-button type="link" @click="rapid">{{ $t('CalendarRight.index.810845-9') }}</a-button>
+                    <a-button type="link" :disabled="!effectDays" @click="rapid">{{ $t('CalendarRight.index.810845-9') }}</a-button>
                 </div>
             </div>
         </div>
     </div>
 </template>
 
-<script setup>
-import { inject } from 'vue';
+<script setup lang="ts">
+import { inject, type Ref } from 'vue';
+import FullCalendar from '../FullCalendar/index.vue';
 import { clearAll } from '@authentication-manager-ui/api/system/calendar';
-import { onlyMessage } from '@jetlinks-web/utils';
+import { onlyMessage } from '@jetlinks-web-core/utils';
 import { useI18n } from 'vue-i18n';
 
-defineOptions({ name: 'Calendar' })
+defineOptions({ name: 'CalendarRight' })
 
 const { t: $t } = useI18n();
-const Calendar = ref();
+const Calendar = ref<InstanceType<typeof FullCalendar>>();
 const rapidChecked = ref(false);
-const rapidOn = inject('rapidOn');
+const rapidOn = inject<Ref<boolean>>('rapidOn', ref(false));
 const selectedDate = ref();
 const effectDays = ref();
 const effectMin = ref();
-const selectDate = (data) => {
+const selectDate = (data: { start: string; end: string; days: number }) => {
     selectedDate.value = data?.start + '~' + data?.end;
     effectDays.value = data?.days;
     effectMin.value = data?.days;
 };
 const reselect = () => {
-    Calendar.value.reselection();
+    Calendar.value?.reselection();
     selectedDate.value = '';
     effectDays.value = undefined;
     effectMin.value = undefined;
@@ -103,7 +105,7 @@ const resetRapid = () => {
     rapidChecked.value = false;
 };
 const rapid = () => {
-    Calendar.value.rapidAction(effectDays.value);
+    if (effectDays.value) Calendar.value?.rapidAction(effectDays.value);
 };
 const clearEvent = async () => {
     const res = await clearAll();
@@ -122,35 +124,54 @@ watch(
     },
 );
 </script>
-<style lang="less" scoped>
+<style scoped lang="less">
 .calendarRight {
+    display: flex;
+    flex-direction: column;
     height: 100%;
-
+    overflow: auto;
+    overscroll-behavior: contain;
 
     .tips {
         display: flex;
+        flex: none;
+        align-items: center;
         justify-content: space-between;
-        margin-bottom: 0.5rem;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
+        color: var(--text-color-secondary);
+        font-size: var(--fs-13);
     }
     .rapidAction {
         width: 100%;
-        margin-top: 0.625rem;
+        flex: none;
+        margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--line);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
         overflow: auto;
+        overscroll-behavior: contain;
         .rapidSwitch {
-            padding: 0.9375rem 0;
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-2);
+            color: var(--text-color-secondary);
+            font-size: var(--fs-13);
+            padding: var(--space-1) 0;
         }
         .rapidActionControl {
             display: flex;
             flex: 1;
-            background-color: rgb(239, 249, 254);
+            border-radius: var(--r-4);
+            background-color: var(--shell-accent-sky-bg);
             padding: 0.625rem;
             justify-content: space-around;
             gap: 1.25rem;
             overflow: auto;
+            overscroll-behavior: contain;
             white-space: nowrap;
         }
     }

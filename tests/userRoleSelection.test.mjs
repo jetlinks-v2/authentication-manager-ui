@@ -49,8 +49,15 @@ const { outputFiles } = await build({
         export const getRequestTenantDomain = () => sessionFixture.tenantDomain;`,
       '@jetlinks-web-core/utils': `import { sessionFixture } from '@jetlinks-web-core/store/user';
         export const getToken = () => sessionFixture.token;
+        export const downloadFileByUrl = () => {};
         export const onlyMessage = (text, type = 'success') => sessionFixture.messages.push([type, text]);
         export const filterSelectNode = (value, node, key) => node[key].includes(value);`,
+      '@jetlinks-web-core/components/ResponsiveToolbar': `import { defineComponent, h } from 'vue';
+        export default defineComponent({
+          setup: (_, { slots }) => () => h('div', { class: 'responsive-toolbar' }, [
+            slots.leading?.(), slots.search?.(), slots.actions?.(), slots.selection?.(), slots.default?.(),
+          ]),
+        });`,
       '@jetlinks-web-core/utils/consts': `export const isSubApp = false; export const isCloud = false; export const edgeDefaultUrl = '/edge';`,
       '@jetlinks-web-core/utils/deployment': `import { sessionFixture } from '@jetlinks-web-core/store/user';
         export const isPrivateDeployment = () => Boolean(sessionFixture.privateDeployment);`,
@@ -145,9 +152,9 @@ function mount(t, component, props = {}, validate = async () => {}) {
   const rootNode = { children: [] }
   const app = renderer.createApp(component, props)
   const passthrough = tag => defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => h(tag, attrs, slots.default?.()) })
-  for (const name of ['a-modal', 'a-row', 'a-col', 'a-input', 'a-input-password', 'a-spin', 'a-tooltip', 'a-flex', 'a-alert',
+  for (const name of ['a-modal', 'a-row', 'a-col', 'a-input', 'a-input-password', 'a-spin', 'a-skeleton', 'a-tooltip', 'a-flex', 'a-alert',
     'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
-    'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'j-badge-status', 'TableActions', 'TableActionsItem',
+    'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'j-badge-status', 'StatusTag', 'TableActions', 'TableActionsItem',
     'CloudEmpty', 'BatchImport', 'form-item-role', 'form-item-position']) app.component(name, passthrough(name))
   app.component('a-form-item', defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) =>
     () => h('a-form-item', attrs, [slots.label?.(), slots.default?.()]) }))
@@ -171,7 +178,7 @@ function mount(t, component, props = {}, validate = async () => {}) {
   }))
   app.component('j-pro-table', defineComponent({ setup: (_, { attrs, slots, expose }) => {
     expose({ reload() {} })
-    return () => h('table', attrs, [slots.headerRightRender?.(), h('role-cell', slots.roleList?.({ roleList: user.roleList }))])
+    return () => h('table', attrs, [slots.headerLeftRender?.(), slots.headerRightRender?.(), h('role-cell', slots.roleList?.({ roleList: user.roleList }))])
   } }))
   app.config.globalProperties.$t = key => key
   app.mount(rootNode)

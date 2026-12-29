@@ -13,95 +13,85 @@
     </j-permission-button>
   </DefineEmptyCreate>
   <div :key="parentId" class="authentication-system-list-page">
-    <FullPage>
-      <j-pro-table
-          v-if="show"
-          ref="tableRef"
-          class="pro-table__no-padding"
-          :columns="columns"
-          :scroll="{ x: 'max-content' }"
-          :request="handleSearch"
-          :params="queryParams"
-          :rowSelection="{
+    <a-alert v-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+      <template #action><a-button @click="tableRef?.reload()">{{ $t('Department.person.retry') }}</a-button></template>
+    </a-alert>
+    <j-pro-table @request-error="loadError = true"
+        ref="tableRef"
+        class="pro-table__no-padding"
+        :columns="columns"
+        :scroll="{ x: 'max-content' }"
+        :body-style="{ padding: 0, background: 'transparent' }"
+        :request="requestPage"
+        :params="queryParams"
+        :rowSelection="{
           selectedRowKeys: _selectedRowKeys,
           onSelect: onSelect,
           onSelectAll: onSelectAll,
           onSelectNone: cancelSelect,
         }"
-          mode="TABLE"
-      >
-        <template #emptyText>
-          <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-2')">
+        mode="TABLE"
+    >
+      <template #emptyText>
+        <div>
+          <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="queryParams?.terms" :search-name="$t('Department.index.945805-2')">
             <EmptyCreateButton />
           </CloudEmpty>
-        </template>
-        <template #headerLeftRender>
-            <a-flex gap="small" wrap="wrap" style="width: 100%; min-width: 0">
-
-                <ConditionFilter
-                    v-if="show"
-                    class="authentication-system-list-page__filter"
-                    noMargin
-                    target="category-user"
-                    :columns="columns"
-                    @change="handleParams"
-                    ref="searchRef"
-                />
-              <a-space wrap>
-                  <EmptyCreateButton />
-                <j-permission-button
-                    :hasPermission="`${permission}:bind-user`"
-                    @click="dialogVisible = true"
-                    :disabled="isShow"
-                >
-                  <AIcon type="PlusOutlined"/>
-                  {{ $t('user.index.252066-0') }}
-                </j-permission-button>
-                <j-permission-button
-                    :hasPermission="`${permission}:bind`"
-                    :popConfirm="{
-                    title: !isNoCommunity ? $t('device.index.988419-6') : $t('user.index.252066-1'),
-                    onConfirm: () => unBind(),
-                  }"
-                >
-                  <AIcon type="DisconnectOutlined"/>
-                  {{ $t('user.index.252066-2') }}
-                </j-permission-button>
-              </a-space>
-            </a-flex>
-        </template>
-        <!-- 职位列已屏蔽，保留原渲染。
-        <template #positions="slotProps">
-          {{ slotProps.positions?.filter(item => item.orgId === props.parentId)?.map(item => item.name).join(',') || $t('comm.table.empty') }}
-        </template>
-        -->
-        <template #roleList="slotProps">
-	        {{ formatRoleNames(slotProps.roleList) || $t('comm.table.empty') }}
-        </template>
-        <template #status="slotProps">
-          <j-badge-status
-              :status="slotProps.status"
-              :text="slotProps.status ? $t('user.index.252066-3') : $t('user.index.252066-4')"
-              :statusNames="{
-              1: 'success',
-              0: 'error',
-            }"
-          ></j-badge-status>
-        </template>
-        <template #action="slotProps">
-          <j-permission-button
-              type="link"
-              :hasPermission="`${permission}:bind`"
+        </div>
+      </template>
+      <template #headerLeftRender>
+        <DepartmentToolbar>
+          <ConditionFilter class="department-toolbar-search" no-margin target="category-user"
+            :columns="columns" @change="handleParams" />
+          <template #actions>
+            <EmptyCreateButton />
+            <j-permission-button :hasPermission="`${permission}:bind-user`" :disabled="isShow"
+              @click="dialogVisible = true">
+              <AIcon type="PlusOutlined"/>
+              {{ $t('user.index.252066-0') }}
+            </j-permission-button>
+            <j-permission-button :hasPermission="`${permission}:bind`" :disabled="!_selectedRowKeys.length || loadError"
               :popConfirm="{
                 title: !isNoCommunity ? $t('device.index.988419-6') : $t('user.index.252066-1'),
-                onConfirm: () => unBind(slotProps),
-              }"
-          >
-            <AIcon type="DisconnectOutlined"/>
-          </j-permission-button>
-        </template>
-      </j-pro-table>
-    </FullPage>
+                onConfirm: () => unBind(),
+              }">
+              <AIcon type="DisconnectOutlined"/>
+              {{ $t('user.index.252066-2') }}
+            </j-permission-button>
+          </template>
+        </DepartmentToolbar>
+      </template>
+      <!-- 职位列已屏蔽，保留原渲染。
+      <template #positions="slotProps">
+        {{ slotProps.positions?.filter(item => item.orgId === props.parentId)?.map(item => item.name).join(',') || $t('comm.table.empty') }}
+      </template>
+      -->
+      <template #roleList="slotProps">
+       {{ formatRoleNames(slotProps.roleList) || $t('comm.table.empty') }}
+      </template>
+      <template #status="slotProps">
+        <j-badge-status
+            :status="slotProps.status"
+            :text="slotProps.status ? $t('user.index.252066-3') : $t('user.index.252066-4')"
+            :statusNames="{
+            1: 'success',
+            0: 'error',
+          }"
+        ></j-badge-status>
+      </template>
+      <template #action="slotProps">
+        <j-permission-button
+            type="link"
+            :hasPermission="`${permission}:bind`"
+            :popConfirm="{
+              title: !isNoCommunity ? $t('device.index.988419-6') : $t('user.index.252066-1'),
+              onConfirm: () => unBind(slotProps),
+            }"
+        >
+          <AIcon type="DisconnectOutlined"/>
+        </j-permission-button>
+      </template>
+    </j-pro-table>
   </div>
   <AddBindUserDialog
       v-if="dialogVisible"
@@ -119,6 +109,8 @@
 </template>
 
 <script setup lang="ts">
+import DepartmentToolbar from '../components/DepartmentToolbar.vue'
+import { useDepartmentTable } from '../hooks/useDepartmentTable'
 import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
 
 import { createReusableTemplate } from '@vueuse/core'
@@ -127,7 +119,7 @@ import AddBindUserDialog from './components/AddBindUserDialog.vue'
 import {unBindUser_api} from '@authentication-manager-ui/api/system/department'
 import AddUserDialog from '../positions/Detail/AddUserDialog.vue'
 import {useColumns, requestFun} from '../util'
-import {onlyMessage} from '@jetlinks-web/utils'
+import {onlyMessage} from '@jetlinks-web-core/utils'
 import {useI18n} from 'vue-i18n';
 // import {useRouteQuery} from '@vueuse/router'
 import {isNoCommunity} from '@jetlinks-web-core/utils/utils';
@@ -155,10 +147,6 @@ const props = defineProps({
 const isShow = computed(() => {
   return !props.parentId
 })
-const show = ref(true)
-// 职位筛选路由联动已屏蔽，保留原查询参数。
-// const search = useRouteQuery('q')
-// const searchTarget = useRouteQuery('target')
 
 // 搜索参数
 const queryParams = ref<{ terms?: ConditionQueryTerm[] }>({})
@@ -167,10 +155,9 @@ const addUserDialogVisible = ref(false)
 
 // 表格
 const tableRef = ref<any>() // 表格实例
-const searchRef = ref<any>() // 表格实例
 const _selectedRowKeys = ref<string[]>([])
 
-const columns = ref(useColumns(props.parentId))
+const columns = computed(() => useColumns(props.parentId))
 
 // 刷新列表
 const refresh = () => {
@@ -185,6 +172,12 @@ const onSave = () => {
 const cancelSelect = () => {
   _selectedRowKeys.value = []
 }
+
+// The keyed table reloads itself. Selections and dialogs also belong to the old organization.
+watch(() => props.parentId, () => {
+  cancelSelect()
+  dialogVisible.value = addUserDialogVisible.value = false
+})
 
 // 选择
 const onSelect = (record: any, selected: boolean) => {
@@ -326,46 +319,6 @@ const unBind = (row?: any) => {
   })
 }
 
-/* 职位筛选路由联动已屏蔽，保留原处理函数及监听。
-const handleRouteQuery = (v) => {
-  const terms = [
-    {
-      terms: [{
-        column: 'positions',
-        termType: 'eq',
-        value: v
-      }, null, null],
-    },
-    {
-      terms: [null, null, null],
-    }
-  ]
-
-  if (v) {
-    search.value = encodeURI(JSON.stringify({terms}))
-    searchTarget.value = 'category-user'
-    setTimeout(() => {
-      show.value = true
-    })
-  } else {
-    show.value = true
-  }
-
-}
-
-watch(() => props.positionId, (v) => {
-  handleRouteQuery(v)
-}, {immediate: true})
-*/
-
-watch(
-    () => props.parentId,
-    () => {
-      refresh()
-      columns.value = useColumns(props.parentId)
-      searchRef.value?.reset?.()
-    },
-)
-
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
+const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(handleSearch)
 </script>

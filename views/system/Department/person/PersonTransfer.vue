@@ -1,12 +1,12 @@
 <template>
   <a-modal open :title="t('Department.person.transfer')" :confirm-loading="saving"
-    :ok-button-props="{ disabled: !selected }" :closable="!saving" :mask-closable="!saving"
+    :ok-button-props="{ disabled: !selected }" :closable="!saving" :maskClosable="false"
     @ok="submit" @cancel="!saving && emit('close')">
     <a-form layout="vertical" :disabled="saving">
-      <a-form-item v-if="canUseAccounts" :label="t('Department.person.transferSource')">
+      <a-form-item :label="t('Department.person.transferSource')">
         <a-radio-group v-model:value="source">
           <a-radio value="person">{{ t('Department.person.tab') }}</a-radio>
-          <a-radio value="user">{{ t('Department.person.systemUser') }}</a-radio>
+          <a-radio value="user" :disabled="!canUseAccounts">{{ t('Department.person.systemUser') }}</a-radio>
         </a-radio-group>
       </a-form-item>
       <a-form-item :label="t(source === 'user' ? 'Department.person.systemUser' : 'Department.person.tab')" required>

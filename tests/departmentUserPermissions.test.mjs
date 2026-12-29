@@ -65,12 +65,14 @@ test('the default people tab and assets follow the selected organization', () =>
 
 test('position details opens people management and allows an empty role selection', () => {
   const filename = new URL('../views/system/Department/positions/Detail/index.vue', import.meta.url)
+  const formFilename = new URL('../views/system/Department/positions/Detail/PositionForm.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
+  const { descriptor: formDescriptor } = parse(readFileSync(formFilename, 'utf8'))
   assert.match(descriptor.scriptSetup.content, /key: 'person'/)
-  assert.match(descriptor.scriptSetup.content, /formModel.roles \?\? \[\]/)
-  assert.match(descriptor.template.content, /:position-id="formModel.id"/)
+  assert.match(formDescriptor.scriptSetup.content, /formModel.roles \?\? \[\]/)
+  assert.match(descriptor.template.content, /:position-id="record\.id"/)
   assert.doesNotMatch(descriptor.template.content, /<User\b/)
-  assert.doesNotMatch(descriptor.template.content.match(/<a-form-item\s+name="roles"[^>]*>/)?.[0] ?? '', /required/)
+  assert.doesNotMatch(formDescriptor.template.content.match(/<a-form-item\s+name="roles"[^>]*>/)?.[0] ?? '', /required/)
 })
 
 test('people permissions separate reading, editing, deleting and account maintenance', () => {
@@ -96,7 +98,7 @@ test('the shared people list gates deletion separately and confirms the selected
   const filename = new URL('../views/system/Department/person/index.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(filename, 'utf8'))
   const template = descriptor.template.content
-  assert.match(template, /v-if="canDelete && person.departed"/)
+  assert.match(template, /v-if="person\.departed"/)
   assert.match(template, /:has-permission="personPermissions.delete"/)
   assert.match(template, /title: t\('Department.person.deleteConfirm', \{ name: person.name \}\)/)
   assert.match(template, /onConfirm: \(\) => removePerson\(person\)/)

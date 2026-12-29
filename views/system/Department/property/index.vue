@@ -9,7 +9,7 @@
     </template>
   </component>
   <CloudEmpty v-else :description="$t('property.index.675027-4')" />
-  <a-modal v-if="pendingAssignment" open :title="$t('Department.organization.choose')"
+  <a-modal :maskClosable="false" v-if="pendingAssignment" open :title="$t('Department.organization.choose')"
     :ok-button-props="{ disabled: !targetOrganization }" @ok="confirmAssignment" @cancel="pendingAssignment = undefined">
     <a-tree-select v-model:value="targetOrganization" :tree-data="organizations" tree-default-expand-all
       :field-names="{ label: 'name', value: 'id', children: 'children' }" show-search tree-node-filter-prop="name"

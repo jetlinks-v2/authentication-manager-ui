@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import {
   assignPerson, queryPersonByUser, queryPersons, searchPersonUserCandidates, type PersonQuery, type PersonScope,

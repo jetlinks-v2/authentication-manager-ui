@@ -17,7 +17,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { buildPersonQuery, type PersonQuery, type PersonScope } from '@authentication-manager-ui/api/system/person'
 import type { SheetFormat } from '@authentication-manager-ui/api/system/directoryImport'
 import { downloadSheet } from '../directoryFiles'

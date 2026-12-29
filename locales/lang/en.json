@@ -4197,5 +4197,9 @@
   "Role.globalPermissions.groupSwitch": "Permission scope groups",
   "MenuSetting.appFilter.ariaLabel": "Filter application menus by module",
   "MenuSetting.appFilter.all": "All",
-  "MenuSetting.appFilter.ungrouped": "Other Apps"
+  "MenuSetting.appFilter.ungrouped": "Other Apps",
+  "SystemList.discardChanges": "Discard unsaved changes?",
+  "Department.organization.deviceAssets": "Device assets",
+  "Department.organization.productAssets": "Product assets",
+  "Department.organization.share": "Share"
 }

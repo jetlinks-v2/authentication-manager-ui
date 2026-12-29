@@ -18,7 +18,13 @@ export const loadMenuSettings = async () => {
   // 个人中心不进入可选树；尚未写入时沿用初始化定义。
   const hasUserCenter = saved.some(menu => menu.code === USER_CENTER_MENU_DATA.code &&
     (!menu.owner || menu.owner === USER_CENTER_MENU_DATA.owner))
-  if (!hasUserCenter) saved.push(USER_CENTER_MENU_DATA)
+  if (!hasUserCenter) {
+    const { accessSupport } = USER_CENTER_MENU_DATA
+    if (accessSupport.value !== 'unsupported' && accessSupport.value !== 'support' && accessSupport.value !== 'indirect') {
+      throw new Error('Invalid user center access support')
+    }
+    saved.push({ ...USER_CENTER_MENU_DATA, accessSupport: { ...accessSupport, value: accessSupport.value } })
+  }
   return { ...createMenuDrafts(base, saved, definitions), base }
 }
 

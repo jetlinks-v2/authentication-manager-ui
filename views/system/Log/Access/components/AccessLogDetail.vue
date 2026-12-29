@@ -115,17 +115,65 @@ const searchSame = (column: AccessLogQuickSearch['column'], value?: string) => {
     if (value?.trim()) emit('search', { column, value });
 };
 </script>
-<style scoped>
-.request-summary { min-width: 0; }
-.request-line { display: flex; align-items: flex-start; gap: 0.625rem; }
-.http-method { flex-shrink: 0; margin: 0; font-family: var(--font-mono, monospace); font-weight: 600; }
-.request-path { color: var(--ink-1); font-size: var(--fs-14); font-family: var(--font-mono, monospace); font-weight: 600; overflow-wrap: anywhere; }
-.summary-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-.duration { display: inline-flex; align-items: center; gap: 0.375rem; margin: 0; }
-.summary-meta { display: flex; flex-wrap: wrap; gap: 0.375rem 0.75rem; margin-top: 0.75rem; color: var(--ink-3); font-size: var(--fs-12); overflow-wrap: anywhere; }
-.summary-meta span { display: inline-flex; align-items: center; gap: 0.25rem; }
-.summary-action { margin: 0.5rem 0 0; color: var(--ink-2); font-size: var(--fs-12); overflow-wrap: anywhere; }
-.parameters-tree { overflow-x: auto; }
-.parameters-tree :deep(.jv-code) { padding: 0.5rem 0; }
+<style scoped lang="less">
+.request-summary {
+    min-width: 0;
+}
+.request-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+}
+.http-method {
+    flex-shrink: 0;
+    margin: 0;
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+}
+.request-path {
+    color: var(--text-color);
+    font-size: var(--fs-14);
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.summary-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+.duration {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+}
+.summary-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+    margin-top: 0.75rem;
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+    overflow-wrap: anywhere;
+}
+.summary-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+.summary-action {
+    margin: 0.5rem 0 0;
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+    overflow-wrap: anywhere;
+}
+.parameters-tree {
+    overflow-x: auto;
+}
+.parameters-tree :deep(.jv-code) {
+    padding: 0.5rem 0;
+}
 </style>
-<style scoped src="../../components/logDetailSections.css"></style>
+<style scoped lang="less" src="../../components/logDetailSections.less"></style>

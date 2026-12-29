@@ -6,7 +6,7 @@
     :confirm-loading="saving"
     :ok-button-props="{ disabled: loadingPositions }"
     :closable="!saving"
-    :mask-closable="!saving"
+    :maskClosable="false"
     :keyboard="!saving"
     @ok="confirm"
     @cancel="!saving && emit('close')"
@@ -44,10 +44,10 @@
       <a-form-item name="positionIds">
         <template #label>
           {{ t('Department.organization.positions') }}
-          <a-button v-if="canCreatePosition && draft.organizationIds.length && organizationTree.length"
+          <j-permission-button has-permission="system/Department:bind-position" v-if="draft.organizationIds.length && organizationTree.length"
             class="person-form__new-position" type="link" size="small" @click="positionOpen = true">
             <AIcon type="PlusOutlined" /> {{ t('Department.organization.newPosition') }}
-          </a-button>
+          </j-permission-button>
         </template>
         <a-select v-model:value="draft.positionIds" mode="multiple" :options="positionOptions" :loading="loadingPositions" allow-clear
           :disabled="!draft.organizationIds.length || loadingPositions || positionLoadFailed" show-search option-filter-prop="label"
@@ -69,8 +69,8 @@
         <a-form-item class="person-form__account" :label="t('Department.organization.loginAccount')">
           <a-radio-group v-model:value="accountMode" button-style="solid">
             <a-radio-button value="none">{{ t('Department.organization.noAccount') }}</a-radio-button>
-            <a-radio-button v-if="canCreateAccount" value="new">{{ t('Department.organization.newAccount') }}</a-radio-button>
-            <a-radio-button v-if="canBind" value="existing">{{ t('Department.organization.existingAccount') }}</a-radio-button>
+            <a-radio-button :disabled="!canCreateAccount" value="new">{{ t('Department.organization.newAccount') }}</a-radio-button>
+            <a-radio-button :disabled="!canBind" value="existing">{{ t('Department.organization.existingAccount') }}</a-radio-button>
           </a-radio-group>
         </a-form-item>
         <a-form-item v-if="accountMode === 'existing'" name="userIds"
@@ -112,7 +112,7 @@ const emit = defineEmits<{ close: []; saved: []; positionCreated: [] }>()
 const positionOpen = ref(false)
 const { t, form, saving, saveError, canBind, draft, trim, confirm, submit, findUsers,
   positionOptions, loadingPositions, positionLoadFailed, organizationLoading, organizationLoadFailed,
-  removedPositions, canCreateAccount, accountMode, account, canCreatePosition, organizationTree, createdPosition, selectedTypeIds, historicalTypes } =
+  removedPositions, canCreateAccount, accountMode, account, organizationTree, createdPosition, selectedTypeIds, historicalTypes } =
   usePersonForm(props.person, props.context, () => emit('saved'), () => props.types)
 const expandedOrganizations = ref<(string | number)[]>([])
 const organizationPickerTree = computed(() => toPickerTree(organizationTree.value))
@@ -149,13 +149,13 @@ function onPositionSaved(id?: string) {
 }
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .person-form__history {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 6px;
-  color: var(--ant-color-text-secondary, #666);
+  color: var(--text-color-secondary);
   font-size: 12px;
 }
 .person-form__history :deep(.ant-tag) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

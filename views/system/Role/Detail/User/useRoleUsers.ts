@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import type { ConditionFilterChangePayload } from '@jetlinks-web-core/components/ConditionFilter'
 import { bindUser_api, getUserByRole_api, unbindUser_api } from '@authentication-manager-ui/api/system/role'
 import { queryBusinessApplicationUsers } from '@authentication-manager-ui/api/application-center/businessApplication'
@@ -28,6 +28,7 @@ export function useRoleUsers(getTarget: () => RoleUserTarget, candidates = false
   const tableRef = ref<{ reload: () => void; dataSource?: UserDetailEntity[] }>()
   const selectedRowKeys = ref<string[]>([])
   const saving = ref(false)
+  const loadedSuccessfully = ref(false)
   const loadError = ref(false)
   let sequence = 0
   let requestSequence = 0
@@ -38,6 +39,7 @@ export function useRoleUsers(getTarget: () => RoleUserTarget, candidates = false
     requestSequence++
     selectedRowKeys.value = []
     queryParams.value = { terms: [] }
+    loadedSuccessfully.value = false
     loadError.value = false
     tableRef.value?.dataSource?.splice(0)
   }, { flush: 'sync' })
@@ -68,6 +70,7 @@ export function useRoleUsers(getTarget: () => RoleUserTarget, candidates = false
   const requestUsers = async (params: QueryPayload) => {
     const current = ++requestSequence
     const target = { ...getTarget() }
+    loadedSuccessfully.value = false
     loadError.value = false
     try {
       const query = buildRoleUserQuery(target, params, candidates)
@@ -75,6 +78,7 @@ export function useRoleUsers(getTarget: () => RoleUserTarget, candidates = false
         ? queryBusinessApplicationUsers(target.applicationId, query)
         : getUserByRole_api(query))
       if (response.success === false) throw new Error('Role users unavailable')
+      if (!disposed && current === requestSequence) loadedSuccessfully.value = !!response.success
       return response
     } catch (error) {
       if (!disposed && current === requestSequence) loadError.value = true
@@ -100,5 +104,5 @@ export function useRoleUsers(getTarget: () => RoleUserTarget, candidates = false
   }
   const formatTime = (time?: string | number) => time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : t('comm.table.empty-2')
   const isEnabled = (status: UserDetailEntity['status']) => Number(typeof status === 'object' ? status.value : status) === 1
-  return { columns, queryParams, tableRef, rowSelection, selectedRowKeys, saving, loadError, requestUsers, search, refresh, save, formatTime, isEnabled }
+  return { columns, queryParams, tableRef, rowSelection, selectedRowKeys, saving, loadedSuccessfully, loadError, requestUsers, search, refresh, save, formatTime, isEnabled }
 }

@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import type { ProTableRequest } from '@jetlinks-web-core/components';
 import dayjs from 'dayjs';
 import type {
     ConditionFieldSearchConfig,
@@ -37,3 +38,27 @@ export const useLogQuery = (traceIdTitle: string) => {
 
     return { params, timeSearch, defaultParams, traceIdColumn };
 };
+
+export function useLogTable(query: ProTableRequest) {
+    const tableRef = ref<{ reload: () => void }>();
+    const loadedSuccessfully = ref(false);
+    const loadError = ref(false);
+    let firstPage = true;
+
+    const request: ProTableRequest = async (params, context) => {
+        firstPage = !params.pageIndex;
+        loadError.value = false;
+        loadedSuccessfully.value = false;
+        const response = await query(params, context);
+        if (!context.signal.aborted) loadedSuccessfully.value = response.success;
+        return response;
+    };
+
+    // A failed filter leaves ProTable on its last successful page.
+    function retry(resetPage: () => void) {
+        if (firstPage) resetPage();
+        else tableRef.value?.reload();
+    }
+
+    return { request, tableRef, loadedSuccessfully, loadError, retry };
+}

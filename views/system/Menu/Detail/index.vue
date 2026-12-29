@@ -1,71 +1,101 @@
 <template>
-  <!-- 斜边页签充当面板顶栏：flush 让它与布局面板贴合。 -->
-  <PageChrome flush>
-    <SlantedTabs
-      class="menu-detail__types"
-      v-model:activeKey="activeKey"
-      :options="tabs"
+  <DetailWorkspace
+    :key="menuId"
+    :entity-id="menuId"
+    :status="status"
+    :tabs="tabs"
+    :active-tab="activeKey"
+    :back-label="$t('Api.index.558884-1')"
+    :guard-route-leave="false"
+    :skeleton-tab-count="tabs.length"
+    :skeleton-preset="activeKey === 'basic' ? 'form' : 'table'"
+    :body-scroll="activeKey === 'basic' ? 'auto' : 'none'"
+    @tab-change="activeKey = $event"
+    @back="backToList"
+    @retry="load"
+  >
+    <BasicInfo
+      v-if="activeKey === 'basic'"
+      :key="menuId"
+      :value="initData"
+      @saved="onSaved"
+      @refresh="load"
     />
-  </PageChrome>
-  <div class="menu-detail">
-    <BasicInfo v-if="activeKey === 'basic'" :value="initData" @refresh="onRefresh"/>
-    <ButtonMange v-else :value="initData" @refresh="onRefresh" />
-  </div>
+    <ButtonMange v-else :value="initData" :ready="status === 'ready'" @refresh="load" />
+  </DetailWorkspace>
 </template>
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { DetailWorkspace } from '@jetlinks-web-core/components'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { getMenuInfo, type MenuDefinition } from '@authentication-manager-ui/api/system/menu'
 import BasicInfo from './BasicInfo/index.vue'
 import ButtonMange from './ButtonMange/index.vue'
-import PageChrome from '@jetlinks-web-core/components/PageChrome/index.vue'
-import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
-import type { SlantedTabOption } from '@jetlinks-web-core/components/SlantedTabs'
-import { getMenuInfo } from '@authentication-manager-ui/api/system/menu'
-import { useI18n } from 'vue-i18n';
 
-const { t: $t } = useI18n();
+defineOptions({ name: 'MenuDetail' })
+
+const { t: $t } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const menuStore = useMenuStore()
+const menuId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const activeKey = ref('basic')
-const initData = ref<any>({})
-
-// 页签文案由调用方国际化；数量能力当前未接入，省略 count。
-const tabs = computed<SlantedTabOption[]>(() => [
+const initData = ref<Partial<MenuDefinition>>({})
+const status = ref<'loading' | 'ready' | 'not-found' | 'error'>('loading')
+const tabs = computed(() => [
   { key: 'basic', label: $t('Detail.index.765389-0') },
-  { key: 'button', label: $t('Detail.index.765389-1') },
+  { key: 'button', label: $t('Detail.index.765389-1'), disabled: !initData.value.id },
 ])
+let generation = 0
 
-const handleSearch = (id: string) => {
-  getMenuInfo(id).then((resp: any) => {
-    if (resp.success) {
-      initData.value = resp.result
-    }
-  })
+function backToList() {
+  const previous = router.options.history.state.back
+  if (typeof previous === 'string' && router.resolve(previous).name === 'system/Menu') {
+    router.back()
+  } else {
+    menuStore.jumpPage('system/Menu')
+  }
 }
 
-watch(
-  () => route.params.id,
-  (newValue) => {
-    if (newValue && newValue !== ':id') {
-      handleSearch(newValue as string)
-    }
-  },
-  {
-    immediate: true,
-    deep: true,
-  },
-)
-
-const onRefresh = () => {
-  handleSearch(route.params.id as string)
+function onSaved() {
+  onlyMessage($t('BasicInfo.index.966110-3'))
 }
+
+async function load() {
+  const id = menuId.value
+  const requestId = ++generation
+  initData.value = {}
+  if (!id || id === ':id') {
+    status.value = id ? 'ready' : 'not-found'
+    return
+  }
+  status.value = 'loading'
+  try {
+    const response = await getMenuInfo(id)
+    if (requestId !== generation) return
+    if (!response.success) throw response
+    if (!response.result) {
+      status.value = 'not-found'
+      return
+    }
+    if (String(response.result.id) !== id) throw new Error('Unexpected menu ID')
+    initData.value = response.result
+    status.value = 'ready'
+  } catch (error) {
+    if (requestId !== generation) return
+    const failure = error as { status?: number; response?: { status?: number; data?: { status?: number } }; data?: { status?: number } }
+    const responseStatus = failure?.response?.status ?? failure?.response?.data?.status ?? failure?.status ?? failure?.data?.status
+    status.value = responseStatus === 404 ? 'not-found' : 'error'
+  }
+}
+
+watch(menuId, () => {
+  activeKey.value = 'basic'
+  void load()
+}, { immediate: true })
+onBeforeUnmount(() => { generation++ })
 </script>
-
-<style lang="less" scoped>
-/*
- * 面板已由布局壳层定高，页面按内容高度排布并把滚动交给面板自身，
- * 不额外制造第二条滚动条。
- */
-.menu-detail {
-  min-width: 0;
-}
-</style>

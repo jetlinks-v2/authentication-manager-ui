@@ -29,9 +29,16 @@
       <template #icon><ObjectTypeIcon type-id="org" /></template>
       {{ $t('Department.organization.all') }}
       <span v-if="totalPeople !== undefined" class="organization-count">{{ totalPeople }}</span>
+      <SkeletonText v-else-if="countsLoading" :width="24" />
     </a-button>
     <div class="tree" ref="treeContainer">
-      <a-spin :spinning="loading">
+      <a-skeleton v-if="loading && !treeLoaded" active :paragraph="{ rows: 8 }" />
+      <a-alert v-else-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+        <template #action>
+          <a-button size="small" :loading="loading" @click="getTree()">{{ $t('ProjectApplication.list.retry') }}</a-button>
+        </template>
+      </a-alert>
+      <template v-else>
         <a-tree
           :tree-data="displayTree"
           :selected-keys="selectedKeys"
@@ -52,6 +59,7 @@
                 <span>{{ $t('Department.organization.unassigned') }}</span>
               </div>
               <span v-if="unassignedPeople !== undefined" class="organization-count">{{ unassignedPeople }}</span>
+              <SkeletonText v-else-if="countsLoading" :width="24" />
               <span class="organization-count-spacer" aria-hidden="true" />
             </div>
             <div v-else class="department-tree-item-content">
@@ -62,11 +70,12 @@
                 </j-ellipsis>
               </div>
               <span v-if="counts[data.id] !== undefined" class="organization-count">{{ counts[data.id] }}</span>
+              <SkeletonText v-else-if="countsLoading" :width="24" />
               <OrganizationRowActions :name="name" :can-add-child="data.level < 8" @action="runRowAction($event, data)" />
             </div>
           </template>
         </a-tree>
-      </a-spin>
+      </template>
     </div>
     <div class="left-tree-contain__footer">
       <j-permission-button :has-permission="`${permission}:add`" type="dashed" block @click="openDialog()">
@@ -91,9 +100,10 @@
 </template>
 
 <script setup lang="ts">
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import { getTreeData_api, delDepartment_api } from '@authentication-manager-ui/api/system/department'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { Modal } from 'ant-design-vue'
 import { debounce, cloneDeep, omit } from 'lodash-es'
 import Save from './Save.vue'
@@ -102,7 +112,7 @@ import { useRoute } from 'vue-router'
 import { ArrayToTree } from '../util'
 import { useI18n } from 'vue-i18n';
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
-import { usePermission } from '@jetlinks-web/hooks'
+import { usePermission } from '@jetlinks-web-core/hooks'
 import { queryOrgPersonCounts, queryPersons, type PersonOrganization } from '@authentication-manager-ui/api/system/person'
 import { personPermissions } from '../person/permissions'
 import DirectoryImportDialog from './DirectoryImportDialog.vue'
@@ -127,7 +137,8 @@ const emits = defineEmits<{
   selected: [key: string | undefined]
 }>()
 const searchValue = ref('') // 搜索内容
-const loading = ref<boolean>(false) // 数据加载状态
+const loading = ref(true) // 数据加载状态
+const loadError = ref(false)
 const sourceTree = ref<any[]>([]) // 源数据
 const treeMap = new Map() // 数据的map版本
 const treeData = ref<any[]>([]) // 展示的数据
@@ -137,6 +148,7 @@ let treeLoaded = false
 const expandedKeys = ref<(string | number)[]>([])
 let branchKeys = new Set<string>()
 let expandedBeforeSearch: (string | number)[] | undefined
+const countsLoading = ref(false)
 const counts = ref<Record<string, number>>({})
 const totalPeople = ref<number>()
 const unassignedPeople = ref<number>()
@@ -166,15 +178,22 @@ const resizeObserver = new ResizeObserver(() => {
 })
 
 // 获取数据
+let treeRevision = 0
 const getTree = (cb?: Function) => {
+  const currentRequest = ++treeRevision
   loading.value = true
+  loadError.value = false
   const params = {
     paging: false,
     sorts: [{ name: 'sortIndex', order: 'asc' }, { name: 'createTime', order: 'asc' }],
   } as any
   getTreeData_api(params)
     .then((resp: any) => {
-      if (!resp.success || !Array.isArray(resp.result)) return
+      if (currentRequest !== treeRevision) return
+      if (!resp.success || !Array.isArray(resp.result)) {
+        loadError.value = true
+        return
+      }
       sourceTree.value = resp.result
       treeMap.clear()
       handleTreeMap(resp.result)
@@ -194,8 +213,9 @@ const getTree = (cb?: Function) => {
       void refreshCounts()
       cb && cb()
     })
+    .catch(() => { if (currentRequest === treeRevision) loadError.value = true })
     .finally(() => {
-      loading.value = false
+      if (currentRequest === treeRevision) loading.value = false
     })
 }
 // 按名称筛选组织，并保留和展开命中节点的完整父级路径。
@@ -332,6 +352,7 @@ let countRevision = 0
 async function refreshCounts() {
   const revision = ++countRevision
   const ids = [...treeMap.keys()] as string[]
+  countsLoading.value = canViewPeople.value
   if (!canViewPeople.value) {
     counts.value = {}
     totalPeople.value = unassignedPeople.value = undefined
@@ -344,6 +365,7 @@ async function refreshCounts() {
     ...batches.map(batch => queryOrgPersonCounts(batch).then(result => result.success ? result.result : {}).catch(() => ({}))),
   ])
   if (revision !== countRevision) return
+  countsLoading.value = false
   totalPeople.value = all
   unassignedPeople.value = unassigned
   counts.value = Object.assign({}, ...organizations)
@@ -380,6 +402,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  treeRevision++
   onSearch.cancel()
   countRevision++
   if (treeContainer.value) {
@@ -396,23 +419,6 @@ onUnmounted(() => {
   gap: .5rem;
   padding: .75rem;
 
-  &__header {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    min-height: 0;
-
-    strong {
-      color: var(--jet-theme-text-title);
-      font-size: var(--fs-18);
-      font-weight: 600;
-      line-height: var(--lh-24);
-    }
-  }
-
-  &__search,
   &__footer {
     flex: 0 0 auto;
   }
@@ -423,21 +429,7 @@ onUnmounted(() => {
     min-height: 0;
     overflow: hidden;
 
-    :deep(> .ant-spin-nested-loading) { position: absolute; inset: 0; }
-  }
-
-  .tree:has(.cloud-empty) {
-    display: flex;
-    flex-direction: column;
-
-    :deep(.ant-spin-nested-loading),
-    :deep(.ant-spin-container) {
-      display: flex;
-      flex: 1;
-      min-height: 0;
-      flex-direction: column;
-      justify-content: safe center;
-    }
+    overscroll-behavior: contain;
   }
 }
 .organization-tree-toolbar {
@@ -453,34 +445,34 @@ onUnmounted(() => {
     height: var(--organization-action-size);
     padding: 0;
     border-radius: 50%;
-    background: var(--shell-control-bg, #eef0f2);
-    color: var(--shell-btn-icon-ink, #53596d);
+    background: var(--shell-control-bg);
+    color: var(--shell-btn-icon-ink);
 
     .anticon { font-size: 1rem; }
     &:not(:disabled):is(:hover, :focus-visible) {
-      background: var(--shell-control-hover, #e3e7eb);
-      color: var(--shell-btn-default-ink, #24293b);
+      background: var(--shell-control-hover);
+      color: var(--shell-btn-default-ink);
     }
     &:focus-visible {
-      outline: 2px solid var(--jet-theme-primary, #1677ff);
+      outline: 2px solid var(--primary-color);
       outline-offset: 2px;
     }
     &:disabled {
-      background: var(--shell-btn-disabled-bg, #f3f4f7);
-      color: var(--shell-btn-disabled-ink, #969ba9);
+      background: var(--shell-btn-disabled-bg);
+      color: var(--shell-btn-disabled-ink);
     }
   }
 }
 .left-tree-contain__footer :deep(.ant-btn-dashed) { background: transparent; box-shadow: none; }
-.organization-switcher { font-size: .625rem; color: var(--ant-text-color-secondary); }
+.organization-switcher { font-size: var(--fs-12); color: var(--text-color-secondary); }
 .organization-scope {
   display: flex;
   align-items: center;
   width: 100%;
   justify-content: flex-start;
 }
-.organization-scope--active { background: var(--ant-primary-1, #e6f4ff); color: var(--ant-primary-color); }
-.organization-count { margin-left: auto; color: var(--ant-text-color-secondary); font-variant-numeric: tabular-nums; }
+.organization-scope--active { background: var(--shell-tree-selected-bg); color: var(--text-color); }
+.organization-count { margin-left: auto; color: var(--text-color-secondary); font-variant-numeric: tabular-nums; }
 .organization-count-spacer { width: 24px; flex: none; }
 .department-tree-item-content {
   display: flex;

@@ -1,5 +1,5 @@
 <template>
-  <a-modal open :title="title" :width="760" :mask-closable="!busy" :closable="!busy" :keyboard="!busy"
+  <a-modal open :title="title" :width="760" :maskClosable="false" :closable="!busy" :keyboard="!busy"
     @cancel="!busy && emit('close')">
     <div class="directory-import">
       <div class="file-tools">
@@ -175,7 +175,7 @@ async function process(preview: boolean) {
 }
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .directory-import {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -199,10 +199,10 @@ async function process(preview: boolean) {
   text-overflow: ellipsis;
 }
 .rules {
-  color: rgba(0, 0, 0, .58);
+  color: var(--text-color-secondary);
   line-height: 1.8;
 }
 .error {
-  color: #cf1322;
+  color: var(--danger);
 }
 </style>

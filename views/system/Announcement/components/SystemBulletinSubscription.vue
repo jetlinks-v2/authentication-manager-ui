@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText/index.vue'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { getAllNotice } from '@jetlinks-web-core/api/account/center'
 import {
   changeSubscriptionState_api,
@@ -28,7 +29,7 @@ interface BulletinSubscription {
 
 const { t } = useI18n()
 const system = useSystemStore()
-const loading = ref(false)
+const loading = ref(true)
 const saving = ref(false)
 const loadFailed = ref(false)
 const provider = ref<BulletinChannel>()
@@ -120,7 +121,7 @@ onMounted(loadSubscription)
       <div class="bulletin-subscription__description">{{ t('Announcement.subscription.description') }}</div>
     </div>
     <div class="bulletin-subscription__state">
-      <a-spin v-if="loading" size="small" />
+      <SkeletonText v-if="loading" :width="56" :height="16" />
       <template v-else>
         <span>{{ stateText }}</span>
         <a-button v-if="loadFailed" type="link" size="small" @click="loadSubscription">
@@ -155,8 +156,8 @@ onMounted(loadSubscription)
   width: 2.5rem;
   height: 2.5rem;
   border-radius: var(--r-2);
-  background: var(--jet-theme-bg-hover);
-  color: var(--jet-theme-primary);
+  background: var(--primary-color-1);
+  color: var(--primary-color);
 }
 
 .bulletin-subscription__content {
@@ -165,14 +166,14 @@ onMounted(loadSubscription)
 }
 
 .bulletin-subscription__title {
-  color: var(--jet-theme-text);
+  color: var(--text-color);
   font-size: var(--fs-16);
   font-weight: 500;
 }
 
 .bulletin-subscription__description,
 .bulletin-subscription__state span {
-  color: var(--jet-theme-text-secondary);
+  color: var(--text-color-secondary);
   font-size: var(--fs-14);
 }
 

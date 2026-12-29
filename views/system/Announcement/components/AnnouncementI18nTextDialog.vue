@@ -3,7 +3,8 @@
     :open="visible"
     :title="title"
     :width="600"
-    :z-index="I18N_MODAL_Z_INDEX"
+    :confirm-loading="submitting"
+    :body-style="{ maxHeight: '60dvh', overflowY: 'auto', overscrollBehavior: 'contain' }"
     :mask-closable="false"
     destroy-on-close
     @cancel="handleCancel"
@@ -57,8 +58,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-// 与主题的二级浮层语义保持一致，确保反复打开时始终位于公告编辑弹窗上方。
-const I18N_MODAL_Z_INDEX = 1100
+const submitting = ref(false)
 const formRef = ref()
 const formData = reactive<Record<string, string>>({})
 const languages = computed(() => [
@@ -81,12 +81,16 @@ watch([() => props.visible, () => props.data], ([visible]) => {
 })
 
 function handleCancel() {
+  if (submitting.value) return
   emit('update:visible', false)
   formRef.value?.resetFields()
 }
 
-function handleOk() {
-  formRef.value?.validate().then(() => {
+async function handleOk() {
+  if (submitting.value || !formRef.value) return
+  submitting.value = true
+  try {
+    await formRef.value.validate()
     const result: Record<string, string> = {}
     Object.entries(formData).forEach(([language, value]) => {
       const text = value?.trim()
@@ -94,6 +98,10 @@ function handleOk() {
     })
     emit('confirm', result)
     emit('update:visible', false)
-  })
+  } catch {
+    // 表单保留字段错误，允许修正后重试。
+  } finally {
+    submitting.value = false
+  }
 }
 </script>

@@ -4209,5 +4209,9 @@
   "Role.globalPermissions.groupSwitch": "権限グループ切替",
   "MenuSetting.appFilter.ariaLabel": "モジュール別にアプリメニューを絞り込む",
   "MenuSetting.appFilter.all": "すべて",
-  "MenuSetting.appFilter.ungrouped": "その他アプリ"
+  "MenuSetting.appFilter.ungrouped": "その他アプリ",
+  "SystemList.discardChanges": "保存していない変更を破棄しますか？",
+  "Department.organization.deviceAssets": "デバイス資産",
+  "Department.organization.productAssets": "製品資産",
+  "Department.organization.share": "共有"
 }

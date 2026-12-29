@@ -4,7 +4,7 @@ import { displayText, formatLogTime, formatRawValue, isLogTimestamp, isObjectRec
 export type SystemLogRecord = Partial<SystemLogItem>;
 export type ContextEntry = { name: string; value: string };
 export const systemLogLevels = ['ERROR', 'WARN', 'INFO', 'DEBUG', 'TRACE'] as const;
-const levelStyles: Record<string, { color: string; icon: string }> = {
+const levelStyles: Record<string, { color: 'error' | 'warning' | 'processing' | 'default'; icon: string }> = {
     ERROR: { color: 'error', icon: 'ExclamationCircleOutlined' },
     WARN: { color: 'warning', icon: 'WarningOutlined' },
     INFO: { color: 'processing', icon: 'InfoCircleOutlined' },
@@ -16,7 +16,7 @@ const commonContextNames = ['username', 'userId', 'server'];
 /** 未知级别保持原标识与中性样式，不将历史值推断为 INFO 或成功。 */
 export const getSystemLogLevel = (value: unknown) => {
     const label = displayText(value).trim().toUpperCase();
-    return { label, ...(levelStyles[label] ?? { color: 'default', icon: 'QuestionCircleOutlined' }) };
+    return { label, ...(levelStyles[label] ?? { color: 'default' as const, icon: 'QuestionCircleOutlined' }) };
 };
 
 /** 调用位置与 Logger 是不同字段；缺失类名、方法或有效行号时不拼造信息。 */

@@ -1,8 +1,9 @@
 import i18n from "@jetlinks-web-core/locales";
 import { defineAsyncComponent } from 'vue'
+import DetailWorkspaceSkeleton from '@jetlinks-web-core/components/PageRouteSkeleton/DetailSkeleton.vue'
 
 const routerModules = import.meta.glob('./views/**/index.vue')
-import { getModuleRoutesMap } from '@jetlinks-web/utils'
+import { getModuleRoutesMap } from '@jetlinks-web-core/utils'
 import { RouteSecurityLevel, type ModuleRouteOverride } from '@jetlinks-web-core/router/types'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
@@ -68,23 +69,31 @@ const getRegisterComponents = (): RegistryAction[] => [
  *  }
  * }
  */
+const detailRouteLoadingMeta = {
+  routeLoadingComponent: DetailWorkspaceSkeleton,
+  routeLoadingOnQueryChange: false,
+}
+
 const getExtraRoutesMap = () => {
   return {
     'system/Role': [{ // 角色管理
       code: 'Detail',
       url: '/Detail/:id',
-      name: i18n.global.t('router.extraMenu.260658-0')
+      name: i18n.global.t('router.extraMenu.260658-0'),
+      meta: detailRouteLoadingMeta,
     }],
     'system/Menu': [
       {
         code: 'Setting',
         url: '/Setting',
-        name: i18n.global.t('router.extraMenu.260658-1')
+        name: i18n.global.t('router.extraMenu.260658-1'),
+        meta: detailRouteLoadingMeta,
       },
       {
         code: 'Detail',
         url: '/Detail/:id',
-        name: i18n.global.t('router.extraMenu.260658-2')
+        name: i18n.global.t('router.extraMenu.260658-2'),
+        meta: detailRouteLoadingMeta,
       },
     ],
     'system/Apply': [
@@ -115,12 +124,14 @@ const getExtraRoutesMap = () => {
       {
         code: 'positions/Detail',
         url: '/positions/Detail/:id',
-        name: '职位详情'
+        name: i18n.global.t('router.extraMenu.260658-4'),
+        meta: detailRouteLoadingMeta,
       },
       {
         code: 'person/Detail',
         url: '/person/Detail/:id',
         name: i18n.global.t('Department.person.detail.title'),
+        meta: detailRouteLoadingMeta,
         component: () => import('./views/system/Department/person/Detail/index.vue')
       },
     ],
@@ -178,12 +189,19 @@ const register = () => {
  * 不需要把开关写进 `baseMenu.json` 再重新初始化菜单。
  */
 const getContentPanelOverrides = () => ({
-  'system/Basis': { background: false, padding: 0 },
+  'system/Department': { padding: 0 },
+  'system/Department/positions/Detail': { padding: 0 },
+  'system/Department/person/Detail': { padding: 0 },
+  'system/Role': { padding: 0 },
+  'system/Role/Detail': { padding: 0 },
+  'system/User': { padding: 0 },
+  'system/Menu/Detail': { padding: 0 },
+  'system/Dictionary': { padding: 0 },
+  'system/Calendar': { padding: 0 },
   'project/Workbench': false,
   '/workbench': false,
   'project/Overview': false,
   'resources/Dashboard': false,
-  'system/Announcement': false,
 })
 
 export default {

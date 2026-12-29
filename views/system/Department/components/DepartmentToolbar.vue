@@ -5,7 +5,7 @@
   </div>
 </template>
 
-<style scoped>
+<style lang="less" scoped>
 .department-toolbar,
 .department-toolbar__filters,
 .department-toolbar__actions { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
@@ -19,10 +19,5 @@
   flex: 1 1 22rem;
   min-width: 0;
   max-width: min(100%, 36rem);
-}
-.department-toolbar__actions :deep(.ownership-primary:not([disabled])) {
-  color: var(--shell-surface-solid, #fff);
-  border-color: transparent;
-  background: var(--shell-sider-active-bg, #25223f);
 }
 </style>

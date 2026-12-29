@@ -1,6 +1,6 @@
 <template>
-  <a-spin :spinning="loading || validating || saving">
-    <div class="role-permission-content">
+  <a-skeleton v-if="loading" active :paragraph="{ rows: 8 }" />
+  <div v-else class="role-permission-content">
       <a-alert v-if="loadError || scopeChanged" :type="scopeChanged ? 'warning' : 'error'" show-icon
         :message="$t(scopeChanged ? 'Role.globalPermissions.scopeChanged' : 'Role.globalPermissions.loadFailed')">
         <template #action><a-button :loading="loading" @click="load">{{ $t('ProjectApplication.list.retry') }}</a-button></template>
@@ -31,8 +31,7 @@
         :show-asset-permissions="isNoCommunity"
         height="60vh"
       />
-    </div>
-  </a-spin>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -45,7 +44,7 @@ const {
   editor,
   columns,
   loading,
-  validating,
+  initialized,
   loadError,
   scopeChanged,
   canSave,
@@ -56,7 +55,7 @@ const {
   groupOptions,
   showGroupSegmented,
 } = useGlobalRolePermissions()
-defineExpose({ onSave, load, canSave })
+defineExpose({ onSave, load, canSave, initialized, getSnapshot: editor.getSnapshot })
 </script>
 
 <style scoped lang="less">

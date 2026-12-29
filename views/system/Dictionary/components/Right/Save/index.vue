@@ -10,19 +10,19 @@
     :confirmLoading="loading"
   >
     <a-form :model="form" layout="vertical" :rules="rules" ref="formRef">
-      <a-form-item label="name" name="name">
+      <a-form-item :label="$t('Right.index.572408-10')" name="name">
         <a-input
           :placeholder="$t('Save.index.134000-2')"
           v-model:value="form.name"
         ></a-input>
       </a-form-item>
-      <a-form-item label="value" name="value">
+      <a-form-item :label="$t('Right.index.572408-11')" name="value">
         <a-input
           :placeholder="$t('Save.index.134000-3')"
           v-model:value="form.value"
         ></a-input>
       </a-form-item>
-      <a-form-item label="text" name="text">
+      <a-form-item :label="$t('Right.index.572408-12')" name="text">
         <a-input
           :placeholder="$t('Save.index.134000-4')"
           v-model:value="form.text"
@@ -35,7 +35,7 @@
 <script lang="ts" setup>
 import type { Rule } from "ant-design-vue/es/form";
 import { saveDicItem, verifyValue } from "@authentication-manager-ui/api/system/dictionary";
-import { onlyMessage } from "@jetlinks-web/utils";
+import { onlyMessage } from "@jetlinks-web-core/utils";
 import { cloneDeep } from "lodash-es";
 import { useI18n } from "vue-i18n";
 
@@ -57,7 +57,7 @@ const props = defineProps({
   },
   data: {
     type: Object,
-    default: {},
+    default: () => ({}),
   },
 });
 const emit = defineEmits(["closeModal", "refresh"]);
@@ -107,7 +107,8 @@ const validateValue = async (_rule: Rule, value: string) => {
         },
       ],
     });
-    if (res.success && res.result) {
+    if (!res.success) return Promise.reject($t("projectWorkbench.common.loadFailed"))
+    if (res.result) {
       return Promise.reject($t("Save.index.134000-6"));
     } else {
       return Promise.resolve();
@@ -116,7 +117,7 @@ const validateValue = async (_rule: Rule, value: string) => {
     return Promise.resolve();
   }
 };
-const rules = {
+const rules: Record<string, Rule[]> = {
   name: [
     { required: true, message: $t("Save.index.134000-2") },
     { validator: validateInput, trigger: "change" },
@@ -132,23 +133,27 @@ const rules = {
     { max: 64, message: $t("Save.index.134000-7"), trigger: "change" },
   ],
 };
-const submitData = () => {
-  formRef.value.validate().then(async () => {
-    loading.value = true;
-    form.value.searchCode =
-      form.value.name + ":" + form.value.value + ":" + form.value.text;
-    const res = await saveDicItem(form.value);
-    if (res.status === 200) {
-      onlyMessage($t("Save.index.134000-8"));
-      emit("refresh");
+const submitData = async () => {
+  if (loading.value) return
+  loading.value = true
+  try {
+    if (!await formRef.value.validate().then(() => true, () => false)) return
+    form.value.searchCode = form.value.name + ":" + form.value.value + ":" + form.value.text
+    const res = await saveDicItem(form.value)
+    if (res.status === 200 && res.success !== false) {
+      onlyMessage($t("Save.index.134000-8"))
+      emit("refresh")
     } else {
-      onlyMessage($t("Save.index.134000-9"), "error");
+      onlyMessage($t("Save.index.134000-9"), "error")
     }
-    loading.value = false;
-  });
+  } catch {
+    onlyMessage($t("Save.index.134000-9"), "error")
+  } finally {
+    loading.value = false
+  }
 };
 const close = () => {
-  emit("closeModal");
+  if (!loading.value) emit("closeModal");
 };
 
 onMounted(() => {
@@ -161,4 +166,4 @@ onMounted(() => {
   }
 });
 </script>
-<style lang="less" scoped></style>
+<style scoped lang="less"></style>

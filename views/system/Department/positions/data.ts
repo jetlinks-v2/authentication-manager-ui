@@ -1,7 +1,7 @@
 import { useI18n } from 'vue-i18n';
 import {queryRole_api} from "@authentication-manager-ui/api/system/user";
 import {getTreeData_api} from "@authentication-manager-ui/api/system/department";
-import {useRequest} from "@jetlinks-web/hooks";
+import {useRequest} from "@jetlinks-web-core/hooks";
 import {queryPageNoPage, queryPositionDetailNoPage} from "@authentication-manager-ui/api/system/positions";
 import {getDepartmentList_api} from "@jetlinks-web-core/api/system/user";
 
@@ -61,7 +61,7 @@ export const useColumns = () => {
       scopedSlots: true,
       search: {
         type: 'select',
-        options: () => queryPageNoPage({ paging: false, sorts: [{name: 'createTime', order: 'desc'}] }).then(resp => {
+        options: () => queryPageNoPage({ paging: false, sorts: [{name: 'createTime', order: 'desc'}] }).then((resp: { result?: { id: string; name: string }[] }) => {
           return resp.result?.map((item: any) => ({
             ...item,
             label: item.name,

@@ -47,7 +47,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onlyMessage } from "@jetlinks-web/utils";
+import { onlyMessage } from "@jetlinks-web-core/utils";
 import type { Rule } from "ant-design-vue/es/form";
 import { verifyId, addDictionary } from "@authentication-manager-ui/api/system/dictionary";
 import { useI18n } from "vue-i18n";
@@ -62,7 +62,7 @@ const props = defineProps({
   },
   data: {
     type: Object,
-    default: {},
+    default: () => ({}),
   },
 });
 const emit = defineEmits(["closeSave", "success"]);
@@ -84,7 +84,8 @@ const validateInput = async (_rule: Rule, value: string) => {
     } else {
       if (props.type === "add") {
         const res: any = await verifyId(value);
-        if (res.status === 200 && res.result) {
+        if (res.status !== 200 || res.success === false) return Promise.reject($t("projectWorkbench.common.loadFailed"))
+        if (res.result) {
           return Promise.reject($t("save.index.551811-12"));
         } else {
           return Promise.resolve();
@@ -96,7 +97,7 @@ const validateInput = async (_rule: Rule, value: string) => {
   }
 };
 
-const rules = {
+const rules: Record<string, Rule[]> = {
   id: [
     { required: true, message: $t("save.index.551811-13") },
     { validator: validateInput, trigger: "blur" },
@@ -113,26 +114,31 @@ const rules = {
       trigger: "blur",
     },
   ],
-  description: [
+  describe: [
     { max: 200, message: $t("save.index.551811-17"), trigger: "blur" },
   ],
 };
 
-const submitData = () => {
-  formRef.value.validate().then(async () => {
-    loading.value = true;
-    const res = await addDictionary(form);
-    if (res.status === 200) {
-      onlyMessage($t("save.index.551811-18"));
-      emit("success");
+const submitData = async () => {
+  if (loading.value) return
+  loading.value = true
+  try {
+    if (!await formRef.value.validate().then(() => true, () => false)) return
+    const res = await addDictionary(form)
+    if (res.status === 200 && res.success !== false) {
+      onlyMessage($t("save.index.551811-18"))
+      emit("success")
     } else {
-      onlyMessage($t("save.index.551811-19"), "error");
+      onlyMessage($t("save.index.551811-19"), "error")
     }
-    loading.value = false;
-  });
+  } catch {
+    onlyMessage($t("save.index.551811-19"), "error")
+  } finally {
+    loading.value = false
+  }
 };
 const closeModal = () => {
-  emit("closeSave");
+  if (!loading.value) emit("closeSave");
 };
 onMounted(() => {
   if (props.type === "edit" && props.data) {
@@ -143,4 +149,4 @@ onMounted(() => {
   }
 });
 </script>
-<style lang="less" scoped></style>
+<style scoped lang="less"></style>

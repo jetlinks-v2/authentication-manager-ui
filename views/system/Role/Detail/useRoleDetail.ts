@@ -27,9 +27,8 @@ export function useRoleDetail() {
     return typeof id === 'string' && id.trim() ? id : undefined
   })
   const detail = ref<RoleDetail>()
-  const loading = ref(false)
-  const error = ref(false)
-  const activeKey = ref('permission')
+  const status = ref<'loading' | 'ready' | 'not-found' | 'error'>('loading')
+  const activeKey = computed(() => route.query?.tab === 'user' ? 'user' : 'permission')
   let sequence = 0
   onScopeDispose(() => { sequence++ })
   const application = computed(() => detail.value?.kind === 'application' ? detail.value.context : undefined)
@@ -42,31 +41,50 @@ export function useRoleDetail() {
     const current = ++sequence
     const id = roleId.value
     detail.value = undefined
-    activeKey.value = 'permission'
-    loading.value = !!id
-    error.value = false
+    status.value = id ? 'loading' : 'not-found'
     if (!id) return
+    let readingRole = true
     try {
       const response = await getRoleDetails_api(id)
       if (current !== sequence) return
       const role: BusinessApplicationRoleEntity = response.result
-      if (response.success === false || !role?.id) throw new Error('Role unavailable')
-      if (!role.applicationId) { detail.value = { kind: 'global', role }; return }
+      if (Number(response.status) === 404 || (response.success !== false && !role?.id)) {
+        status.value = 'not-found'
+        return
+      }
+      if (response.success === false || !role?.id) {
+        status.value = 'error'
+        return
+      }
+      readingRole = false
+      if (!role.applicationId) {
+        detail.value = { kind: 'global', role }
+        status.value = 'ready'
+        return
+      }
       const appResponse = await getBusinessApplication(role.applicationId)
       if (current !== sequence) return
       const app = appResponse.result
-      if (appResponse.success === false || !app?.templateId) throw new Error('Application unavailable')
+      if (appResponse.success === false || !app?.templateId) {
+        status.value = 'error'
+        return
+      }
       const templateResponse = await getApplicationTemplate(app.templateId)
       if (current !== sequence) return
-      if (templateResponse.success === false || !templateResponse.result?.id) throw new Error('Template unavailable')
+      if (templateResponse.success === false || !templateResponse.result?.id) {
+        status.value = 'error'
+        return
+      }
       detail.value = { kind: 'application', context: { role, application: app,
         scope: { applicationId: app.id, templateId: app.templateId, isExternal: templateResponse.result.provider === 'third-party' } } }
-    } catch {
-      if (current === sequence) error.value = true
-    } finally {
-      if (current === sequence) loading.value = false
+      status.value = 'ready'
+    } catch (error) {
+      const failure = error as { response?: { status?: number }; status?: number }
+      if (current === sequence) status.value = readingRole && Number(failure?.response?.status ?? failure?.status) === 404
+        ? 'not-found' : 'error'
     }
   }
   watch(roleId, load, { immediate: true, flush: 'sync' })
-  return { detail, application, loading, error, activeKey, tabs, load }
+  return { loading: computed(() => status.value === 'loading'), error: computed(() => status.value === 'error'),
+    detail, application, status, activeKey, tabs, load }
 }

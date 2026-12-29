@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+import type { PropType } from 'vue'
 import { getTreeData_api, getBindingsPermission } from '@authentication-manager-ui/api/system/department'
 import { useI18n } from 'vue-i18n'
 import { localizeAssetPermission } from '../../util'
@@ -39,8 +40,8 @@ const { t: $t } = useI18n()
 
 const props = defineProps({
   assetType: {
-    type: String,
-    default: ''
+    type: String as PropType<'product' | 'device'>,
+    required: true
   },
   parentId: {
     type: String,

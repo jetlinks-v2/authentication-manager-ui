@@ -8,12 +8,10 @@
       <TitleComponent :data="$t('BasicInfo.index.966110-1')" />
       <Permission ref="permissionFormRef" :value="value" />
       <j-permission-button
-          :hasPermission="`${permission}:${
-          route.params.id === ':id' ? 'add' : 'update'
-        }`"
-          :loading="loading"
-          type="primary"
-          @click="onSave"
+        :has-permission="value.id ? 'system/Menu:update' : 'system/Menu:add'"
+        :loading="loading"
+        type="primary"
+        @click="onSave"
       >
         {{ $t('BasicInfo.index.966110-2') }}
       </j-permission-button>
@@ -25,91 +23,74 @@
 import Info from './Info.vue'
 import Permission from './Permission.vue'
 import { addMenu, updateMenu } from '@authentication-manager-ui/api/system/menu'
-// import { useRequest } from '@jetlinks-web/hooks'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onBeforeUnmount } from 'vue'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import {OWNER_KEY} from "@jetlinks-web-core/utils/consts";
 import { useI18n } from 'vue-i18n';
 
+defineOptions({ name: 'MenuBasicInfo' })
+
 const { t: $t } = useI18n();
-const permission = 'system/Menu'
 const menuStore = useMenuStore()
-const route = useRoute()
 
 const basicFormRef = ref<any>()
 const permissionFormRef = ref<any>()
 
-const emits = defineEmits(['refresh'])
+const emits = defineEmits(['refresh', 'saved'])
 const props = defineProps({
   value: {
     type: Object,
-    default: () => {},
+    default: () => ({}),
   },
 })
 
 const loading = ref(false)
 
-// const { loading, run } = useRequest(props.value?.id ? updateMenu : addMenu, {
-//   immediate: false,
-//   onSuccess(res: any) {
-//     if (res.success) {
-//       onlyMessage($t('BasicInfo.index.966110-3'))
-//       // emits('refresh')
-//       if (!props.value?.id) {
-//         menuStore.jumpPage('system/Menu/Detail', {
-//           params: { id: res.result.id },
-//         })
-//       }
-//     }
-//   },
-// })
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
 
 const handleSave = async (params: any) => {
-  let resp;
-  loading.value = true
-  if(props.value?.id){
-    resp = await updateMenu({...params, id: props.value?.id}).finally(()=>{
-      loading.value = false
-    })
-  }else{
-    resp = await addMenu(params).finally(()=>{
-      loading.value = false
-    })
-  }
-  if (resp.success) {
-    onlyMessage($t('BasicInfo.index.966110-3'))
-    if (!props.value?.id) {
-      menuStore.jumpPage('system/Menu/Detail', {
-        params: { id: resp.result.id },
-      })
-    } else {
-      // 刷新父级详情，避免随后编辑按钮时携带保存前的旧资产字段。
-      emits('refresh')
-    }
+  const resp = props.value?.id
+    ? await updateMenu({ ...params, id: props.value.id })
+    : await addMenu(params)
+  if (disposed || !resp.success) return
+  emits('saved')
+  if (!props.value.id) {
+    menuStore.jumpPage('system/Menu/Detail', { params: { id: resp.result.id } })
+  } else {
+    emits('refresh')
   }
 }
 
 /** 合并基础信息与已校验的权限字段，权限表单对新旧资产字段拥有最终解释权。 */
 const onSave = async () => {
-  const info = await basicFormRef.value?.onSave()
-  const permission = await permissionFormRef.value?.onSave()
-  const accessSupportValue = permission.accessSupport
-  const params = {
-    ...props.value,
-    ...info,
-    ...permission,
-    accessSupport: {
-      value: accessSupportValue,
-      label:
-          accessSupportValue === 'unsupported'
-              ? $t('BasicInfo.index.966110-4')
-              : accessSupportValue === 'support'
-                  ? $t('BasicInfo.index.966110-5')
-                  : $t('BasicInfo.index.966110-6'),
-    },
-    owner: props.value.owner || OWNER_KEY,
+  if (loading.value || !basicFormRef.value || !permissionFormRef.value) return
+  loading.value = true
+  try {
+    const info = await basicFormRef.value.onSave()
+    if (disposed) return
+    const permission = await permissionFormRef.value.onSave()
+    if (disposed) return
+    const accessSupportValue = permission.accessSupport
+    const params = {
+      ...props.value,
+      ...info,
+      ...permission,
+      accessSupport: {
+        value: accessSupportValue,
+        label:
+            accessSupportValue === 'unsupported'
+                ? $t('BasicInfo.index.966110-4')
+                : accessSupportValue === 'support'
+                    ? $t('BasicInfo.index.966110-5')
+                    : $t('BasicInfo.index.966110-6'),
+      },
+      owner: props.value.owner || OWNER_KEY,
+    }
+    await handleSave(params)
+  } finally {
+    loading.value = false
   }
-  await handleSave(params)
 }
 </script>
 

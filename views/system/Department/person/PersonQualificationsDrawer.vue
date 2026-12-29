@@ -1,6 +1,6 @@
 <template>
   <JlDrawerShell open :title="t('Department.person.qualification.title', { name: person.name })" :width="680"
-    :mask-closable="!panel?.writing" :keyboard="!panel?.writing" @update:open="!$event && !panel?.writing && emit('close')">
+    :mask-closable="false" :keyboard="!panel?.writing" @update:open="!$event && !panel?.writing && emit('close')">
     <PersonQualificationPanel ref="panel" :key="person.id" :person-id="person.id" />
   </JlDrawerShell>
 </template>

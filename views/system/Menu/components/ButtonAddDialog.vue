@@ -1,10 +1,11 @@
 <template>
   <a-modal
     open
-    :title="props.mode"
-    :width="660"
+    :title="title"
+    width="min(660px, calc(100vw - 48px))"
+    :body-style="{ maxHeight: 'calc(100dvh - 16rem)', overflowY: 'auto', overscrollBehavior: 'contain' }"
     @ok="confirm"
-    @cancel="emits('close')"
+    @cancel="!loading && emits('close')"
     :maskClosable="false"
     :confirmLoading="loading"
   >
@@ -21,7 +22,7 @@
           v-model:value="formModel.id"
           :options="codeOptions"
           :placeholder="$t('components.ButtonAddDialog.947292-1')"
-          :disabled="props.mode !== $t('components.ButtonAddDialog.947292-3')"
+          :disabled="props.mode !== 'add'"
         >
           <template #option="{ value: val, message }">
             {{ val }}
@@ -39,7 +40,7 @@
       >
         <a-input
           v-model:value="formModel.name"
-          :disabled="props.mode === $t('components.ButtonAddDialog.947292-6')"
+          :disabled="readOnly"
           :placeholder="$t('components.ButtonAddDialog.947292-5')"
         />
       </a-form-item>
@@ -58,8 +59,7 @@
           :first-width="8"
           max-height="21.875rem"
           v-model:value="formModel.permissions"
-          :disabled="props.mode === $t('components.ButtonAddDialog.947292-6')"
-          :key="formModel.id || ''"
+          :disabled="readOnly"
         />
       </a-form-item>
       <a-form-item :label="$t('components.ButtonAddDialog.947292-9')" name="description">
@@ -67,7 +67,7 @@
           v-model:value="formModel.description"
           :rows="4"
           :placeholder="$t('components.ButtonAddDialog.947292-10')"
-          :disabled="props.mode === $t('components.ButtonAddDialog.947292-6')"
+          :disabled="readOnly"
         />
       </a-form-item>
     </a-form>
@@ -75,33 +75,36 @@
 </template>
 
 <script setup lang="ts">
-import { onlyMessage } from '@jetlinks-web/utils'
+import { cloneDeep } from 'lodash-es'
+import { usePermission } from '@jetlinks-web-core/hooks'
+import type { MenuDefinition, MenuButton } from '@authentication-manager-ui/api/system/menu'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import PermissionChoose from './PermissionChoose.vue'
 import { updateMenu } from '@authentication-manager-ui/api/system/menu'
 import { useI18n } from 'vue-i18n';
 
 const { t: $t } = useI18n();
 const emits = defineEmits(['save', 'close'])
-const props = defineProps({
-  menuInfo: {
-    type: Object,
-    default: () => {},
-  },
-  mode: {
-    type: String,
-    default: '',
-  },
-  data: {
-    type: Object,
-    default: () => {},
-  },
-})
+defineOptions({ name: 'MenuButtonDialog' })
 
-const codeOptions = [
+const props = defineProps<{
+  menuInfo: Partial<MenuDefinition>
+  mode: 'add' | 'edit' | 'view'
+  data: Partial<MenuButton>
+}>()
+const { hasPerm } = usePermission('system/Menu:update')
+const readOnly = computed(() => props.mode === 'view')
+const title = computed(() => $t({
+  add: 'ButtonMange.index.544049-0',
+  edit: 'ButtonMange.index.544049-1',
+  view: 'ButtonMange.index.544049-2',
+}[props.mode]))
+
+const codeOptions = computed(() => [
   { label: 'add', value: 'add', message: $t('components.ButtonAddDialog.947292-3') },
   { label: 'delete', value: 'delete', message: $t('components.ButtonAddDialog.947292-11') },
   { label: 'update', value: 'update', message: $t('components.ButtonAddDialog.947292-12') },
-]
+])
 const loading = ref<boolean>(false)
 const formRef = ref<any>()
 const formModel = reactive({
@@ -109,6 +112,7 @@ const formModel = reactive({
   id: '',
   permissions: [],
   description: '',
+  ...cloneDeep(props.data),
 })
 
 const checkPermission = (_rule: any, value: string[]) => {
@@ -116,57 +120,34 @@ const checkPermission = (_rule: any, value: string[]) => {
   return Promise.resolve()
 }
 
-watchEffect(() => {
-  Object.assign(formModel, props.data)
-})
-
-const confirm = () => {
-  formRef.value &&
-    formRef.value.validate().then(() => {
-      const buttons = toRaw(props.menuInfo?.buttons) || []
-      const button = buttons?.find((item) => item.id === formModel.id)
-      if (button) {
-        Object.entries(formModel).forEach(([key, value]) => {
-          button[key] = value
-        })
-      } else {
-        buttons.push({ ...formModel })
-      }
-      const params = {
-        ...props.menuInfo,
-        buttons,
-      }
-      loading.value = true
-      updateMenu(params)
-        .then((resp) => {
-          if (resp.success) {
-            onlyMessage($t('components.ButtonAddDialog.947292-13'))
-            emits('save')
-          }
-        })
-        .finally(() => (loading.value = false))
-        .catch(() => {
-          loading.value = false
-        })
-    })
+async function confirm() {
+  if (loading.value) return
+  if (readOnly.value) return emits('close')
+  if (!formRef.value || !hasPerm.value || !props.menuInfo.id) return
+  loading.value = true
+  try {
+    const valid = await formRef.value.validate().then(() => true, () => false)
+    if (!valid || !hasPerm.value) return
+    const existing = props.menuInfo.buttons ?? []
+    const draft = cloneDeep(formModel)
+    const buttons = existing.some(item => item.id === draft.id)
+      ? existing.map(item => item.id === draft.id ? { ...item, ...draft } : item)
+      : [...existing, draft]
+    const response = await updateMenu({ ...props.menuInfo, buttons })
+    if (!response.success) throw response
+    onlyMessage($t('components.ButtonAddDialog.947292-13'))
+    emits('save')
+  } catch {
+    onlyMessage($t('components.ThirdMenu.045501-24'), 'error')
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
-<style lang="less" scoped>
-.basic-form {
-  .ant-form-item {
-    display: block;
-    :deep(.ant-form-item-label) {
-      overflow: inherit;
-      label::after {
-        display: none;
-      }
-    }
-
-    .message {
-      font-size: var(--fs-12);
-      color: rgba(0, 0, 0, 0.4);
-    }
-  }
+<style scoped lang="less">
+.message {
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
 }
 </style>

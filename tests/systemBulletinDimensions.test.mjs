@@ -137,6 +137,7 @@ const loadPage = (api) => {
   new Function('require', 'module', 'exports', 'defineOptions', code)(name => ({
     vue: { ref: vue.ref, computed: vue.computed },
     'vue-i18n': { useI18n: () => ({ t: key => key, locale: { value: 'zh' } }) },
+    '@jetlinks-web-core/utils': { onlyMessage: message => messages.push(message) },
     '@jetlinks-web/utils': { onlyMessage: message => messages.push(message) },
     './api': api,
   })[name] || {}, module, module.exports, () => {})

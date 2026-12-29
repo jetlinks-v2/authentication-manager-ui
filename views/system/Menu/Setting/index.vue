@@ -1,12 +1,13 @@
 <template>
   <j-page-container>
-    <ContentPanel class="menu-setting">
+    <div class="menu-setting">
       <a-alert type="info" show-icon :message="$t('Setting.index.113436-0')" />
       <a-alert v-if="loadError" type="error" show-icon :message="$t('MenuSetting.loadFailed')">
         <template #action><a-button @click="load">{{ $t('MenuSetting.retry') }}</a-button></template>
       </a-alert>
       <a-alert v-if="failureMessage" type="error" show-icon :message="failureMessage" />
-      <a-spin :spinning="busy">
+      <a-skeleton v-if="loading" active :paragraph="{ rows: 10 }" />
+      <template v-else-if="!loadError">
         <a-tabs v-model:activeKey="activeOwner">
           <a-tab-pane v-for="owner in MENU_OWNERS" :key="owner" :tab="ownerLabel(owner)" :disabled="busy" />
         </a-tabs>
@@ -26,36 +27,35 @@
           </a-segmented>
         </div>
         <div class="menu-setting__tree">
-          <j-scrollbar>
-            <a-tree
-              v-if="treeData.length"
-              :key="`${activeOwner}:${activeAppFilter}`"
-              defaultExpandAll
-              multiple
-              :draggable="canSave"
-              :disabled="!canSave"
-              :tree-data="treeData"
-              :selectedKeys="selectedKeys"
-              :fieldNames="{ key: 'id' }"
-              @select="onSelect"
-              @drop="onDrop"
-            >
-              <template #title="row">
-                <span class="menu-setting__node">
-                  <AIcon type="HolderOutlined" />
-                  <span>{{ row.i18nName || row.name }}</span>
-                </span>
-              </template>
-            </a-tree>
-            <CloudEmpty v-else-if="!loading && !loadError" />
-          </j-scrollbar>
+          <a-tree
+            v-if="treeData.length"
+            :key="`${activeOwner}:${activeAppFilter}`"
+            defaultExpandAll
+            multiple
+            :draggable="canSave"
+            :disabled="!canSave"
+            :tree-data="treeData"
+            :selectedKeys="selectedKeys"
+            :fieldNames="{ key: 'id' }"
+            @select="onSelect"
+            @drop="onDrop"
+          >
+            <template #title="row">
+              <span class="menu-setting__node">
+                <AIcon type="HolderOutlined" />
+                <span>{{ row.i18nName || row.name }}</span>
+              </span>
+            </template>
+          </a-tree>
+          <CloudEmpty v-else />
         </div>
-      </a-spin>
+      </template>
       <a-space>
-        <a-button type="primary" :disabled="!canSave" :loading="saving" @click="visible = true">
+        <j-permission-button has-permission="system/Menu:update" type="primary" :disabled="!canSave" :loading="saving" @click="visible = true">
           {{ $t('Setting.index.113436-2') }}
-        </a-button>
+        </j-permission-button>
         <j-permission-button
+          has-permission="system/Menu:update"
           :disabled="!canSave"
           :popConfirm="{
             title: $t('Setting.index.113436-3'),
@@ -65,11 +65,12 @@
           }"
         >{{ $t('Setting.index.113436-6') }}</j-permission-button>
       </a-space>
-    </ContentPanel>
+    </div>
     <a-modal
       modalType="message"
       :open="visible"
       :confirmLoading="saving"
+      :mask-closable="false"
       @ok="save()"
       @cancel="visible = false"
     >
@@ -80,6 +81,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { usePermission } from '@jetlinks-web-core/hooks'
 import { useI18n } from 'vue-i18n'
 import {
   listSubscribedAppMetas,
@@ -105,16 +108,22 @@ const {
   loadError,
   failureMessage,
   busy,
-  canSave,
+  canSave: readyToSave,
   ownerLabel,
   load,
   onSelect,
   onDrop,
-  save,
+  save: saveSettings,
 } = useMenuSetting({
   orderedAppIds: () => listSubscribedAppMetas().map(item => item.meta.appId),
   resolveAppLabel: (appId) => resolveModuleAppDisplayName(appId, $t, translateExists),
 })
+
+const { hasPerm } = usePermission('system/Menu:update')
+const canSave = computed(() => readyToSave.value && hasPerm.value)
+function save(reset = false) {
+  if (canSave.value) return saveSettings(reset)
+}
 </script>
 
 <style scoped lang="less">
@@ -131,6 +140,7 @@ const {
   margin-bottom: var(--space-3);
   min-width: 0;
   overflow-x: auto;
+  overscroll-behavior: contain;
 }
 
 .menu-setting__filter-item {
@@ -148,7 +158,9 @@ const {
 
 .menu-setting__tree {
   height: min(60vh, 34rem);
+  overscroll-behavior: contain;
   min-height: 16rem;
+  overflow: auto;
 }
 
 .menu-setting__node {

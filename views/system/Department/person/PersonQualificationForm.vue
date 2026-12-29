@@ -70,7 +70,7 @@ const options = computed(() => props.names
   .map(value => ({ value })))
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .certificate-expiry { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .certificate-expiry :deep(.ant-picker) { flex: 1 1 12rem; }
 </style>

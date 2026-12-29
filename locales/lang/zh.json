@@ -4151,5 +4151,9 @@
   "Role.globalPermissions.groupSwitch": "权限归属分组",
   "MenuSetting.appFilter.ariaLabel": "按行业模块筛选应用菜单",
   "MenuSetting.appFilter.all": "全部",
-  "MenuSetting.appFilter.ungrouped": "其他应用"
+  "MenuSetting.appFilter.ungrouped": "其他应用",
+  "SystemList.discardChanges": "放弃未保存的修改？",
+  "Department.organization.deviceAssets": "设备资产",
+  "Department.organization.productAssets": "产品资产",
+  "Department.organization.share": "共享"
 }

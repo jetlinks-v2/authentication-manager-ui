@@ -2,11 +2,19 @@
     <a-modal
         open
         :title="editType === 'add' ? $t('components.editTag.984859-0') : $t('components.editTag.984859-1')"
-        @cancel="emit('closeEditTag')"
+        @cancel="!loading && emit('closeEditTag')"
         @ok="submit"
         :confirmLoading="loading"
+        :ok-button-props="{ disabled: colorLoading || colorError }"
+        :maskClosable="false"
     >
-        <a-form :model="tagInfo" ref="form">
+        <a-alert v-if="colorError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+            <template #action>
+                <a-button size="small" @click="queryTagsColor">{{ $t('projectWorkbench.common.retry') }}</a-button>
+            </template>
+        </a-alert>
+        <a-skeleton v-else-if="colorLoading" active :paragraph="{ rows: 1 }" />
+        <a-form v-else :model="tagInfo" ref="form">
             <a-row :gutter="16">
                 <a-col>
                     <a-form-item name="color">
@@ -45,15 +53,14 @@
     </a-modal>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { saveTag, saveTagsColor, getTagsColor } from '@authentication-manager-ui/api/system/calendar';
-import { onlyMessage } from '@jetlinks-web/utils';
-import { randomString } from '@jetlinks-web/utils';
+import { onlyMessage, randomString } from '@jetlinks-web-core/utils';
 import ColorPicker from 'colorpicker-v3';
 import 'colorpicker-v3/style.css';
 import { useI18n } from 'vue-i18n';
 
-defineOptions({ name: 'EditTag' })
+defineOptions({ name: 'CalendarEditTag' })
 
 const { t: $t } = useI18n();
 const props = defineProps({
@@ -63,7 +70,7 @@ const props = defineProps({
     },
     editData: {
         type: Object,
-        default: {},
+        default: () => ({}),
     },
 });
 const emit = defineEmits(['closeEditTag', 'refresh']);
@@ -72,11 +79,13 @@ const tagInfo = reactive({
     name: '',
 });
 const form = ref();
-const colorData = ref();
-const changeColor = ({rgba}) => {
+const colorData = ref<Record<string, string>>({});
+const changeColor = ({ rgba }: { rgba: string }) => {
     tagInfo.color = rgba;
 };
 const loading = ref(false)
+const colorLoading = ref(true)
+const colorError = ref(false)
 const themeColor =  [
     '#69B1FF',
     '#5CDBD3',
@@ -89,39 +98,39 @@ const themeColor =  [
     '#FF7875',
     '#FF85C0'
 ]
-const submit = () => {
-    form.value.validate().then(async () => {
-        loading.value = true
-        let id;
-        if (props.editType === 'add') {
-            id = randomString();
-        } else {
-            id = props.editData?.id;
-        }
-        const submitData = {
-            id,
-            name: tagInfo.name,
-        };
-        const res = await saveTag(submitData).finally(()=>{
-            loading.value = false
-        });
-        if (res.success) {
-            colorData.value[id] = tagInfo.color;
-            const saveRes = await saveTagsColor(colorData.value).catch(()=>{
-                loading.value = false
-            });
-            if (saveRes.success) {
-                onlyMessage($t('components.editTag.984859-4'));
-                emit('refresh');
-            }
-        }
-    });
+const tagId = props.editType === 'add' ? randomString() : props.editData.id
+const submit = async () => {
+    if (loading.value || colorLoading.value || colorError.value) return
+    loading.value = true
+    try {
+        if (!form.value || !tagId) return
+        if (!await form.value.validate().then(() => true, () => false)) return
+        const id = tagId
+        const res = await saveTag({ id, name: tagInfo.name })
+        if (!res.success) throw new Error()
+        const colors = { ...colorData.value, [id]: tagInfo.color }
+        const saveRes = await saveTagsColor(colors)
+        if (!saveRes.success) throw new Error()
+        onlyMessage($t('components.editTag.984859-4'))
+        emit('refresh')
+    } catch {
+        onlyMessage($t('save.index.551811-19'), 'error')
+    } finally {
+        loading.value = false
+    }
 };
 //获取全量标签颜色 保存接口是覆盖
 const queryTagsColor = async () => {
-    const res = await getTagsColor();
-    if (res.success) {
-        colorData.value = res.result;
+    colorLoading.value = true
+    colorError.value = false
+    try {
+        const res = await getTagsColor()
+        if (!res.success || !res.result || typeof res.result !== 'object' || Array.isArray(res.result)) throw new Error()
+        colorData.value = res.result
+    } catch {
+        colorError.value = true
+    } finally {
+        colorLoading.value = false
     }
 };
 onMounted(() => {
@@ -132,4 +141,4 @@ onMounted(() => {
     }
 });
 </script>
-<style lang="less" scoped></style>
+<style scoped lang="less"></style>

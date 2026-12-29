@@ -5,7 +5,11 @@
     :width="560"
     @update:open="handleOpenChange"
   >
-    <a-form ref="formRef" :model="draft" layout="vertical" @submit.prevent="submit">
+    <a-alert v-if="detailError" type="error" show-icon :message="$t('ThirdPartyLogin.loadDetailFailed')" class="detail-alert">
+      <template #action><a-button size="small" @click="emit('retry-detail')">{{ $t('ThirdPartyLogin.retry') }}</a-button></template>
+    </a-alert>
+    <a-skeleton v-if="detailLoading" active :paragraph="{ rows: 8 }" />
+    <a-form v-else-if="!detailError" ref="formRef" :model="draft" layout="vertical" @submit.prevent="submit">
       <a-form-item :label="$t('ThirdPartyLogin.type')" name="method">
         <div v-if="editing" class="method-locked">
           <img :src="methodIcons[draft.method]" alt="" />
@@ -77,7 +81,7 @@
     <template #foot>
       <StickyActionBar position="inline">
         <a-button @click="handleOpenChange(false)">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
-        <a-button type="primary" :loading="saving" @click="submit">{{ $t('ThirdPartyLogin.save') }}</a-button>
+        <a-button type="primary" :loading="saving || submitting" :disabled="detailLoading || detailError || iconUploading" @click="submit">{{ $t('ThirdPartyLogin.save') }}</a-button>
       </StickyActionBar>
     </template>
   </JlDrawerShell>
@@ -97,6 +101,8 @@ import {
   type LoginConfigDraft, type LoginMethod,
 } from '../model'
 
+defineOptions({ name: 'ThirdPartyLoginConfigDrawer' })
+
 const { t } = useI18n()
 const props = defineProps({
   open: { type: Boolean, required: true },
@@ -104,10 +110,14 @@ const props = defineProps({
   editing: { type: Object as PropType<LoginConfig>, default: undefined },
   saving: { type: Boolean, default: false },
   callbackBasePath: { type: String, default: '' },
+  detailLoading: { type: Boolean, default: false },
+  detailError: { type: Boolean, default: false },
+  detailSessionId: { type: Number, default: 0 },
 })
 const emit = defineEmits<{
   (event: 'update:open', value: boolean): void
   (event: 'save', value: LoginConfigDraft): void
+  (event: 'retry-detail'): void
 }>()
 
 const formRef = ref<FormInstance>()
@@ -118,12 +128,16 @@ const callbackUrl = computed(() => props.editing?.id && props.callbackBasePath
   ? `${props.callbackBasePath}/application/sso/${props.editing.id}/notify`
   : '')
 
-watch(() => props.open, async (open) => {
-  if (!open) return
+watch(() => [props.open, props.detailSessionId, props.editing] as const, async ([open]) => {
+  iconUploading.value = false
+  if (!open || props.detailLoading || props.detailError) {
+    Object.assign(draft, createDraft('wechat'))
+    return
+  }
   Object.assign(draft, createDraft(props.method), props.editing || {})
   await nextTick()
   formRef.value?.clearValidate()
-})
+}, { immediate: true })
 
 // 新建时切换方式，清除上一种 provider 的字段，避免提交无关配置。
 watch(() => draft.method, (method, previous) => {
@@ -134,6 +148,7 @@ watch(() => draft.method, (method, previous) => {
 })
 
 function handleOpenChange(open: boolean) {
+  if (props.saving || submitting.value) return
   emit('update:open', open)
   if (!open) Object.assign(draft, createDraft('wechat'))
 }
@@ -151,13 +166,14 @@ function beforeIconUpload(file: File) {
 }
 
 const uploadIcon: NonNullable<UploadProps['customRequest']> = async (options) => {
+  const session = props.detailSessionId
   const formData = new FormData()
   formData.append('file', options.file as File)
   try {
     const response = await fileUpload(formData)
-    options.onSuccess?.(response)
+    if (session === props.detailSessionId && props.open) options.onSuccess?.(response)
   } catch (error) {
-    options.onError?.(error as Error)
+    if (session === props.detailSessionId && props.open) options.onError?.(error as Error)
   }
 }
 
@@ -183,15 +199,27 @@ async function copyCallbackUrl() {
   }
 }
 
+const submitting = ref(false)
 async function submit() {
+  if (!props.open || !formRef.value || iconUploading.value || submitting.value || props.saving || props.detailLoading || props.detailError) return
+  const session = props.detailSessionId
+  submitting.value = true
   try {
-    await formRef.value?.validate()
-  } catch { return }
-  emit('save', { ...draft })
+    await formRef.value.validate()
+    if (!props.open || session !== props.detailSessionId || props.detailLoading || props.detailError) return
+    emit('save', { ...draft })
+  } catch {
+    return
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
 
 <style scoped lang="less">
+.detail-alert {
+    margin-bottom: var(--space-3);
+}
 .method-picker {
   display: grid;
   width: 100%;
@@ -249,7 +277,7 @@ async function submit() {
 }
 
 .drawer-section-title {
-  color: var(--ink-1);
+  color: var(--text-color);
   font-size: var(--fs-14);
   font-weight: 600;
   margin: var(--space-4) 0 var(--space-3);
@@ -270,7 +298,7 @@ async function submit() {
   align-items: center;
   justify-content: center;
   border-radius: var(--r-2);
-  background: var(--fill-2, #f5f7fa);
+  background: var(--bg-hover);
   overflow: hidden;
 
   img {
@@ -280,15 +308,15 @@ async function submit() {
   }
 
   &--wechat {
-    background: #eefbf3;
+    background: var(--success-bg);
   }
 
   &--dingtalk {
-    background: #eef7ff;
+    background: var(--shell-accent-sky-bg);
   }
 
   &--oauth2 {
-    background: #f4f0ff;
+    background: var(--bg-hover);
   }
 
   &--oidc {
@@ -297,7 +325,7 @@ async function submit() {
 }
 
 .form-help {
-  color: var(--ink-4);
+  color: var(--text-color-secondary);
   font-size: var(--fs-12);
   margin-top: var(--space-1);
 }
@@ -316,15 +344,15 @@ async function submit() {
 .callback-row {
   display: flex;
   align-items: stretch;
-  border: 1px solid var(--border-color, #d9d9d9);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-2);
   overflow: hidden;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .callback-row:focus-within {
-  border-color: var(--ant-primary-color, #1890ff);
-  box-shadow: 0 0 0 2px rgb(24 144 255 / 10%);
+  border-color: var(--shell-input-focus-border);
+  box-shadow: var(--shell-input-focus-ring);
 }
 
 .callback-row :deep(.ant-input) {
@@ -346,10 +374,4 @@ async function submit() {
   }
 }
 
-@media (max-width: 600px) {
-  .icon-control-row {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-}
 </style>

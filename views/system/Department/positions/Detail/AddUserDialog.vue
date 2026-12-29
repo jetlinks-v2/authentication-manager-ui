@@ -175,7 +175,7 @@ const disabledData = reactive<{
     orgIds: [],
     positions: [],
 })
-const detail = ref({})
+const detail = ref<{ roleList?: dictType[]; orgList?: dictType[]; positions?: dictType[] }>({})
 
 const dialogTitle = computed(() => {
     if (props.type === 'add') return $t('components.EditUserDialog.939453-23');
@@ -184,12 +184,13 @@ const dialogTitle = computed(() => {
     else return '';
 });
 const confirm = () => {
+    if (loading.value || !formRef.value) return
     loading.value = true;
     formRef.value
         ?.validate()
         .then(() => submit())
         .then((resp: any) => {
-            if (resp.status === 200) {
+            if (resp?.success ?? resp?.status === 200) {
                 onlyMessage($t('components.EditUserDialog.939453-26'));
                 emits('confirm');
                 emits('update:visible', false);
@@ -198,7 +199,7 @@ const confirm = () => {
         .finally(() => (loading.value = false));
 };
 
-const handleData = (data: string[], newData: string[], key: string) => {
+const handleData = (data: string[], newData: string[], key: keyof typeof disabledData) => {
     // 删除原本的数据，然后加入新的数据
     const _dataSet = new Set(data || []);
     (disabledData[key] || []).map((i: string) => {
@@ -219,8 +220,6 @@ const onChange = (value: string[]) => {
     const arr = (value || []).map(i => {
         return positionsMap.get(i) || i
     })
-    console.log(positionsMap)
-    console.log(map(arr, 'roles'));
     const roles = map(flatten(map(arr, 'roles')), 'id').filter(i => i);
     const orgIds = map(arr, 'orgId').filter(i => i);
 
@@ -234,7 +233,7 @@ const form = reactive({
     data: {
         orgIdList:  props.orgId ? [props.orgId] : [],
     } as formType,
-    roleOptions: [],
+    roleOptions: [] as dictType[],
     _departmentOptions: [] as DefaultOptionType[],
 });
 
@@ -292,7 +291,7 @@ const getUserInfo = () => {
                 roleIdList: resp.result.roleList.map(
                     (item: dictType) => item.id,
                 ),
-                positions: resp.result.positions?.map(item => item.id)
+                positions: resp.result.positions?.map((item: dictType) => item.id)
             };
             onChange(form.data.positions)
 
@@ -324,7 +323,6 @@ const IsShow = (...typeList: modalType[]) => typeList.includes(props.type)
 
 const checkCh = async (_rule: Rule, value: string) => {
     if (/[\u4e00-\u9fa5]/.test(value)) return Promise.reject($t('components.EditUserDialog.939453-30'));
-    else return Promise.resolve('')
 }
 
 
@@ -350,7 +348,7 @@ onMounted(() => {
         queryPositionDetailNoPage({
             paging: false,
             sorts: [{ name: 'sortIndex', order: 'asc' }]
-        }).then(resp => {
+        }).then((resp: { success: boolean; result: dictType[] }) => {
             if (resp.success) {
                 resp.result.map(i => {
                     positionsMap.set(i.id, i)
@@ -412,7 +410,7 @@ type optionType = {
 
     &::before {
         width: 0.125rem;
-        background-color: rgb(184, 184, 184);
+        background-color: var(--line-strong);
         display: inline-block;
         height: 0.8125rem;
         margin-right: 0.1875rem;
@@ -421,7 +419,7 @@ type optionType = {
 }
 
 .tip {
-    color: rgba(0, 0, 0, .65);
+    color: var(--text-color-secondary);
     margin-top: 0.25rem;
 }
 </style>

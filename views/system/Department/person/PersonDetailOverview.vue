@@ -58,8 +58,8 @@ const contacts = computed(() => [
 ])
 </script>
 
-<style scoped>
-.person-overview__empty { color: var(--jet-theme-text-secondary); }
+<style lang="less" scoped>
+.person-overview__empty { color: var(--text-color-secondary); }
 .person-overview__list { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .person-overview__account { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 </style>

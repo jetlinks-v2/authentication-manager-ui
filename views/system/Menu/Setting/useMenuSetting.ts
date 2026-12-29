@@ -40,7 +40,7 @@ export const useMenuSetting = (options: UseMenuSettingOptions = {}) => {
   const drafts = ref<MenuDrafts>({ iot: [], app: [] })
   const preserved = ref<MenuRecord[]>([])
   const baseMenus = ref<MenuDefinition[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const saving = ref(false)
   const loaded = ref(false)
   const loadError = ref(false)

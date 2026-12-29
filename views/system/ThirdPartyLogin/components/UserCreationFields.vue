@@ -42,6 +42,8 @@ type UserCreationDraft = Pick<LoginConfigDraft,
 defineProps({
   draft: { type: Object as PropType<UserCreationDraft>, required: true },
 })
+defineOptions({ name: 'ThirdPartyLoginUserCreationFields' })
+
 const { t } = useI18n()
 const usernamePrefixRules = computed(() => [{
   pattern: /^[^\u4e00-\u9fa5]*$/,
@@ -66,6 +68,10 @@ const passwordRules = computed(() => [
 ])
 </script>
 
-<style scoped>
-.form-help { color: var(--ink-4); font-size: var(--fs-12); margin-top: var(--space-1); }
+<style scoped lang="less">
+.form-help {
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+    margin-top: var(--space-1);
+}
 </style>

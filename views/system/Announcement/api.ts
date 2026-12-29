@@ -212,9 +212,16 @@ export const queryAnnouncements = async (query: AnnouncementQuery) => {
   }
 }
 
+export function isAnnouncementUnavailable(error: unknown) {
+  const failure = error as { status?: number; response?: { status?: number } }
+  const status = failure?.response?.status ?? failure?.status
+  return status === 404 || status === 410
+}
+
 /** 查询单条公告管理详情。 */
 export const getAnnouncement = async (id: string): Promise<AnnouncementRecord> => {
   const response = await request.get(`/system/bulletin/${id}/detail`) as ApiResponse<SystemBulletin>
+  if (!response.success || !response.result) throw response
   return normalizeBulletin(response.result)
 }
 
@@ -274,6 +281,7 @@ export const getSystemBulletinNotificationDetail = async (
     reference.publishVersion === undefined ? {} : { publishVersion: reference.publishVersion },
     { hiddenError: true },
   ) as ApiResponse<SystemBulletin>
+  if (response.success === false || !response.result) throw response
   const detail = response.result
   const type = normalizeBulletinType(detail.type)
   return {
@@ -367,7 +375,8 @@ export const queryAnnouncementRegions = async (): Promise<AnnouncementRegionOpti
     pageSize: 1000,
     sorts: [{ name: 'createTime', order: 'desc' }],
   }) as ApiResponse<PageResult<{ id: string; name?: string }>>
-  return (response.result?.data || []).map(region => ({
+  if (response.success === false || !Array.isArray(response.result?.data)) throw response
+  return response.result.data.map(region => ({
     label: region.name || region.id,
     value: region.id,
   }))

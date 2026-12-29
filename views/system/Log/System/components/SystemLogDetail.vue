@@ -70,11 +70,36 @@ const { t: $t } = useI18n();
 const { drawerWidth, contentVersion, summary, allContext, context, commonContext, visibleContext, sectionKeys, locationFields } =
     useSystemLogDetail(toRef(props, 'record'), toRef(props, 'open'));
 </script>
-<style scoped>
-.log-summary { min-width: 0; }
-.summary-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.summary-time { display: inline-flex; align-items: center; gap: 0.375rem; font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
-.summary-meta { display: flex; flex-wrap: wrap; gap: 0.375rem 0.75rem; margin-top: 0.75rem; color: var(--ink-3); font-size: var(--fs-12); overflow-wrap: anywhere; }
-.summary-meta span { display: inline-flex; align-items: center; gap: 0.375rem; }
+<style scoped lang="less">
+.log-summary {
+    min-width: 0;
+}
+.summary-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+.summary-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: var(--fs-12);
+    font-variant-numeric: tabular-nums;
+}
+.summary-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+    margin-top: 0.75rem;
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+    overflow-wrap: anywhere;
+}
+.summary-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
 </style>
-<style scoped src="../../components/logDetailSections.css"></style>
+<style scoped lang="less" src="../../components/logDetailSections.less"></style>
