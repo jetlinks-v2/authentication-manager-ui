@@ -4,11 +4,13 @@
 
 ## 模板中心的算法模型
 
+`useWorkbenchData.ts` 将设备库和模型目录分开更新。模型只接收当前项目、语言和权限范围内最近一次请求的结果，设备库重试不会覆盖安装后的场景包数量。模型目录刷新后可重新加载失败的封面。缺少安装弹窗注册时保留预览，禁用添加操作。
+
 `components/WorkbenchModelCatalog.vue` 展示云端算法模型。标题显示可用模型分组总数，横向预览前 8 组。卡片左侧显示名称、最多两个行业标签和两行说明，右侧封面向左渐隐。无图或加载失败时，文字占满卡片。底部显示当前来源已加入的场景包数量，悬停或点击可查看名称和「去配置算法」。
 
 「添加」在当前页打开云端选择器，按模型资源 ID 置顶并选中。「查看全部」不预选。用户可选择已有场景包或新建场景包，提交后刷新当前项目的模型列表。设备库、视觉分析引导和算法配置页原入口保持原行为。
 
-`node --test modules/authentication-manager-ui/tests/workbench*.test.mjs` 通过 49/49 项。`tests/workbenchHelpers.test.mjs` 校验算法菜单和添加权限，`tests/workbenchInteraction.test.mjs` 从 AI 模块注册入口模拟模型目录与安装弹窗，覆盖卡片、预选、缺少模块注册、项目切换和刷新重试。
+[PR #231](https://github.com/jetlinks-v2/authentication-manager-ui/pull/231) 的 `node --test modules/authentication-manager-ui/tests/workbench*.test.mjs` 通过 53/53 项。覆盖卡片、预选、权限、缺少模块注册、封面重试、切换项目、连续刷新乱序及设备库与模型的两种返回顺序。另用 AI 模块实际查询逻辑模拟市场业务失败，确认仅卡片内显示重试，恢复后计数正确且不重复获取设备库。
 
 **验证范围**　运行时前端执行 `pnpm -F jetlinks-web-core build --outDir <仓外空目录> -- --module-name authentication-manager-ui,jetlinks-ai-ui` 通过。离线渲染核对了封面缺失或失败、三语、预选与取消、同目标冲突及场景包选择。两个模块没有独立 lint 脚本。`pnpm exec vue-tsc --noEmit --pretty false -p modules/<模块名>/tsconfig.json` 在工作台和 AI 模块分别有 391、628 条诊断，均未命中本次变更文件。
 

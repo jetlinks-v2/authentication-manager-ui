@@ -49,6 +49,7 @@
         <span v-else>{{ t('projectWorkbench.templateStart.notJoined') }}</span>
         <j-permission-button
           :has-permission="canAdd"
+          :disabled="!ModelInstallModal"
           size="small"
           :aria-label="t('projectWorkbench.templateStart.addNamedModel', { name: model.name })"
           @click="openPicker(model.id)"
@@ -68,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web-core/components'
 import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
@@ -86,6 +87,7 @@ const props = defineProps<{
 const emit = defineEmits<{ configure: [] }>()
 const { t } = useI18n()
 const failedCovers = ref(new Set<string>())
+watch(() => props.catalog, () => failedCovers.value.clear())
 const ModelInstallModal = moduleRegistry.getResourceItem<Component>('jetlinks-ai-ui', 'components', 'ModelInstallModal')
 const pickerOpen = ref(false)
 const initialModelId = ref<string>()
@@ -99,6 +101,7 @@ const installContext = computed(() => ({
 }))
 
 function openPicker(modelId?: string) {
+  if (!ModelInstallModal) return
   initialModelId.value = modelId
   pickerOpen.value = true
 }

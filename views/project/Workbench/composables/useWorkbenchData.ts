@@ -366,6 +366,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     notices: 0,
     usage: 0,
     templateCatalog: 0,
+    models: 0,
     spaceCountFallback: 0,
     organizationsCount: 0,
     videoDevices: 0,
@@ -621,9 +622,18 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     dataScope.value, locale.value, access.value.canAddDevice, access.value.canAddAlgorithm,
   ].join(':'))
 
+  // 设备库重试与安装后的刷新可同时完成，只有最新的模型请求能更新当前目录。
+  const refreshModels = async () => {
+    const seq = ++seqMap.models
+    const scope = catalogScope.value
+    const models = await queryModels?.()
+    if (seq === seqMap.models && scope === catalogScope.value) templateCatalog.data.models = models
+  }
+
   const reloadTemplateCatalog = async () => {
     const seq = ++seqMap.templateCatalog
     if (!access.value.canViewTemplateCatalog || templateStartHidden.value || options.loadingPreferences.value) {
+      ++seqMap.models
       templateCatalog.loading = false
       templateCatalog.error = null
       templateCatalog.data = emptyTemplateCatalog()
@@ -641,29 +651,16 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
         access.value.canAddDevice && !templateCatalog.data.devices.items.length
           ? fetchWorkbenchMarketplaceDevices(isPrivate, lang)
           : templateCatalog.data.devices,
-        access.value.canAddAlgorithm && !templateCatalog.data.models
-          ? queryModels?.()
-          : templateCatalog.data.models,
+        access.value.canAddAlgorithm && !templateCatalog.data.models ? refreshModels() : undefined,
       ])
       if (seq !== seqMap.templateCatalog) return
-      const empty = emptyTemplateCatalog()
-      templateCatalog.data = {
-        devices: devicePage.status === 'fulfilled' ? devicePage.value : empty.devices,
-        models: modelCatalog.status === 'fulfilled' ? modelCatalog.value : undefined,
-      }
+      if (devicePage.status === 'fulfilled') templateCatalog.data.devices = devicePage.value
       if (devicePage.status === 'rejected' || modelCatalog.status === 'rejected') {
         templateCatalog.error = t('projectWorkbench.templateStart.loadFailed')
       }
     } finally {
       if (seq === seqMap.templateCatalog) templateCatalog.loading = false
     }
-  }
-
-  // 安装弹窗单独重试模型刷新，保留设备库及已展开的模板中心。
-  const refreshModels = async () => {
-    const catalog = templateCatalog.data
-    const models = await queryModels?.()
-    if (catalog === templateCatalog.data) catalog.models = models
   }
 
   const runCountProbe = async (

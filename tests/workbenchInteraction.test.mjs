@@ -28,7 +28,7 @@ const modelCatalog = (sceneNames = ['电梯安全', '楼道安全']) => ({
 async function mountWorkbench({
   menus = defaultMenus, write = true, market = true, visual = 0, pending = 0,
   hiddenBlocks = {}, overrides = {}, recent = [], project = { code: 'p' },
-  queryModels = async () => modelCatalog(),
+  queryModels = async () => modelCatalog(), hasModelPicker = true,
 } = {}) {
   const jumps = []
   const calls = []
@@ -90,7 +90,7 @@ async function mountWorkbench({
     '@jetlinks-web-core/utils/module-registry': {
       moduleRegistry: { getResourceItem(module, type, name) {
         assert.equal(module, 'jetlinks-ai-ui')
-        if (type === 'components' && name === 'ModelInstallModal') return ModelInstallModal
+        if (type === 'components' && name === 'ModelInstallModal' && hasModelPicker) return ModelInstallModal
         if (type === 'apis' && name === 'queryWorkbenchModelCatalog' && queryModels) return async () => {
           calls.push('model-catalog')
           return queryModels()
@@ -467,7 +467,21 @@ test('缺少算法中心菜单或模型目录注册时只加载设备库', async
   }
 })
 
-test('模型卡保留市场封面原地址，无图和加载失败均不占位', async t => {
+async function openModelPicker(byClass) {
+  byClass('wb2-tpl-section__title').find(node => textContent(node).includes('算法模型')).props.onClick()
+  await flush()
+  return byClass('test-model-picker')[0]?.props.context
+}
+
+test('安装弹窗未注册时保留模型预览，禁用添加操作', async t => {
+  const { app, byClass } = await mountWorkbench({ hasModelPicker: false })
+  t.after(() => app.unmount())
+  const add = walk(byClass('wb2-tpl-model__footer')[0], node => node.props['aria-label'])[0]
+  assert.equal(add.props.disabled, true)
+  assert.equal(await openModelPicker(byClass), undefined)
+})
+
+test('模型封面保留原地址，加载失败不占位，目录刷新后可重新加载', async t => {
   const { app, byClass } = await mountWorkbench()
   t.after(() => app.unmount())
   const images = byClass('wb2-tpl-model__cover')
@@ -477,6 +491,10 @@ test('模型卡保留市场封面原地址，无图和加载失败均不占位',
   await flush()
   assert.equal(byClass('wb2-tpl-model__cover').length, 0)
   assert.equal(byClass('wb2-tpl-model__copy').length, 2)
+  const { refresh } = await openModelPicker(byClass)
+  await refresh()
+  await flush()
+  assert.deepEqual(byClass('wb2-tpl-model__cover').map(image => image.props.src), [cover])
 })
 
 test('安装后只刷新算法模型，刷新失败可重试并保留已有模型和设备库', async t => {
@@ -488,9 +506,7 @@ test('安装后只刷新算法模型，刷新失败可重试并保留已有模�
     },
   })
   t.after(() => app.unmount())
-  byClass('wb2-tpl-section__title').find(node => textContent(node).includes('算法模型')).props.onClick()
-  await flush()
-  const { refresh } = byClass('test-model-picker')[0].props.context
+  const { refresh } = await openModelPicker(byClass)
   await assert.rejects(refresh(), /offline/)
   assert.match(textContent(byClass('wb2-tpl-model')[0]), /未加入场景包/)
   await refresh()
@@ -498,6 +514,60 @@ test('安装后只刷新算法模型，刷新失败可重试并保留已有模�
   assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 1 个场景包')
   assert.equal(calls.filter(call => call === 'device-template').length, 1)
   assert.equal(calls.filter(call => call === 'model-catalog').length, 3)
+})
+
+for (const devicesFirst of [true, false]) {
+  test(`设备库重试与安装刷新交错，${devicesFirst ? '设备库' : '模型'}先返回也保留最新计数`, async t => {
+    const devices = Promise.withResolvers()
+    const models = Promise.withResolvers()
+    let deviceCalls = 0
+    let modelCalls = 0
+    const { app, byClass } = await mountWorkbench({
+      overrides: { fetchWorkbenchMarketplaceDevices: async () => {
+        if (++deviceCalls === 1) throw new Error('offline')
+        return devices.promise
+      } },
+      queryModels: async () => ++modelCalls === 1 ? modelCatalog([]) : models.promise,
+    })
+    t.after(() => app.unmount())
+    const { refresh } = await openModelPicker(byClass)
+    const refreshing = refresh()
+    walk(byClass('wb2-tpl-error')[0], node => node.type === 'button')[0].props.onClick()
+    const finishDevices = () => devices.resolve({ items: [{ id: 'sensor', name: '传感器' }], total: 1, hasMore: false })
+    if (devicesFirst) finishDevices()
+    await flush()
+    models.resolve(modelCatalog(['新增场景包']))
+    await refreshing
+    if (!devicesFirst) finishDevices()
+    await flush()
+    assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 1 个场景包')
+    assert.equal(byClass('wb2-tpl-dev').length, 1)
+    assert.equal(byClass('wb2-tpl-error').length, 0)
+    assert.equal(modelCalls, 2)
+  })
+}
+
+test('连续模型刷新只接受最新结果，跨项目的旧刷新无效', async t => {
+  const project = reactive({ code: 'first' })
+  const slow = Promise.withResolvers()
+  const previousProject = Promise.withResolvers()
+  const responses = [modelCatalog([]), slow.promise, modelCatalog(['最新']), previousProject.promise, modelCatalog([])]
+  const { app, byClass } = await mountWorkbench({ project, queryModels: async () => responses.shift() })
+  t.after(() => app.unmount())
+  const { refresh } = await openModelPicker(byClass)
+  const first = refresh()
+  await refresh()
+  slow.resolve(modelCatalog(['旧场景一', '旧场景二']))
+  await first
+  await flush()
+  assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 1 个场景包')
+  const pending = refresh()
+  project.code = 'second'
+  await flush()
+  previousProject.resolve(modelCatalog(['上一项目']))
+  await pending
+  await flush()
+  assert.match(textContent(byClass('wb2-tpl-model')[0]), /未加入场景包/)
 })
 
 test('切换项目后迟到的算法目录不会覆盖新项目的已加入状态', async t => {
