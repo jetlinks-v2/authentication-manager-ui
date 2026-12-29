@@ -2,31 +2,27 @@
 
 > 本轮目标是让工作台的可见内容、操作权限和点击结果一致。沿用现有项目工作台、模板中心置顶及五步引导，不增加独立角色页、AI 问询条或后端接口。
 
-### 本地应用服务 Logo
+## 模板中心的算法模型
 
-工作台订阅卡和独立应用页头共用模块入口 `getSubscribedAppMeta()` 返回的 `logoUrl`。各模块通过 `?inline` 导入 24×24 SVG，Vite 将图形打包进前端资源，无需单独部署图片。更换图形时修改对应文件并重新构建运行时前端。
+`useWorkbenchData.ts` 将设备库和模型目录分开更新。模型只接收当前项目、语言和权限范围内最近一次请求的结果，设备库重试不会覆盖安装后的场景包数量。模型目录刷新后可重新加载失败的封面。缺少安装弹窗注册时保留预览，禁用添加操作。
 
-| 应用 | appId | 资源路径（相对 `runtime-ui/modules/`） |
-| --- | --- | --- |
-| 智慧消防 | `fire-control` | `fire-control-saas-ui/runtime/assets/layout/fire-control.svg` |
-| 智慧园区 | `smart-park` | `jetlinks-smart-park-ui/assets/smart-park.svg` |
-| 智慧养老 | `eldercare` | `jetlinks-eldercare-ui/assets/eldercare.svg` |
-| 智慧物业 | `property-base` | `property-management-ui/assets/property-base.svg` |
+`components/WorkbenchModelCatalog.vue` 展示云端算法模型。标题显示可用模型分组总数，横向预览前 8 组。卡片左侧显示名称、最多两个行业标签和两行说明，右侧封面向左渐隐。无图或加载失败时，文字占满卡片。底部显示当前来源已加入的场景包数量，悬停或点击可查看名称和「去配置算法」。
 
-首次支持本地 Logo 的提交分别为核心布局 `801bc4d9`、消防 `c1ea0dbe`、园区 `80347349`、养老 `976f7dd7` 和物业 `36d58dbc`。
+「添加」在当前页打开云端选择器，按模型资源 ID 置顶并选中。「查看全部」不预选。用户可选择已有场景包或新建场景包，提交后刷新当前项目的模型列表。设备库、视觉分析引导和算法配置页原入口保持原行为。
 
-- `composables/useWorkbenchData.ts` 将 Logo 传给 `components/WorkbenchSubscribedAppsCard.vue`。缺少地址或解码失败时，卡片依次使用 `iconSvg`、`icon` 或通用图标。应用可见性和跳转仍由原有授权逻辑决定。
-- `jetlinks-web-core/src/layout/shells/ApplicationHostPage.vue` 仅在固定模块应用入口传递 `appLogo`。养老和物业使用 `ApplicationLayoutPage.vue`，园区使用 `SmartParkLayout.vue`，消防使用 `FireLayout.vue` 与值班页头 `DutyHeader.vue`。未提供 Logo 时沿用布局配置。应用不回写系统 Logo，项目端和登录页沿用原配置。
-- 生产构建和 82 项定向测试通过。Chromium 离线挂载组件并模拟布局依赖，确认四个构建内嵌图形与源文件一致，覆盖 1 至 4 个应用、卡片回退、各应用页头、配置刷新和语言切换。真实环境仍需登录项目，从工作台依次打开四个应用并返回项目，核对项目和登录页品牌。
-- 工作区未提供通用 lint 脚本。定向 `vue-tsc --noEmit` 前后均有 114 条相同诊断，可在 `runtime-ui/` 用 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 检查宿主。额外运行 `node modules/jetlinks-eldercare-ui/scripts/test-video-menu.mjs` 时，新旧模块入口均有 6 项失败。测试需要归属为 `app` 的视频菜单，当前数据为 `iot`，且工作区缺少 `deploy/park/eldercare-menu-bundle.mjs`。
+[PR #231](https://github.com/jetlinks-v2/authentication-manager-ui/pull/231) 的 `node --test modules/authentication-manager-ui/tests/workbench*.test.mjs` 通过 53/53 项。覆盖卡片、预选、权限、缺少模块注册、封面重试、切换项目、连续刷新乱序及设备库与模型的两种返回顺序。另用 AI 模块实际查询逻辑模拟市场业务失败，确认仅卡片内显示重试，恢复后计数正确且不重复获取设备库。
 
-### 交互优化范围与验证
+**验证范围**　运行时前端执行 `pnpm -F jetlinks-web-core build --outDir <仓外空目录> -- --module-name authentication-manager-ui,jetlinks-ai-ui` 通过。离线渲染核对了封面缺失或失败、三语、预选与取消、同目标冲突及场景包选择。两个模块没有独立 lint 脚本。`pnpm exec vue-tsc --noEmit --pretty false -p modules/<模块名>/tsconfig.json` 在工作台和 AI 模块分别有 391、628 条诊断，均未命中本次变更文件。
+
+**待验证**　AI 模块的 4 项旧断言和基线对照结果见[模型安装说明](../../../../jetlinks-ai-ui/docs/plans/marketplace-capability-install-state.md#项目工作台的模型入口)。未连接真实安装流程。登录态可在 `pnpm dev` 后通过 `/workbench` 验证市场文件读取、窄宽屏排版与安装后刷新。
+
+## 交互优化范围与验证
 
 1. 在 `modules/authentication-manager-ui/views/project/Workbench` 按实际菜单和按钮授权过滤操作，统一告警状态，拆分设备状态的跳转与说明。
-2. 从设备库、场景包带入选中模板，由 `device-manager-ui` 和 `jetlinks-ai-ui` 的现有流程承接。只预选，不自动创建或安装，缺失、无权和失效模板不得误选。
+2. 从设备库、算法模型带入所选资源，由 `device-manager-ui` 和 `jetlinks-ai-ui` 的现有流程承接。只预选，不自动创建或安装，缺失、无权和失效模板不得误选。
 3. 模板只有快捷入口时精简显示，工作台自定义入口上移，窄窗口与少权限场景按可用宽度重排。个人标记与项目真实状态分开表述。
 4. 验证授权组合、状态降级、模板预选和已有入口，定向检查 SFC、语言资源和不同内容宽度。关注页面缓存、权限切换及模板失效风险。
-5. 模板中心的设备库和场景包由 `workbench.less` 按固定宽度区间排布（设备库 `12.25rem ~ 15rem`、场景包 `16.75rem ~ 25rem`，均以 `min(100%, ...)` 兜底），避免宽屏下少数卡片无上限等比拉伸；在区间内自适应填满，不足一行时自然左对齐，容不下时沿用 `components/WorkbenchTemplateRail.vue` 的横向翻页。核对空组、单项、多项和窄屏溢出，不改接口、计数或权限。
+5. 模板中心的设备库和算法模型由 `workbench.less` 按固定宽度区间排布（设备库 `12.25rem ~ 15rem`、算法模型 `18rem ~ 25rem`，均以 `min(100%, ...)` 兜底），避免宽屏下少数卡片无上限等比拉伸；在区间内自适应填满，不足一行时自然左对齐，容不下时沿用 `components/WorkbenchTemplateRail.vue` 的横向翻页。核对空组、单项、多项和窄屏溢出。
 
 ## 1. 页面定位与目标
 
@@ -49,7 +45,7 @@
 - [工作台页面](index.vue) 使用双栏布局。
   - 顶部 `WorkbenchHero` 按告警、设备、引导进度排序。右上角 `WorkbenchCustomizePanel` 控制模板中心、空间、告警趋势、开始使用和快捷链接。AI 对话沿用已有入口。
   - **左主栏（`wb2-col--main`）**：
-    1. [模板中心](components/WorkbenchTemplateStartCard.vue) 默认在主栏顶部展开，支持收起和隐藏。按原型将设备库和场景包分成上下两行，分别复用 `WorkbenchTemplateRail`。设备图标与名称横排，场景包保留真实简介、算法明细和使用入口。仅溢出时显示翻页按钮。仅剩授权快捷入口时隐藏折叠按钮和多余标签。单组请求失败支持重试，另一组可继续使用。
+    1. [模板中心](components/WorkbenchTemplateStartCard.vue) 默认在主栏顶部展开，支持收起和隐藏。设备库与算法模型各用一行 `WorkbenchTemplateRail`。设备图标与名称横排，算法模型在工作台内打开云端选择器。仅溢出时显示翻页按钮。仅剩授权快捷入口时隐藏折叠按钮和多余标签。单组请求失败支持重试，另一组可继续使用。
     2. `WorkbenchAlarmCard` 与 `WorkbenchSpaceCard` 并排，单卡占满主栏。告警优先显示待处理记录，其次按实际配置区分「未配置告警」「没有待处理的告警」，查询失败可重试。空间层级示例只在引导中展示。
     3. `WorkbenchDeviceCard` 有离线设备时默认选中离线页签，仅展示可操作筛选的「全部 / 在线 / 离线 / 未启用」，不再展示不可下钻的「观察 / 无数据」角标与额外 `_summary` 请求。设备卡内容宽度不超过 575px 时改为分行展示。
     4. [告警趋势](components/WorkbenchActivityCard.vue) 默认隐藏，可通过自定义面板开启。用同一份近 30 天的逐日数据展示累计、今日新增和单日峰值。宽屏摘要与柱图并排，窄栏上下排列。悬停时日期高亮带绘制在柱体下方，检查高柱、低柱和零值日的提示及柱体可见性。
@@ -83,7 +79,7 @@
 | 设备 / 边缘网关 | `iot-user-device-list`、`iot-user/device/list`、`device/Instance/Detail`、`iot-user-edge-node-list/GatewayDetail` | `/device/instance/_count`、`/device/instance/detail/_query`、`/space/data-bind/_query/no-paging` | 顶部离线入口使用 `status=offline`。区分未启用与离线。仅有空间权限时才显示空间列和查询绑定，查询失败不误报未绑定。最近活动取上报、上线和离线时间的最大值，缺失时显示暂无记录。 |
 | 空间 | `space/Situation`、`space/AreaManagement` 及项目路由别名 | `POST /space/_query/tree`、`POST /space/data-bind/_count` | 标题进入空间页。行点击用 `spaceId` 定位态势或用 `space` 定位管理页。管理入口传 `view=management`，新建额外传 `action=create`。 |
 | 视联（引导计数） | `video/resources`、`media/Device`、`video/live`；SaaS 添加：`video/resources?perspective=edge-node&action=access`；私有化：`iot-user-device-list?type=video&action=create` | `POST /media/device/_query`（`pageSize: 1`） | 仅用于引导与入口准入，不扫描全量通道 |
-| 模板中心 | 设备库：`iot-user-device-list?type=device&action=create`<br>场景包：`machine-vision/VisualScene`<br>模板中心还有：`visualization/resource/template`（回退 `visualization/resource`）、`rule-engine/Instance`、`iot-user/device/alarm`（回退 `rule-engine/Scene`）、`algorithm-center` | `hasCommandSupport('marketplaceService')`（`GET /command-supports/service/marketplaceService/exists`，因服务端 `RuntimeCapabilityMarketplaceCommandService` 声明了 `@Hidden`，不能走 `/services` 目录）；SaaS 优先 `POST /marketplace/capabilities/version/_query`（`SaasMarketplaceCapabilityQueryController`，含 `total`），私有化或降级走 `POST /marketplace/capabilities/version/_search`（`401/403` 直接返回空），均带 `hiddenError: true` | 设备库传 `type: 'device-template'`（12 条），场景包传 `type: 'AiTaskScene'`（首页 8 条，另补当前项目已用的可用包），算法数量与明细取 `version.dependencyDetails` 中 `provider === 'AiModel'` 项；点击具体模板额外传 `templateId=resource.id`；市场不可用或卡片隐藏时不查询模板列表；不调用 `MarketplacePublicService#checkUpdates`（服务端返回 `Flux.empty()`） |
+| 模板中心 | 设备库 `iot-user-device-list?type=device&action=create`，算法模型 `algorithm-center:add-algorithm`。快捷入口保留可视化模板、规则链、告警规则和算法仓。 | `hasCommandSupport('marketplaceService')` 探测市场。设备库使用 `device-template`（12 条），SaaS 优先 `/marketplace/capabilities/version/_query`，私有化或降级使用 `/_search`。算法模型通过 AI 模块的 `queryWorkbenchModelCatalog` 读取 `AiModel`。 | 设备库使用路由参数 `templateId`，模型使用当前页的 `ModelInstallModal`。市场不可用或卡片隐藏时不查询模板列表。 |
 | 通知与公告 | `account/center`（`params: { tabKey: 'StationMessage' }`） | 复用 `jetlinks-web-core/src/layout/components/noticeListHandler.ts`（`filterSupportedNoticeProviders`、`queryNoticeUnreadSummary`、`markNoticeProvidersRead`、`changeNoticeReadState`） | 废除 `pageSize: 30` 后正则过滤取长度及按全量 `providers` 标已读 |
 | 最近访问 / 继续配置 | 复用到 `WorkbenchQuickLinksCard` 候选/分组 | [与概览共用的最近访问记录](../../../visDashboard/Base/Saas/useSaasRecent.ts) | 无访问记录时保持干净空态或仅展示默认快捷入口 |
 | 资源用量 | `system/ProjectUsage`、`system/Operations/Quota` | `GET /tenant/me/limits`（无 `{ success, result }` 包装兼容） | 契约见 `modules/saas-runtime-ui/docs/project-usage-resource-view.md`；不设到期时间、不以瞬时 80% 置顶中断 |
@@ -105,13 +101,14 @@
 
 - `services/workbenchHelpers.ts` 取设备库模板的 `icon`。市场提供的完整图片地址由 `IconValueView` 按来源读取，不转到项目文件库。相对路径和项目自己的文件沿用公共读取逻辑。无图片时保留字体、色块或名称缩写。
 - 设备库卡片进入 [设备接入](../../../../device-manager-ui/views/device/list/README.md#设备库模板选择弹窗)。`useUnifiedDeviceActions.ts` 读取一次性 `templateId`，`useIotAddDeviceDrawer.ts` 按资源 ID 回查后进入可编辑配置。需要设备新增权限。
-- 场景包卡片展示包名和市场提供的本地化简介，点击算法数量查看逐条原名。计数与场景安装页相同，取当前版本 `dependencyDetails` 中 `provider === 'AiModel'` 的条数，同名依赖分别保留。验证时对照市场图片响应、同名算法、横向滚动、窄宽切换和预选参数。
-- `services/workbenchData.service.ts` 通过 AI 模块公开的 `queryAiScenesNoPaging` 读取本项目场景 ID，批量查询 `POST /marketplace/capabilities/AiTaskScene/installed`。仅匹配当前项目的 `dataId` 和场景包类型，按 `resourceId` 去重并将已用包排在前面。目录有后续页且缺少已用包时补查一次，忽略同名其他资源和不可用包。安装状态查询失败可单独重试，设备库仍可操作。
-- `components/WorkbenchTemplateStartCard.vue` 对已用包显示「配置算法」，未用包显示「使用」。两者都以包 ID 进入[场景包选择](../../../../jetlinks-ai-ui/docs/plans/visual-scene-page.md#工作台场景包预选)。`useSceneTemplateEntry.ts` 等待快照和市场就绪并复核 `add-scene`，回显已有算法，允许补选。失效时提示重选，用户确认前不会安装或更新。
+- `services/workbenchAccess.ts` 核对 `algorithm-center` 菜单和 `add-algorithm` 权限。`composables/useWorkbenchData.ts` 经模块注册表读取[云端模型目录](../../../../jetlinks-ai-ui/docs/plans/marketplace-capability-install-state.md#项目工作台的模型入口)，仅刷新当前项目的模型数据。查询失败可重试，设备库仍可操作。
+- 工作台与 AI 模块需要配套发布。缺少模型查询注册时不展示模型行。预选仅对当前弹窗生效，关闭后从「查看全部」进入时不带入上次的选择。
 - [新建空间](../../../../jetlinks-space-ui/README.md#空间管理与设施) 由 `useSituationRoute.ts` 消费一次性参数，`useSpaceManagement.ts` 检查新增权限，保留已有草稿，不自动提交。
 - 工作台的设备库图标展示需要 `authentication-manager-ui`、`jetlinks-web-core` 和 `device-manager-ui` 配套发布。市场原图需能从浏览器访问，沿用现有后端接口。已有项目同步项目端菜单后，菜单管理中才会出现「工作台」。未同步期间仍可通过原路径访问。
 
 ### 模板中心与告警趋势验证范围
+
+以下场景包卡片与路由预选记录适用于原整包安装入口。当前算法模型入口见页首。
 
 - 场景包入口验证覆盖两种文案和预选、跨页去重、项目切换时旧请求迟到、只读权限和失败重试。工作台 42 项及场景包预选与分页 9 项测试通过，工作台数据服务和类型声明定向类型检查、三语键与占位符校验通过。登录态已核对两个已用包的算法回显、取消和返回。当前项目没有未用包，未执行真实安装或升级。模块未定义 lint 脚本，未做整站构建及完整类型检查，如需发布，在 `runtime-ui` 运行 `pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json` 和 `pnpm build`。
 

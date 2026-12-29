@@ -34,7 +34,6 @@ const {
   classifyNoticeProviders,
   evaluatePeopleGuideStatus,
   mapMarketplaceDeviceRows,
-  mapMarketplaceSceneRows,
   summarizeSpaceTree,
   build30DayActivityBuckets,
   selectTopQuotaItems,
@@ -48,13 +47,13 @@ const {
   resolveTemplateStartPlacement,
 } = accessMod
 
-const { WORKBENCH_TARGETS } = constantsMod
+const { WORKBENCH_QUICK_LINKS, WORKBENCH_TARGETS } = constantsMod
 
-test('parseWorkbenchPreferences 过滤非法键与已移除的 application 并保留显式 boolean（支持默认隐藏块开启）', () => {
+test('parseWorkbenchPreferences 过滤非法键与已移除的 application/overview 并保留显式 boolean（支持默认隐藏块开启）', () => {
   const raw = JSON.stringify({
     version: 1,
     hiddenBlocks: { act: false, space: true, subscribedApps: true, mobile: true, bogus: false },
-    quickLinkIds: ['space', 'devices', 'space', ''],
+    quickLinkIds: ['space', 'overview', 'devices', 'space', '', 'bogus'],
     completedSteps: { space: true, vision: false, knowledge: true, inspection: false, application: false, bogus: true },
   })
 
@@ -62,6 +61,8 @@ test('parseWorkbenchPreferences 过滤非法键与已移除的 application 并�
   assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true, subscribedApps: true })
   assert.deepEqual(parsed.quickLinkIds, ['space', 'devices'])
   assert.deepEqual(parsed.completedSteps, { space: true, vision: false, knowledge: true, inspection: false })
+  assert.equal('overview' in WORKBENCH_TARGETS, false)
+  assert.equal(WORKBENCH_QUICK_LINKS.some(item => item.id === 'overview'), false)
 
   const roundTrip = parseWorkbenchPreferences(serializeWorkbenchPreferences(parsed))
   assert.deepEqual(roundTrip, parsed)
@@ -489,33 +490,32 @@ test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id �
   })
 })
 
-test('场景包本地化简介和算法名，按安装页的 AiModel 依赖条数保留同名和未命名条目', () => {
-  const rows = [
-    {
-      id: 'scene-1',
-      name: '周界入侵检测',
-      description: 'Detect intrusions',
-      i18nMessages: { description: { zh: '检测区域内的人员入侵' } },
-      version: {
-        dependencyDetails: [
-          { provider: 'AiModel', id: 'person-1', name: '人员检测' },
-          { provider: 'Protocol', name: '非算法依赖' },
-          { provider: 'AiModel', id: 'person-2', name: '人员检测' },
-          { provider: 'AiModel', name: 'Cross', i18nMessages: { name: { zh: '越界识别' } } },
-          { provider: 'AiModel', name: '烟火识别' },
-          { provider: 'AiModel', id: 'unnamed' },
-        ],
-      },
-    },
-  ]
-  rows.push({ resource: { code: 'no-id' }, version: { id: 'wrong-id' } })
-  assert.deepEqual(mapMarketplaceSceneRows(rows, 'zh-CN'), [
-    { id: 'scene-1', name: '周界入侵检测', description: '检测区域内的人员入侵', algorithms: ['人员检测', '人员检测', '越界识别', '烟火识别', ''] },
-  ])
-  assert.equal(mapMarketplaceSceneRows(rows, 'ja')[0].description, 'Detect intrusions')
-  assert.deepEqual(mapMarketplaceSceneRows([{ id: 'empty', name: '空场景' }]), [
-    { id: 'empty', name: '空场景', algorithms: [] },
-  ])
+test('模型目录需要算法中心菜单、添加算法权限和可用的能力市场，添加场景包权限不能代替', () => {
+  const context = {
+    isPrivate: false, isProjectRuntime: true, isApplicationRuntime: false, projectCode: 'project',
+    isAdmin: true, isSuperAdmin: true, menuReady: true, hasMarketplaceService: true,
+    grantedCodes: new Set(['algorithm-center']),
+    hasPermission: code => code === 'algorithm-center:add-algorithm',
+  }
+  const allowed = resolveWorkbenchAccess(context)
+  assert.equal(allowed.canAddAlgorithm, true)
+  assert.equal(allowed.canViewTemplateCatalog, true)
+  assert.equal(allowed.canAddVisualScene, false)
+
+  for (const denied of [
+    { menuReady: false },
+    { grantedCodes: new Set() },
+    { hasMenu: () => false },
+    { grantedCodes: new Set(['algorithm-center', 'machine-vision/VisualScene']),
+      hasPermission: code => code === 'machine-vision/VisualScene:add-scene' },
+  ]) {
+    const access = resolveWorkbenchAccess({ ...context, ...denied })
+    assert.equal(access.canAddAlgorithm, false)
+    assert.equal(access.canViewTemplateCatalog, false)
+  }
+  const offline = resolveWorkbenchAccess({ ...context, hasMarketplaceService: false })
+  assert.equal(offline.canAddAlgorithm, true)
+  assert.equal(offline.canViewTemplateCatalog, false)
 })
 
 test('工作台只依赖本模块和公共能力，不静态引入其他业务模块', () => {
@@ -524,6 +524,7 @@ test('工作台只依赖本模块和公共能力，不静态引入其他业务�
     'constants.ts',
     'components/WorkbenchSubscribedAppsCard.vue',
     'components/WorkbenchTemplateStartCard.vue',
+    'components/WorkbenchModelCatalog.vue',
     'components/WorkbenchAlarmCard.vue',
     'services/workbenchAccess.ts',
     'services/workbenchHelpers.ts',

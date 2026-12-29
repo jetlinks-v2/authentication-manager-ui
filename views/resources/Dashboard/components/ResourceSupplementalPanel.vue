@@ -3,7 +3,7 @@
     :class="{ 'resource-supplemental-panel--trend': isTrend }" :title="title" :data-supplemental-kind="kind">
     <template #extra>
       <div class="supplemental-actions">
-        <a-segmented v-if="isTrend" v-model:value="range" size="small" :options="options" class="ranking-switch" />
+        <a-segmented v-if="isTrend" v-model:value="range" :options="options" class="ranking-switch" />
         <span v-if="(kind === 'points' || kind === 'protocols') && !loading && !error" class="supplemental-summary">{{ summary }}</span>
         <span v-if="kind === 'pools'" class="supplemental-summary">{{ t('resourceDashboard.supplemental.monthByOperator') }}</span>
         <a-button v-if="canOpen" type="link" size="small" class="action-link" @click="open">
@@ -64,30 +64,146 @@ const { title, emptyTitle, isTrend, range, options, loading, error, empty, summa
 </script>
 
 <style scoped src="../../../../visDashboard/ResourceCenter/components/resourceRanking.css" />
-<style scoped>
-.resource-supplemental-panel { height: 100%; min-width: 0; display: flex; flex-direction: column; container: supplemental / inline-size; }
-.resource-supplemental-panel :deep(.ant-card-head) { padding-inline: 16px; }
-.resource-supplemental-panel :deep(.ant-card-head-wrapper) { gap: 12px; flex-wrap: wrap; }
-.resource-supplemental-panel :deep(.ant-card-head) { flex-shrink: 0; }
-.resource-supplemental-panel :deep(.ant-card-body) { flex: 1; padding: 16px; display: flex; flex-direction: column; min-height: 0; }
-.supplemental-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.supplemental-actions :deep(.ant-btn-link) { padding-inline: 0; }
+<style scoped lang="less">
+.resource-supplemental-panel {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: supplemental / inline-size;
+}
+
+.resource-supplemental-panel :deep(.ant-card-head) {
+  flex-shrink: 0;
+  padding-inline: var(--space-4);
+}
+
+.resource-supplemental-panel :deep(.ant-card-head-wrapper) {
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.resource-supplemental-panel :deep(.ant-card-body) {
+  flex: 1;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.supplemental-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.supplemental-actions :deep(.ant-btn-link) {
+  padding-inline: 0;
+}
+
 /* 空态自身按可用高度缩小插图；不再用固定最小高度挤压窄卡正文。 */
-.supplemental-state { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; }
-.supplemental-content { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
-.supplemental-summary, .supplemental-muted { color: var(--ant-color-text-secondary, #8c8c8c); font-size: 12px; }
+.supplemental-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+}
+
+.supplemental-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.supplemental-summary,
+.supplemental-muted {
+  color: var(--shell-ink-muted);
+  font-size: var(--fs-12);
+}
+
 /* 图表随正文剩余空间缩放，避免卡片调整尺寸时出现滚动条。 */
-.supplemental-chart { flex: 1; min-height: 0; overflow: hidden; }
-.supplemental-pools { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-.supplemental-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.supplemental-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.supplemental-row > :last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
-.supplemental-pool-content { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
-.supplemental-pools { flex: 1; gap: 10px; }
-.supplemental-pool { display: flex; flex-direction: column; gap: 6px; }
-.supplemental-pool :deep(.ant-progress) { height: 7px; margin: 0; line-height: 1; }
-.supplemental-pool-row { gap: 8px; font-size: 12px; }
-.supplemental-pool-identity { display: flex; min-width: 0; align-items: center; gap: 6px; }
-.supplemental-pool-identity .supplemental-muted { flex: none; white-space: nowrap; }
-.supplemental-pool-value { font-size: 12px; white-space: nowrap; }
+.supplemental-chart {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.supplemental-pools {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.supplemental-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.supplemental-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--shell-ink-1);
+}
+
+.supplemental-row > :last-child {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.supplemental-pool-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.supplemental-pools {
+  flex: 1;
+  gap: 10px;
+}
+
+.supplemental-pool {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.supplemental-pool :deep(.ant-progress) {
+  height: 7px;
+  margin: 0;
+  line-height: 1;
+}
+
+.supplemental-pool-row {
+  gap: var(--space-2);
+  font-size: var(--fs-12);
+}
+
+.supplemental-pool-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.supplemental-pool-identity .supplemental-muted {
+  flex: none;
+  white-space: nowrap;
+}
+
+.supplemental-pool-value {
+  font-size: var(--fs-12);
+  white-space: nowrap;
+  color: var(--shell-ink-1);
+}
 </style>

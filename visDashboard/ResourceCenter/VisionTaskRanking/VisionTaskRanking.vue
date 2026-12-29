@@ -3,7 +3,7 @@
     <header class="ranking-header">
       <h3>{{ state.title }}<DocumentHelp code="resources/Dashboard" help-key="dashboard.visionRanking" /></h3>
       <div v-if="!state.noTasks" class="ranking-toolbar">
-        <a-segmented v-model:value="state.metric" :options="state.tabs" size="small" class="ranking-switch" />
+        <a-segmented v-model:value="state.metric" :options="state.tabs" class="ranking-switch" />
       </div>
     </header>
     <ResourceEmpty v-if="state.noTasks && !state.loading && !state.error" class="vision-task-empty"
@@ -35,7 +35,12 @@ const contentState = computed(() => ({ loading: state.loading, error: state.erro
   hasRows: state.rows.length > 0, metadataFailed: state.metadataFailed, directoryIncomplete: state.directoryIncomplete }))
 </script>
 <style scoped src="../components/resourceRanking.css" />
-<style scoped>
-.vision-task-empty { min-height: 180px; }
-.vision-ranking :deep(.track > span) { background: var(--ant-color-primary, #1677ff) !important; }
+<style scoped lang="less">
+.vision-ranking {
+  --rank-bar-color: var(--shell-accent-sky-ink);
+}
+
+.vision-task-empty {
+  min-height: 180px;
+}
 </style>

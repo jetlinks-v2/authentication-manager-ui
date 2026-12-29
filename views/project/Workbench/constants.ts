@@ -130,9 +130,6 @@ export const WORKBENCH_TARGETS = {
   notifyChannels: {
     menus: ['system/MessageNotification/Channels', 'system/MessageNotification'],
   },
-  overview: {
-    menus: ['project/Overview', 'resources/Dashboard'],
-  },
   usage: {
     menus: ['system/ProjectUsage', 'system/Operations/Quota'],
   },
@@ -341,13 +338,6 @@ export const WORKBENCH_QUICK_LINKS: readonly WorkbenchQuickLinkDefinition[] = [
     labelKey: 'projectWorkbench.quickLinks.items.alarmList',
     icon: 'BellOutlined',
     target: WORKBENCH_TARGETS.alarmList,
-    isDefault: true,
-  },
-  {
-    id: 'overview',
-    labelKey: 'projectWorkbench.quickLinks.items.overview',
-    icon: 'DashboardOutlined',
-    target: WORKBENCH_TARGETS.overview,
     isDefault: true,
   },
   {

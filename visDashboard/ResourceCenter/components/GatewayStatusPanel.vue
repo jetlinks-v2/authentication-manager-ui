@@ -3,7 +3,7 @@
     <header class="ranking-header">
       <h3>{{ title }}</h3>
       <div class="ranking-toolbar">
-        <a-segmented v-if="!tableMode" v-model:value="metric" :options="tabs" size="small" class="ranking-switch" />
+        <a-segmented v-if="!tableMode" v-model:value="metric" :options="tabs" class="ranking-switch" />
         <a-button v-if="canOpenList" type="link" size="small" class="action-link" @click="openList">
           {{ t('resourceDashboard.EdgeNodes') }}<RightOutlined class="action-arrow" />
         </a-button>
@@ -39,11 +39,21 @@ const { title, metric, tabs, rows, loading, error, refresh, available, emptyDesc
   canOpenList, canOpenGateway, openList, openGateway } = useGatewayStatus(toRef(props, 'info'), toRef(props, 'isEdit'), count => emit('count', count))
 </script>
 <style scoped src="./resourceRanking.css" />
-<style scoped>
-.gateway-status { min-width: 0; min-height: 0; overflow: hidden; }
-.state { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: auto; }
-/* 排名只表达相对大小，条形与前三名序号不再被错误解释为告警阈值。 */
-.gateway-status :deep(.track > span) { background: var(--ant-color-primary, #1677ff) !important; }
-.gateway-status :deep(.rank-1), .gateway-status :deep(.rank-2), .gateway-status :deep(.rank-3) { background: var(--ant-color-primary, #1677ff); }
-.gateway-status :deep(.rank-0) { background: var(--ant-color-fill-secondary, #f2f3f5); color: var(--ant-color-text-tertiary, #bfbfbf); }
+<style scoped lang="less">
+.gateway-status {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.state {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  overflow: auto;
+}
 </style>
