@@ -1,4 +1,4 @@
-import { WORKBENCH_DEFAULT_HIDDEN_BLOCKS } from '../constants'
+import { WORKBENCH_DEFAULT_HIDDEN_BLOCKS, WORKBENCH_QUICK_LINKS } from '../constants'
 import { shouldShowWorkbenchUsage } from './workbenchAccess'
 import type {
   WorkbenchActivityBucket,
@@ -32,6 +32,7 @@ const VALID_STEP_KEYS = new Set<WorkbenchSetupStepKey>([
   'knowledge',
   'inspection',
 ])
+const VALID_QUICK_LINK_IDS = new Set(WORKBENCH_QUICK_LINKS.map(item => item.id))
 
 const VISUAL_ALARM_TOKENS = new Set([
   'visual',
@@ -98,7 +99,9 @@ export const parseWorkbenchPreferences = (raw: unknown): WorkbenchPersistedPrefe
   }
 
   const quickLinkIds = Array.isArray(record.quickLinkIds)
-    ? [...new Set(record.quickLinkIds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0))]
+    ? [...new Set(record.quickLinkIds.filter((item): item is string => (
+        typeof item === 'string' && VALID_QUICK_LINK_IDS.has(item.trim())
+      )).map(item => item.trim()))]
     : null
 
   return {

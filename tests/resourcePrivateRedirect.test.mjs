@@ -30,22 +30,22 @@ const context = { vue, calls: [], menu: null, capabilities: { scope: vue.ref('sc
 const mod = { exports: {} }
 Function('module', 'exports', 'require', 'context', compiled.outputFiles[0].text)(mod, mod.exports, id => id === 'vue' ? { ...vue, provide: () => {} } : require(id), context)
 
-test('private no-resource redirect requires the granted overview menu, not a registered hidden route', async () => {
+test('private no-resource redirect requires the granted workbench menu, not a registered hidden route or retired overview', async () => {
   context.calls = []
-  context.menu = vue.reactive({ initialized: true, loading: false, menuResultCache: [], getMenu: () => true, jumpPage: code => context.calls.push(code) })
+  context.menu = vue.reactive({ initialized: true, loading: false, menuResultCache: [{ code: 'project/Overview' }], getMenu: () => true, jumpPage: code => context.calls.push(code) })
   const scope = vue.effectScope()
   const state = scope.run(() => mod.exports.useResourcePage(vue.ref(1440)))
   assert.equal(state.hasContent.value, false)
   assert.deepEqual(context.calls, [])
-  context.menu.menuResultCache = [{ code: 'root', children: [{ code: 'project/Overview' }] }]
+  context.menu.menuResultCache = [{ code: 'root', children: [{ code: 'project/Workbench' }] }]
   await vue.nextTick()
-  assert.deepEqual(context.calls, ['project/Overview'])
+  assert.deepEqual(context.calls, ['project/Workbench'])
   scope.stop()
 })
 
-test('a granted resource keeps its page even with overview authorization', () => {
+test('a granted resource keeps its page even with workbench authorization', () => {
   context.calls = []
-  context.menu = vue.reactive({ initialized: true, loading: false, menuResultCache: [{ code: 'project/Overview' }, { code: 'data-collect' }], getMenu: () => true, jumpPage: code => context.calls.push(code) })
+  context.menu = vue.reactive({ initialized: true, loading: false, menuResultCache: [{ code: 'project/Workbench' }, { code: 'data-collect' }], getMenu: () => true, jumpPage: code => context.calls.push(code) })
   const scope = vue.effectScope()
   const state = scope.run(() => mod.exports.useResourcePage(vue.ref(1440)))
   assert.equal(state.hasContent.value, true)
@@ -53,11 +53,11 @@ test('a granted resource keeps its page even with overview authorization', () =>
   scope.stop()
 })
 
-test('resource capability loading or failure does not redirect to overview', async () => {
+test('resource capability loading or failure does not redirect to workbench', async () => {
   context.calls = []
   context.capabilities.loading.value = true
   context.capabilities.errors.value = []
-  context.menu = vue.reactive({ initialized: true, loading: false, menuResultCache: [{ code: 'project/Overview' }], getMenu: () => true, jumpPage: code => context.calls.push(code) })
+  context.menu = vue.reactive({ initialized: true, loading: false, menuResultCache: [{ code: 'project/Workbench' }], getMenu: () => true, jumpPage: code => context.calls.push(code) })
   const scope = vue.effectScope()
   scope.run(() => mod.exports.useResourcePage(vue.ref(1440)))
   assert.deepEqual(context.calls, [])
@@ -67,6 +67,6 @@ test('resource capability loading or failure does not redirect to overview', asy
   assert.deepEqual(context.calls, [])
   context.capabilities.errors.value = []
   await vue.nextTick()
-  assert.deepEqual(context.calls, ['project/Overview'])
+  assert.deepEqual(context.calls, ['project/Workbench'])
   scope.stop()
 })

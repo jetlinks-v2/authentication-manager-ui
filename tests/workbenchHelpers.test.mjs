@@ -47,13 +47,13 @@ const {
   resolveTemplateStartPlacement,
 } = accessMod
 
-const { WORKBENCH_TARGETS } = constantsMod
+const { WORKBENCH_QUICK_LINKS, WORKBENCH_TARGETS } = constantsMod
 
-test('parseWorkbenchPreferences 过滤非法键与已移除的 application 并保留显式 boolean（支持默认隐藏块开启）', () => {
+test('parseWorkbenchPreferences 过滤非法键与已移除的 application/overview 并保留显式 boolean（支持默认隐藏块开启）', () => {
   const raw = JSON.stringify({
     version: 1,
     hiddenBlocks: { act: false, space: true, subscribedApps: true, mobile: true, bogus: false },
-    quickLinkIds: ['space', 'devices', 'space', ''],
+    quickLinkIds: ['space', 'overview', 'devices', 'space', '', 'bogus'],
     completedSteps: { space: true, vision: false, knowledge: true, inspection: false, application: false, bogus: true },
   })
 
@@ -61,6 +61,8 @@ test('parseWorkbenchPreferences 过滤非法键与已移除的 application 并�
   assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true, subscribedApps: true })
   assert.deepEqual(parsed.quickLinkIds, ['space', 'devices'])
   assert.deepEqual(parsed.completedSteps, { space: true, vision: false, knowledge: true, inspection: false })
+  assert.equal('overview' in WORKBENCH_TARGETS, false)
+  assert.equal(WORKBENCH_QUICK_LINKS.some(item => item.id === 'overview'), false)
 
   const roundTrip = parseWorkbenchPreferences(serializeWorkbenchPreferences(parsed))
   assert.deepEqual(roundTrip, parsed)
