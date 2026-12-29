@@ -87,6 +87,22 @@ const getExtraRoutesMap = () => {
         name: i18n.global.t('router.extraMenu.260658-2')
       },
     ],
+    'system/User': [
+      {
+        code: 'Sync',
+        url: '/Sync',
+        name: i18n.global.t('PreProvision.title'),
+        component: () => import('./views/system/User/Sync/index.vue')
+      }
+    ],
+    'system/ThirdPartyLogin': [
+      {
+        code: 'Save',
+        url: '/Save',
+        name: i18n.global.t('ThirdPartyLogin.configure'),
+        component: () => import('./views/system/ThirdPartyLogin/Save/index.vue')
+      }
+    ],
     'system/Apply': [
       {
         code: 'Save',

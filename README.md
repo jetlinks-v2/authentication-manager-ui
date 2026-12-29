@@ -1,5 +1,23 @@
 # Authentication Manager UI
 
+## 第三方登录 · 外部通讯录与同步用户
+
+`views/system/ThirdPartyLogin/Save/sections.ts` 将「账号绑定规则」和「默认权限分配」分开计错、定位。关闭首次登录自动建号时保留前缀和密码草稿但不校验，默认角色及所属组织仍可选作同步预填；开启时仅默认角色必填，所属组织选填。
+
+第三方登录的新增与编辑统一进入 `system/ThirdPartyLogin/Save`（`views/system/ThirdPartyLogin/Save/index.vue`）。新增沿用列表选中的登录方式，未指定时默认 OAuth2；编辑按 `id` 读取完整应用。基础信息按图标与渠道名称、回调地址与登录入口两列排布。保存时统一校验各分区并定位错误，取消不提交。沿用 `system/ThirdPartyLogin:save` 权限和应用接口。
+
+仅 OAuth2、OIDC 提供「外部通讯录」。`views/system/ThirdPartyLogin/components/DirectoryFields.vue` 按「连接与鉴权」「用户查询与标识对齐」「组织与角色同步（可选）」分区。默认复用单点登录凭据，授权范围可独立填写；OIDC 免密登录不能复用，自动切换至独立 OAuth2 客户端凭据，已有独立凭据或 Bearer Token 配置不变。用户默认从 `{baseUrl}/Users` 获取。`fetchGroups`、`fetchRoles` 独立且默认关闭；开启后 `scim2.groupsUrl` 留空使用 `{baseUrl}/Groups`，`scim2.rolesUrl` 留空读取用户的 `roles` 字段。可填相对路径或完整 HTTPS 地址，关闭对应开关后提交空值。「测试连接并预览」展示脱敏样本和各项状态，组织、角色降级仅警告，用户接口失败才报错。
+
+从「用户管理 → 批量操作 → 同步用户」进入 `system/User/Sync`（`views/system/User/Sync/index.vue`，要求 `system/User:add`）。汇总页按需重新拉取，不设定时任务。可按状态、来源渠道、外部部门、外部角色和关键词筛选快照，每页默认 12 条。单渠道失败可重试，有第三方登录保存权限可检查配置。支持单人同步、跨页跨渠道选择，已同步或停用用户不可选；无目录或仅支持精确查询的渠道走「手工录入 / 精准查找」。确认抽屉按各渠道预填账号前缀、平台组织和角色，也可选择已有账号或批量设置授权。
+
+快照拉取不写入正式组织或角色。`SyncConfirmDrawer.vue` 默认不勾选外部组织、角色，无对应数据时分别禁用。`preProvisionExternalUsers(appId, items, options?)` 分渠道发送 `{ items, syncExternalOrganizations, syncExternalRoles }`，两个布尔值默认 `false`，仅重试失败项时保留选择。平台组织与角色始终选填。服务端应只同步所选用户的归属，在租户内按渠道和外部 ID 幂等复用，增量合并手选授权；新角色默认零权限，在「角色管理」按需授权。
+
+`api/system/thirdPartyDirectory.ts` 对接认证服务的目录测试、单渠道用户和组查询、多渠道快照查询与刷新、脱敏渠道摘要和预创建七个接口。首次无快照时按需拉取，绑定结果每次查询重新关联；仅测试注入模拟数据。`system/User:add` 对应用户保存权限，不授予应用管理权限。上线须配套部署新版认证服务，验证受限账号、失败重试及预绑定后的登录结果。
+
+外部通讯录验证（2026-12-29）：中、英、日 259 个相关键与占位符对齐。`CHROME_CHANNEL=chrome node --test tests/thirdPartyPreProvision.browser.mjs` 在 960×800、1440×800 共 4/4 通过，覆盖五分区、角色读取和降级、日文表头、筛选、跨渠道提交及重试载荷、手工绑定、精准查询与 403。`node --test tests/thirdParty*.test.mjs` 通过 124/125，唯一失败为修改前复现的 `system/Apply` 菜单归属断言（期望 `application-center`，实际 `undefined`）。`vue-tsc --noEmit --pretty false -p tsconfig.json` 仍有 390 条既有诊断，与改前输出一致；模块隔离 Vite 构建通过。无独立 lint 脚本，未联调真实认证服务。
+
+此前独立配置页验证：宿主类型检查及模块隔离 Vite 构建通过；全量单测仍为基线的 21 项失败，模块独立 `vue-tsc` 的 390 条诊断与改前一致，改动文件无诊断。模块未配置独立 lint 脚本。
+
 ## 开放平台 · OAuth2 用户授权
 
 在「开放平台 → 应用详情 → 接入凭据」点击「回调地址」一栏，填写与接入方请求完全一致的 HTTP 或 HTTPS 地址。按回车或失焦保存，按 Esc 撤销。首次保存地址后即可打开「OAuth2 用户授权」开关，切换开关立即保存。启用期间必须保留有效的回调地址。原「跳转地址」继续用于打开第三方平台。两者独立保存，回调地址写入 configurations.userAuthorization.redirectUri，开关写入 enabled。停用保留地址。修改用户授权会使旧授权失效，需重新授权。仅有应用保存权限的用户可修改。

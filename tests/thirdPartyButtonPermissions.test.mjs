@@ -35,13 +35,14 @@ const application = { id: 'app-1', name: 'Example', provider: 'wechat-official-a
 function fixture(kind, buttons = []) {
   const grants = ref(buttons.map(button => `${kind.permission}:${button}`))
   const calls = []
+  const jumps = []
   let resolveDetail
   const api = (name, result = {}) => async (...args) => { calls.push([name, ...args]); return { result } }
   const imports = {
-    vue: { computed, reactive, ref, onMounted() {}, onBeforeUnmount() {} },
+    vue: { computed, reactive, ref, onMounted() {}, onActivated() {}, onDeactivated() {}, onBeforeUnmount() {} },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web/utils': { onlyMessage() {} },
-    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage() {} }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage: (...args) => jumps.push(args) }) },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: key => grants.value.includes(key) }) },
     '@authentication-manager-ui/api/application-center/apiApplication': {
       queryApiApplications: api('query', { data: [] }),
@@ -62,15 +63,20 @@ function fixture(kind, buttons = []) {
   }
   const exported = load(kind.hook, imports)
   const state = kind.key === 'direct' ? exported.useDirectApplications() : exported.useThirdPartyLogin()
+  const editor = kind.key === 'login' ? exported.useLoginEditor() : undefined
   const record = kind.key === 'direct' ? application : model.fromApplication(application, true)
   assert.ok(record)
   return {
-    ...state, grants, calls, record,
-    edit: () => state.openEdit(record),
-    opened: () => kind.key === 'direct' ? state.formOpen.value : state.drawerOpen.value,
+    ...state, ...editor, grants, calls, record, jumps,
+    async edit() {
+      if (!editor) return state.openEdit(record)
+      state.openEdit(record)
+      await editor.load(record.id)
+    },
+    opened: () => kind.key === 'direct' ? state.formOpen.value : jumps.length > 0 && editor.canSave.value,
     saveRecord: () => {
       if (kind.key === 'direct') { state.form.name = 'Example'; return state.saveForm() }
-      return state.save({ ...model.createDraft('wechat'), name: 'Example', appId: 'example' })
+      return editor.save({ ...model.createDraft('wechat'), name: 'Example', appId: 'example' })
     },
     toggle: () => kind.key === 'direct' ? state.toggleState(record) : state.updateEnabled(record.id, true),
     deleteRecord: () => kind.key === 'direct' ? state.removeApplication(record) : state.remove(record),
@@ -86,6 +92,7 @@ for (const kind of kinds) {
       f.openCreate()
       await f.edit()
       assert.equal(f.opened(), false)
+      assert.deepEqual(f.jumps, [])
       assert.equal(await f.saveRecord(), false)
       assert.equal(await f.toggle(), false)
       assert.equal(await f.deleteRecord(), false)
@@ -103,7 +110,7 @@ for (const kind of kinds) {
     assert.equal(await f.saveRecord(), true)
     assert.equal(await f.toggle(), true)
     assert.equal(await f.deleteRecord(), false)
-    assert.deepEqual(f.calls.filter(([name]) => !['query', 'detail'].includes(name)).map(([name]) => name),
+    assert.deepEqual(f.calls.filter(([name]) => !['query', 'detail', 'paths'].includes(name)).map(([name]) => name),
       ['create', 'update', kind.key === 'direct' ? 'update' : 'toggle'])
   })
 
@@ -164,4 +171,30 @@ test('login: revoking save during detail loading cannot open the editor', async 
   await pending
   assert.equal(f.opened(), false)
   assert.equal(f.editing.value, undefined)
+})
+
+test('login: missing or mismatched detail cannot turn an edit into a create', async () => {
+  for (const result of [undefined, { ...application, id: 'another' }, { id: application.id }]) {
+    const editor = fixture(kinds[1], ['save'])
+    editor.delayDetail(() => ({ result }))
+    await editor.edit()
+    assert.equal(editor.error.value, true)
+    assert.equal(await editor.saveRecord(), false)
+    assert.deepEqual(editor.calls, [['detail']])
+  }
+})
+
+test('login: returning to create discards a late detail response', async () => {
+  const editor = fixture(kinds[1], ['save'])
+  const pending = Promise.withResolvers()
+  editor.delayDetail(() => pending.promise)
+  const edit = editor.edit()
+  assert.equal(editor.loading.value, true)
+  assert.equal(await editor.saveRecord(), false)
+  await editor.load()
+  pending.resolve({ result: application })
+  await edit
+  assert.equal(editor.editing.value, undefined)
+  assert.equal(await editor.saveRecord(), true)
+  assert.deepEqual(editor.calls.map(([name]) => name), ['detail', 'create'])
 })

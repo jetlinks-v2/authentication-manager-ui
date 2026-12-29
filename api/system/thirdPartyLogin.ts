@@ -1,5 +1,6 @@
 import { request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
+import type { ThirdPartyDirectoryConfig } from './thirdPartyDirectory'
 
 export type ApplicationProvider =
   | 'wechat-official-account'
@@ -64,6 +65,7 @@ export interface OidcConfiguration {
 
 interface ApplicationConfigurations extends Record<string, unknown> {
   authentication?: OAuth2ClientSettings
+  directory?: ThirdPartyDirectoryConfig
 }
 
 export interface SsoConfiguration {

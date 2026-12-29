@@ -26,7 +26,7 @@ const {
 } = model
 
 test('only exposes login methods backed by existing providers', () => {
-  assert.deepEqual(loginMethods, ['wechat', 'dingtalk', 'oauth2', 'oidc'])
+  assert.deepEqual(loginMethods, ['oauth2', 'oidc', 'wechat', 'dingtalk'])
   const draft = createDraft('wechat')
   assert.equal(draft.name, '')
   assert.equal(draft.logoUrl, '')
@@ -103,6 +103,7 @@ test('protocol and authentication enums accept backend value objects and reject 
 })
 
 test('the login list counts supported protocols separately and searches OIDC by client ID', async () => {
+  const jumps = []
   const data = [
     oidcApplication({ client: { clientId: ' oidc-CLIENT ' } }),
     { id: 'oauth', provider: 'third-party', name: 'OAuth', sso: { configuration: { type: 'oauth2' } } },
@@ -110,7 +111,8 @@ test('the login list counts supported protocols separately and searches OIDC by 
     { id: 'empty', provider: 'third-party', name: 'No SSO' },
   ]
   const imports = {
-    vue: { computed, ref, onMounted() {} },
+    vue: { computed, ref, onMounted() {}, onActivated() {}, onDeactivated() {} },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage: (...args) => jumps.push(args) }) },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
     '@authentication-manager-ui/api/system/thirdPartyLogin': { queryThirdPartyApplications: async () => ({ result: { data } }) },
     './model': model,
@@ -126,11 +128,17 @@ test('the login list counts supported protocols separately and searches OIDC by 
   assert.equal(page.countFor('all'), 2)
   assert.equal(page.countFor('oidc'), 1)
   assert.equal(page.countFor('oauth2'), 1)
+  page.openCreate()
   page.selectedMethod.value = 'oidc'
   page.filterTerms.value = [{ value: 'OIDC-client' }]
   assert.deepEqual(page.visibleRecords.value.map(identifierOf), ['oidc-CLIENT'])
   page.openCreate()
-  assert.equal(page.creatingMethod.value, 'oidc')
+  page.openEdit(page.visibleRecords.value[0])
+  assert.deepEqual(jumps, [
+    ['system/ThirdPartyLogin/Save', { query: {} }],
+    ['system/ThirdPartyLogin/Save', { query: { method: 'oidc' } }],
+    ['system/ThirdPartyLogin/Save', { query: { id: data[0].id } }],
+  ])
   assert.equal(fromApplication(data[2]), undefined)
 })
 
@@ -497,11 +505,35 @@ test('saves the selected auto-create and password while retaining unrelated SSO 
   const cleared = toApplicationPayload({
     ...createDraft('oauth2'),
     name: current.name,
+    autoCreateUser: false,
     usernamePrefix: '  ',
   }, current)
+  assert.equal(cleared.sso.autoCreateUser, false)
   assert.equal('usernamePrefix' in cleared.sso, false)
   assert.deepEqual(cleared.sso.roleIdList, [])
   assert.deepEqual(cleared.sso.orgIdList, [])
+})
+
+test('default permissions round-trip independently of auto-create and external role collection', () => {
+  for (const method of ['oauth2', 'oidc']) {
+    const draft = createDraft(method)
+    draft.autoCreateUser = false
+    draft.directory.enabled = true
+    draft.directory.fetchRoles = true
+    draft.directory.scim2.rolesUrl = ' /Roles '
+    draft.roleIdList = ['platform-role']
+    const saved = toApplicationPayload(draft)
+    const reopened = fromApplication(saved, true)
+    assert.equal(reopened.autoCreateUser, false)
+    assert.equal(reopened.directory.fetchRoles, true)
+    assert.equal(reopened.directory.scim2.rolesUrl, '/Roles')
+    assert.deepEqual(reopened.roleIdList, ['platform-role'])
+    reopened.directory.fetchRoles = false
+    const updated = toApplicationPayload(reopened, saved)
+    assert.equal(updated.configurations.directory.scim2.rolesUrl, '')
+    assert.deepEqual(updated.sso.roleIdList, ['platform-role'])
+    assert.deepEqual(updated.sso.orgIdList, [])
+  }
 })
 
 test('editing each provider preserves disabled auto-create and existing password, roles and organizations', () => {

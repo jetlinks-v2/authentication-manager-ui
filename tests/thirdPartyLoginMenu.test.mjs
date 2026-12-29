@@ -26,6 +26,12 @@ test('third-party login is a distinct Open & Integrate menu route', () => {
   assert.equal(found?.item?.url, '/system/third-party-login')
 })
 
+test('the login editor is a child route with its own component, not a separate menu', () => {
+  const entry = readFileSync(new URL('../index.ts', import.meta.url), 'utf8')
+  assert.match(entry, /'system\/ThirdPartyLogin':\s*\[\s*\{\s*code: 'Save',\s*url: '\/Save',\s*name: i18n\.global\.t\('ThirdPartyLogin\.configure'\),\s*component: \(\) => import\('\.\/views\/system\/ThirdPartyLogin\/Save\/index\.vue'\)/)
+  assert.equal(find('system/ThirdPartyLogin/Save'), undefined)
+})
+
 test('third-party application reuses the Apply page under Open & Integrate', () => {
   const found = find('system/Apply')
   assert.equal(found?.parent?.code, 'application-center')

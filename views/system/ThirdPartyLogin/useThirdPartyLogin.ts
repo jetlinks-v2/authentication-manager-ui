@@ -1,5 +1,6 @@
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, ref } from 'vue'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import {
   createThirdPartyApplication,
@@ -18,27 +19,27 @@ import {
   toApplicationPayload,
   type LoginConfig,
   type LoginConfigDraft,
-  type LoginMethod,
   type MethodFilter,
 } from './model'
 
-export function useThirdPartyLogin() {
+const permission = 'system/ThirdPartyLogin'
+
+function useLoginPermission() {
   const auth = useAuthStore()
-  const permission = 'system/ThirdPartyLogin'
   // 既有 save 同时授权新增、编辑和启停，提交时重新读取以响应权限撤回。
   const canSave = computed(() => auth.hasPermission(permission + ':save'))
   const canDelete = computed(() => auth.hasPermission(permission + ':delete'))
+  return { canSave, canDelete }
+}
+
+export function useThirdPartyLogin() {
+  const menu = useMenuStore()
+  const { canSave, canDelete } = useLoginPermission()
   const records = ref<LoginConfig[]>([])
   const selectedMethod = ref<MethodFilter>('all')
   const filterTerms = ref<ConditionFilterTerm[]>([])
-  const drawerOpen = ref(false)
-  const editing = ref<LoginConfig>()
-  const editingApplication = ref<ThirdPartyApplication>()
-  const creatingMethod = ref<LoginMethod>('wechat')
   const loading = ref(false)
-  const saving = ref(false)
   const error = ref(false)
-  const callbackBasePath = ref('')
 
   const visibleRecords = computed(() => filterConfigs(records.value, selectedMethod.value, filterTerms.value))
   const countFor = (method: MethodFilter) => method === 'all'
@@ -63,54 +64,15 @@ export function useThirdPartyLogin() {
     }
   }
 
-  async function loadCallbackBasePath() {
-    const response = await getSystemPaths()
-    callbackBasePath.value = response.result['base-path']?.replace(/\/+$/, '') || ''
-  }
-
   function openCreate() {
     if (!canSave.value) return
-    editing.value = undefined
-    editingApplication.value = undefined
-    creatingMethod.value = selectedMethod.value === 'all' ? 'wechat' : selectedMethod.value
-    drawerOpen.value = true
+    const method = selectedMethod.value
+    menu.jumpPage('system/ThirdPartyLogin/Save', { query: method === 'all' ? {} : { method } })
   }
 
-  /** 编辑前读取完整详情，保存时保留页面没有承载的既有应用配置。 */
-  async function openEdit(record: LoginConfig) {
+  function openEdit(record: LoginConfig) {
     if (!canSave.value) return
-    loading.value = true
-    try {
-      const response = await getThirdPartyApplication(record.id)
-      const config = fromApplication(response.result, true)
-      if (!config || !canSave.value) return
-      editingApplication.value = response.result
-      editing.value = config
-      drawerOpen.value = true
-    } finally {
-      loading.value = false
-    }
-  }
-
-  /** 新增或更新现有应用 SSO 配置，成功后刷新服务端列表。 */
-  async function save(draft: LoginConfigDraft): Promise<boolean> {
-    if (!canSave.value || saving.value) return false
-    saving.value = true
-    try {
-      const payload = toApplicationPayload(draft, editingApplication.value)
-      if (editing.value) {
-        await updateThirdPartyApplication(editing.value.id, payload)
-      } else {
-        await createThirdPartyApplication(payload)
-      }
-      drawerOpen.value = false
-      editing.value = undefined
-      editingApplication.value = undefined
-      await loadRecords()
-      return true
-    } finally {
-      saving.value = false
-    }
+    menu.jumpPage('system/ThirdPartyLogin/Save', { query: { id: record.id } })
   }
 
   /** 删除应用后重新读取列表，避免保留服务端已失效的数据。 */
@@ -129,15 +91,76 @@ export function useThirdPartyLogin() {
     return true
   }
 
-  onMounted(() => {
-    void loadRecords().catch(() => undefined)
-    void loadCallbackBasePath().catch(() => undefined)
+  const refresh = () => loadRecords().catch(() => undefined)
+  let reentering = false
+  onMounted(refresh)
+  onDeactivated(() => { reentering = true })
+  onActivated(() => {
+    if (reentering) void refresh()
   })
 
   return {
     permission, canSave, canDelete,
-    records, selectedMethod, filterTerms, visibleRecords, drawerOpen, editing, creatingMethod,
-    loading, saving, error, callbackBasePath,
-    countFor, loadRecords, openCreate, openEdit, save, remove, updateEnabled,
+    records, selectedMethod, filterTerms, visibleRecords, loading, error,
+    countFor, loadRecords, openCreate, openEdit, remove, updateEnabled,
   }
+}
+
+export function useLoginEditor() {
+  const { canSave } = useLoginPermission()
+  const editing = ref<LoginConfig>()
+  const loading = ref(false)
+  const saving = ref(false)
+  const error = ref(false)
+  const callbackBasePath = ref('')
+  let application: ThirdPartyApplication | undefined
+  let revision = 0
+
+  function reset() {
+    revision++
+    application = undefined
+    editing.value = undefined
+    callbackBasePath.value = ''
+    error.value = false
+    loading.value = false
+  }
+
+  async function load(id?: string) {
+    reset()
+    if (!canSave.value || id === undefined) return
+    const current = revision
+    loading.value = true
+    try {
+      if (!id) throw new Error()
+      const { result } = await getThirdPartyApplication(id)
+      if (current !== revision || !canSave.value) return
+      const config = result?.id === id && fromApplication(result, true)
+      if (!config) throw new Error()
+      application = result
+      editing.value = config
+      void getSystemPaths().then(({ result }) => {
+        if (current === revision) callbackBasePath.value = result['base-path']?.replace(/\/+$/, '') || ''
+      }).catch(() => undefined)
+    } catch {
+      if (current === revision) error.value = true
+    } finally {
+      if (current === revision) loading.value = false
+    }
+  }
+
+  async function save(draft: LoginConfigDraft) {
+    if (!canSave.value || saving.value || loading.value || error.value) return false
+    const current = revision
+    saving.value = true
+    try {
+      const payload = toApplicationPayload(draft, application)
+      if (application) await updateThirdPartyApplication(application.id, payload)
+      else await createThirdPartyApplication(payload)
+      return current === revision
+    } finally {
+      saving.value = false
+    }
+  }
+
+  return { canSave, editing, loading, saving, error, callbackBasePath, load, reset, save }
 }

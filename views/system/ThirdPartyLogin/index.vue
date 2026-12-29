@@ -59,6 +59,7 @@
                         <a-avatar shape="square" :size="36" :src="getFileReadUrl(record.logoUrl) || methodIcons[record.method as LoginMethod]" />
                         <div class="entry-copy">
                           <strong>{{ record.name }}</strong>
+                          <span v-if="record.directory.enabled"><a-tag color="blue">{{ $t('ScimConfig.tag') }}</a-tag></span>
                         </div>
                       </div>
                     </template>
@@ -84,7 +85,7 @@
                           type="link"
                           size="small"
                           :tooltip="{ title: $t('ThirdPartyLogin.edit') }"
-                          @click="editRecord(record as LoginConfig)"
+                          @click="openEdit(record as LoginConfig)"
                         >
                           <span role="img" :aria-label="$t('ThirdPartyLogin.edit')"><AIcon type="EditOutlined" /></span>
                         </j-permission-button>
@@ -121,10 +122,12 @@
                   type="page"
                   :description="$t(records.length && (filterTerms.length || selectedMethod !== 'all')
                     ? 'ThirdPartyLogin.emptyFiltered' : 'ThirdPartyLogin.empty')" :search="filterTerms.length > 0 || selectedMethod !== 'all'" :search-name="$t('ApplicationTemplate.detail.config')">
-                  <j-permission-button v-if="!records.length" :hasPermission="permission + ':save'" type="primary" @click="openCreate">
-                    {{ $t('ThirdPartyLogin.addFirst') }}
-                  </j-permission-button>
-                  <a-button v-else @click="clearFilters">{{ $t('ThirdPartyLogin.clearSearch') }}</a-button>
+                  <a-button v-if="records.length" @click="clearFilters">{{ $t('ThirdPartyLogin.clearSearch') }}</a-button>
+                  <template v-else>
+                    <j-permission-button :hasPermission="permission + ':save'" type="primary" @click="openCreate">
+                      {{ $t('ThirdPartyLogin.addFirst') }}
+                    </j-permission-button>
+                  </template>
                 </CloudEmpty>
               </a-spin>
             </section>
@@ -132,15 +135,6 @@
         </EqualHeightColumns>
       </div>
     </FullPage>
-    <ConfigDrawer
-      :open="drawerOpen"
-      :method="creatingMethod"
-      :editing="editing"
-      :saving="saving"
-      :callback-base-path="callbackBasePath"
-      @update:open="drawerOpen = $event"
-      @save="onSave"
-    />
   </j-page-container>
 </template>
 
@@ -152,9 +146,8 @@ import { useI18n } from 'vue-i18n'
 import ConditionFilter, { type ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
 import { createAuthorizationUrl } from './authLink'
 import { copyText } from './clipboard'
-import ConfigDrawer from './components/ConfigDrawer.vue'
 import { methodIcons } from './methodIcons'
-import { identifierOf, loginMethods, type LoginConfig, type LoginConfigDraft, type LoginMethod, type MethodFilter } from './model'
+import { identifierOf, loginMethods, type LoginConfig, type LoginMethod, type MethodFilter } from './model'
 import { useThirdPartyLogin } from './useThirdPartyLogin'
 
 defineOptions({ name: 'ThirdPartyLogin' })
@@ -162,9 +155,8 @@ defineOptions({ name: 'ThirdPartyLogin' })
 const { t } = useI18n()
 const {
   permission, canSave, canDelete,
-  records, selectedMethod, filterTerms, visibleRecords, drawerOpen, editing, creatingMethod,
-  loading, saving, error, callbackBasePath,
-  countFor, loadRecords, openCreate, openEdit, save, remove, updateEnabled,
+  records, selectedMethod, filterTerms, visibleRecords, loading, error,
+  countFor, loadRecords, openCreate, openEdit, remove, updateEnabled,
 } = useThirdPartyLogin()
 
 const methodSections = computed(() => [{
@@ -197,22 +189,6 @@ const columns = computed(() => [
 
 function onSelectMethod(_section: string, item: { value?: string | number | boolean | null }) {
   selectedMethod.value = (item.value || 'all') as MethodFilter
-}
-
-async function onSave(draft: LoginConfigDraft) {
-  try {
-    if (await save(draft)) message.success(t('ThirdPartyLogin.saved'))
-  } catch {
-    message.error(t('ThirdPartyLogin.saveFailed'))
-  }
-}
-
-async function editRecord(record: LoginConfig) {
-  try {
-    await openEdit(record)
-  } catch {
-    message.error(t('ThirdPartyLogin.loadDetailFailed'))
-  }
 }
 
 async function copyAuthLink(record: LoginConfig) {

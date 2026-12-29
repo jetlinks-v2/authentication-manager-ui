@@ -1,4 +1,5 @@
 import globalI18n from '@jetlinks-web-core/locales'
+import type { ExternalDirectoryUser, ThirdPartyDirectoryConfig } from '@authentication-manager-ui/api/system/thirdPartyDirectory'
 import type {
   ApplicationProvider,
   EnumValue,
@@ -9,7 +10,7 @@ import type {
   ThirdPartyApplicationPayload,
 } from '@authentication-manager-ui/api/system/thirdPartyLogin'
 
-export const loginMethods = ['wechat', 'dingtalk', 'oauth2', 'oidc'] as const
+export const loginMethods = ['oauth2', 'oidc', 'wechat', 'dingtalk'] as const
 
 export type LoginMethod = typeof loginMethods[number]
 export type MethodFilter = LoginMethod | 'all'
@@ -36,6 +37,7 @@ export interface LoginConfigDraft {
   scope: string
   customCallbackParams: boolean
   userIdField: string
+  directory: ThirdPartyDirectoryConfig
   showOnLogin: boolean
   autoCreateUser: boolean
   defaultPasswd: string
@@ -48,6 +50,107 @@ export interface LoginConfigDraft {
 export interface LoginConfig extends LoginConfigDraft {
   id: string
   createdAt: string
+}
+
+export function createDirectoryConfig(): ThirdPartyDirectoryConfig {
+  return {
+    enabled: false,
+    protocol: 'scim2',
+    externalIdField: 'id',
+    fetchGroups: false,
+    fetchRoles: false,
+    scim2: {
+      baseUrl: '',
+      groupsUrl: '',
+      rolesUrl: '',
+      authType: 'reuse_sso_credentials',
+      tokenUrl: '',
+      clientId: '',
+      hasSecret: false,
+      scope: '',
+      queryMode: 'list_and_search',
+      pageSize: 50,
+      timeoutSeconds: 10,
+    },
+  }
+}
+
+export function directoryDraft(saved?: ThirdPartyDirectoryConfig): ThirdPartyDirectoryConfig {
+  const defaults = createDirectoryConfig()
+  if (!saved) return defaults
+  const scim2 = { ...defaults.scim2, ...saved.scim2 }
+  delete scim2.clientSecret
+  const directory = { ...defaults, ...saved, scim2 }
+  return scim2.authType === 'reuse_sso_credentials' ? directoryPayload(directory) : directory
+}
+
+export function isDirectoryUrl(value: string): boolean {
+  if (!/^https?:\/\/[^/\s\\][^\s\\]*$/i.test(value.trim())) return false
+  try {
+    const url = new URL(value)
+    const privateIPv4 = /^(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+$/.test(url.hostname)
+    return (url.protocol === 'https:' || privateIPv4) && !url.username && !url.password && !url.hash && !url.search
+  } catch {
+    return false
+  }
+}
+
+export function isDirectoryGroupsUrl(value: string): boolean {
+  const path = value.trim()
+  if (!path || isDirectoryUrl(path)) return true
+  return path.startsWith('/') && !path.startsWith('//') && !/[\s\\#?]|\.\./.test(path)
+}
+
+export function isDirectoryRolesUrl(value: string): boolean {
+  return !/^http:/i.test(value.trim()) && isDirectoryGroupsUrl(value)
+}
+
+export function resolveDirectoryGroupsUrl(baseUrl: string, groupsUrl?: string): string {
+  const path = groupsUrl?.trim() || '/Groups'
+  return path.startsWith('/') ? baseUrl.trim().replace(/\/+$/, '') + path : path
+}
+
+export function directorySamples(samples: ExternalDirectoryUser[], field: ThirdPartyDirectoryConfig['externalIdField']) {
+  const mask = (value: string) => value ? `${value.length > 1 ? value[0] : ''}***` : ''
+  return samples.slice(0, 3).map(({ displayName, externalUserId, username, email, active }) => ({
+    displayName: mask(displayName),
+    username: mask(username),
+    email: mask(email),
+    active,
+    externalUserId: field === 'userName' || /@|^\+?\d{7,}$/.test(externalUserId)
+      ? mask(externalUserId)
+      : externalUserId,
+  }))
+}
+
+function canKeepEndpoint(url: string, previous?: string): boolean {
+  const path = url.trim()
+  return !path || path.startsWith('/') || path === previous?.trim()
+}
+
+export function canKeepDirectorySecret(directory: ThirdPartyDirectoryConfig, saved?: ThirdPartyDirectoryConfig): boolean {
+  const current = directory.scim2
+  const previous = saved?.scim2
+  return current.authType !== 'reuse_sso_credentials' && previous?.hasSecret === true && current.authType === previous.authType
+    && current.baseUrl.trim() === previous.baseUrl.trim()
+    && (!directory.fetchGroups || canKeepEndpoint(current.groupsUrl, previous.groupsUrl))
+    && (!directory.fetchRoles || canKeepEndpoint(current.rolesUrl, previous.rolesUrl))
+    && (current.authType === 'bearer_token'
+      || (current.tokenUrl.trim() === previous.tokenUrl.trim() && current.clientId.trim() === previous.clientId.trim()))
+}
+
+export function directoryPayload(directory: ThirdPartyDirectoryConfig, saved?: ThirdPartyDirectoryConfig): ThirdPartyDirectoryConfig {
+  const scim2 = { ...directory.scim2 }
+  const oauth = scim2.authType === 'oauth2_client_credentials'
+  scim2.baseUrl = scim2.baseUrl.trim()
+  scim2.groupsUrl = directory.fetchGroups ? scim2.groupsUrl.trim() : ''
+  scim2.rolesUrl = directory.fetchRoles ? scim2.rolesUrl.trim() : ''
+  scim2.tokenUrl = oauth ? scim2.tokenUrl.trim() : ''
+  scim2.clientId = oauth ? scim2.clientId.trim() : ''
+  scim2.scope = scim2.authType === 'bearer_token' ? '' : scim2.scope.trim()
+  scim2.hasSecret = canKeepDirectorySecret(directory, saved)
+  if (scim2.authType === 'reuse_sso_credentials' || !scim2.clientSecret?.trim()) delete scim2.clientSecret
+  return { ...directory, scim2 }
 }
 
 export function createDraft(method: LoginMethod): LoginConfigDraft {
@@ -72,6 +175,7 @@ export function createDraft(method: LoginMethod): LoginConfigDraft {
     scope: method === 'oidc' ? 'openid profile email' : '',
     customCallbackParams: false,
     userIdField: '',
+    directory: createDirectoryConfig(),
     showOnLogin: true,
     autoCreateUser: true,
     defaultPasswd: '',
@@ -182,6 +286,7 @@ export function fromApplication(
     scope: (method === 'oauth2' || method === 'oidc' ? endpoints?.scope : configuration.scope) || '',
     customCallbackParams: method === 'oauth2' && (oauth2?.customCallbackParams ?? true),
     userIdField: oauth2?.userProperty?.userId || '',
+    directory: directoryDraft(method === 'oauth2' || method === 'oidc' ? application.configurations?.directory : undefined),
     showOnLogin: (application.integrationModes || [])
       .some(mode => enumValue(mode) === 'ssoClient'),
     // 历史缺失开关沿用后端 false 默认值，密码仅用于编辑详情。
@@ -280,6 +385,15 @@ export function toApplicationPayload(
         },
         tokenRequestType: currentOauth2.tokenRequestType || 'POST_BODY',
       },
+    }
+  }
+
+  const savedDirectory = configurations?.directory
+  if (draft.method === 'oauth2' || draft.method === 'oidc') {
+    if (draft.directory.enabled) {
+      configurations = { ...configurations, directory: directoryPayload(draft.directory, savedDirectory) }
+    } else if (savedDirectory) {
+      configurations = { ...configurations, directory: { ...directoryDraft(savedDirectory), enabled: false } }
     }
   }
 

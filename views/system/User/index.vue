@@ -63,6 +63,11 @@
                           {{ $t('User.index.673867-20') }}
                         </j-permission-button>
                       </a-menu-item>
+                      <a-menu-item key="sync">
+                        <j-permission-button :hasPermission="`${permission}:add`" @click="onSyncUsers">
+                          {{ $t('PreProvision.title') }}
+                        </j-permission-button>
+                      </a-menu-item>
                       <a-menu-item key="export">
                         <j-permission-button
                             :hasPermission="`${permission}:export`"
@@ -217,6 +222,7 @@
 import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
 
 import { createReusableTemplate } from '@vueuse/core'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 
 import EditUserDialog from './components/EditUserDialog.vue';
 import {
@@ -243,6 +249,8 @@ defineOptions({ name: 'UserMange' })
 
 const {t: $t} = useI18n();
 const permission = 'system/User';
+const menu = useMenuStore();
+const onSyncUsers = () => menu.jumpPage('system/User/Sync', {});
 const hideContactFields = componentsRegistry.getRegistry(`${permission}:user-fields`)
   .some(item => item.mode === 'hide' && item.target === 'contact');
 const { formatRoleName, loadRoleOptions, getRoleOptions } = useApplicationRoleSelection();
@@ -252,7 +260,7 @@ const refreshRoleOptions = () => {
   });
 };
 
-const typeOptions = ref([])
+const typeOptions = ref<{ label: string; value: string }[]>([])
 const importData = reactive({
   visible: false
 })
@@ -510,7 +518,7 @@ const handleImportDone = () => {
 onMounted(() => {
   // 详情只带角色 ID/名称，加载目录后列表与筛选使用同一应用角色名称。
   refreshRoleOptions();
-  getUserType_api().then(resp => {
+  getUserType_api().then((resp: { success: boolean; result?: dictType[] }) => {
     if (resp.success) {
       typeOptions.value = (resp.result || []).map((item: dictType) => ({
         label: item.name,

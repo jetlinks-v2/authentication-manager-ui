@@ -4,7 +4,7 @@
     <div class="form-help">{{ $t('ThirdPartyLogin.autoCreateUserHint') }}</div>
   </a-form-item>
   <!-- 关闭时卸载建号字段的校验，保留草稿以便重新开启。 -->
-  <template v-if="draft.autoCreateUser">
+  <div v-if="draft.autoCreateUser" class="user-creation-fields">
     <a-form-item :label="$t('ThirdPartyLogin.usernamePrefix')" name="usernamePrefix" :rules="usernamePrefixRules">
       <a-input
         v-model:value="draft.usernamePrefix"
@@ -21,13 +21,7 @@
       />
       <div class="form-help">{{ $t('ThirdPartyLogin.defaultPasswdHint') }}</div>
     </a-form-item>
-    <a-form-item :label="$t('ThirdPartyLogin.defaultRole')" name="roleIdList" :rules="roleRules">
-      <form-item-role v-model:value="draft.roleIdList" :extra-props="{ multiple: true }" :show-add="false" />
-    </a-form-item>
-    <a-form-item :label="$t('ThirdPartyLogin.organization')" name="orgIdList">
-      <form-item-org v-model:value="draft.orgIdList" :extra-props="{ multiple: true }" :show-add="false" />
-    </a-form-item>
-  </template>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -36,8 +30,7 @@ import { useI18n } from 'vue-i18n'
 import { passwordRegEx } from '@jetlinks-web-core/utils/validate'
 import type { LoginConfigDraft } from '../model'
 
-type UserCreationDraft = Pick<LoginConfigDraft,
-  'autoCreateUser' | 'defaultPasswd' | 'usernamePrefix' | 'roleIdList' | 'orgIdList'>
+type UserCreationDraft = Pick<LoginConfigDraft, 'autoCreateUser' | 'defaultPasswd' | 'usernamePrefix'>
 
 defineProps({
   draft: { type: Object as PropType<UserCreationDraft>, required: true },
@@ -46,12 +39,6 @@ const { t } = useI18n()
 const usernamePrefixRules = computed(() => [{
   pattern: /^[^\u4e00-\u9fa5]*$/,
   message: t('ThirdPartyLogin.usernamePrefixInvalid'),
-}])
-const roleRules = computed(() => [{
-  required: true,
-  type: 'array' as const,
-  min: 1,
-  message: t('ThirdPartyLogin.defaultRoleRequired'),
 }])
 // 与旧应用表单保持相同的长度和强度要求，不修改输入的密码内容。
 const passwordRules = computed(() => [
@@ -66,6 +53,23 @@ const passwordRules = computed(() => [
 ])
 </script>
 
-<style scoped>
-.form-help { color: var(--ink-4); font-size: var(--fs-12); margin-top: var(--space-1); }
+<style scoped lang="less">
+.user-creation-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+  container-type: inline-size;
+}
+
+@container (max-width: 32rem) {
+  .user-creation-fields > * {
+    grid-column: 1 / -1;
+  }
+}
+
+.form-help {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  margin-top: var(--space-1);
+}
 </style>
