@@ -19,10 +19,10 @@
           v-if="templateStartPlacement === 'top-expanded'"
           :catalog="templateCatalog"
           :can-show-devices="access.hasMarketplaceService && access.canAddDevice"
-          :can-show-scenes="access.hasMarketplaceService && access.canAddVisualScene"
+          :can-show-models="access.hasMarketplaceService && access.canAddAlgorithm"
+          :refresh-models="refreshModels"
           :extra-links="templateExtraLinks"
           @open-device="handleOpenDeviceTemplate"
-          @open-scene="handleOpenSceneTemplate"
           @retry="reloadTemplateCatalog"
           @open-link="openTarget"
           @hide="hideBlock('templateStart')"
@@ -225,6 +225,7 @@ const {
   reloadSubscribedApps,
   reloadAlarms,
   reloadTemplateCatalog,
+  refreshModels,
   reloadSpaces,
   reloadDevices,
   reloadActivity,
@@ -245,7 +246,6 @@ const {
   openTarget,
   handleChipClick,
   handleOpenDeviceTemplate,
-  handleOpenSceneTemplate,
   handleOpenAlarm,
   handleOpenSpace,
   handleOpenDeviceList,

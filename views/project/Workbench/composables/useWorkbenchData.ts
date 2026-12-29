@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { hasCommandSupport } from '@jetlinks-web-core/api/commandSupports'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
@@ -35,7 +36,6 @@ import {
   fetchWorkbenchInspectionPlanCount,
   fetchWorkbenchKnowledgeCount,
   fetchWorkbenchMarketplaceDevices,
-  fetchWorkbenchMarketplaceScenes,
   fetchWorkbenchNotices,
   fetchWorkbenchOrganizationCount,
   fetchWorkbenchPeopleStatus,
@@ -68,6 +68,7 @@ import type {
   WorkbenchGuideStatus,
   WorkbenchHideableBlockDefinition,
   WorkbenchHideableBlockKey,
+  WorkbenchModelCatalog,
   WorkbenchNoticeItem,
   WorkbenchNoticeSummary,
   WorkbenchNoticeTabKey,
@@ -140,7 +141,6 @@ const emptyUsage = (): WorkbenchUsageSummary => ({
 
 const emptyTemplateCatalog = (): WorkbenchTemplateCatalogSummary => ({
   devices: { items: [], total: null, hasMore: false },
-  scenes: { items: [], total: null, hasMore: false },
 })
 
 export interface UseWorkbenchDataOptions {
@@ -178,7 +178,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   const probeMarketplace = async () => {
     const seq = ++marketplaceSeq
     try {
-      // marketplaceService 声明了 @Hidden，必须走 /service/{id}/exists（与设备库、场景包一致），不能走 /services 目录。
+      // marketplaceService 声明了 @Hidden，必须走 /service/{id}/exists（与设备库、算法模型一致），不能走 /services 目录。
       const supported = await hasCommandSupport(MARKETPLACE_SERVICE_ID)
       if (seq === marketplaceSeq) hasMarketplaceService.value = supported
     } catch {
@@ -614,8 +614,11 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     }
   }
 
+  const queryModels = moduleRegistry.getResourceItem<() => Promise<WorkbenchModelCatalog>>(
+    'jetlinks-ai-ui', 'apis', 'queryWorkbenchModelCatalog',
+  )
   const catalogScope = computed(() => [
-    dataScope.value, locale.value, access.value.canAddDevice, access.value.canAddVisualScene,
+    dataScope.value, locale.value, access.value.canAddDevice, access.value.canAddAlgorithm,
   ].join(':'))
 
   const reloadTemplateCatalog = async () => {
@@ -634,26 +637,33 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     templateCatalog.error = null
     const lang = String(locale.value || '').replace('_', '-')
     try {
-      const [devicePage, scenePage] = await Promise.allSettled([
+      const [devicePage, modelCatalog] = await Promise.allSettled([
         access.value.canAddDevice && !templateCatalog.data.devices.items.length
           ? fetchWorkbenchMarketplaceDevices(isPrivate, lang)
           : templateCatalog.data.devices,
-        access.value.canAddVisualScene && !templateCatalog.data.scenes.items.length
-          ? fetchWorkbenchMarketplaceScenes(isPrivate, lang)
-          : templateCatalog.data.scenes,
+        access.value.canAddAlgorithm && !templateCatalog.data.models
+          ? queryModels?.()
+          : templateCatalog.data.models,
       ])
       if (seq !== seqMap.templateCatalog) return
       const empty = emptyTemplateCatalog()
       templateCatalog.data = {
         devices: devicePage.status === 'fulfilled' ? devicePage.value : empty.devices,
-        scenes: scenePage.status === 'fulfilled' ? scenePage.value : empty.scenes,
+        models: modelCatalog.status === 'fulfilled' ? modelCatalog.value : undefined,
       }
-      if (devicePage.status === 'rejected' || scenePage.status === 'rejected') {
+      if (devicePage.status === 'rejected' || modelCatalog.status === 'rejected') {
         templateCatalog.error = t('projectWorkbench.templateStart.loadFailed')
       }
     } finally {
       if (seq === seqMap.templateCatalog) templateCatalog.loading = false
     }
+  }
+
+  // 安装弹窗单独重试模型刷新，保留设备库及已展开的模板中心。
+  const refreshModels = async () => {
+    const catalog = templateCatalog.data
+    const models = await queryModels?.()
+    if (catalog === templateCatalog.data) catalog.models = models
   }
 
   const runCountProbe = async (
@@ -856,7 +866,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   )
 
   watch(
-    [dataScope, () => access.value.canAddDevice || access.value.canAddVisualScene],
+    [dataScope, () => access.value.canAddDevice || access.value.canAddAlgorithm],
     ([, eligible]) => {
       if (eligible) {
         void probeMarketplace()
@@ -889,7 +899,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   const hasTemplateCatalogContent = computed(() => (
     access.value.hasMarketplaceService && (
       (access.value.canAddDevice && templateCatalog.data.devices.items.length > 0)
-      || (access.value.canAddVisualScene && templateCatalog.data.scenes.items.length > 0)
+      || (access.value.canAddAlgorithm && Boolean(templateCatalog.data.models?.items.length))
     )
   ))
 
@@ -1169,6 +1179,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     reloadSubscribedApps,
     reloadAlarms,
     reloadTemplateCatalog,
+    refreshModels,
     reloadSpaces,
     reloadDevices,
     reloadActivity,

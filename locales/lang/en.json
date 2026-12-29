@@ -247,14 +247,16 @@
       "expand": "Expand",
       "collapse": "Collapse",
       "deviceLibrary": "Device Library",
-      "scenePack": "Scene Packs",
-      "useTemplate": "Use",
+      "models": "Algorithm models",
+      "viewAllModels": "View all ({count})",
+      "add": "Add",
+      "addNamedModel": "Add “{name}”",
+      "joined": "In {count} scene pack | In {count} scene packs",
+      "notJoined": "Not in a scene pack",
       "configureAlgorithms": "Configure algorithms",
-      "algorithmCount": "{count} algorithm | {count} algorithms",
-      "unnamedAlgorithm": "Unnamed algorithm",
       "moreLabel": "More in Template Center",
       "summaryDevice": "{count} devices",
-      "summaryScene": "{count} scenes",
+      "summaryModels": "{count} models",
       "scrollPrev": "Scroll left",
       "scrollNext": "Scroll right",
       "more": {
@@ -263,8 +265,6 @@
         "alarmRule": "Alarm Rules",
         "algorithmCenter": "Algorithm Hub"
       },
-      "useNamedScene": "Use “{name}”",
-      "configureNamedScene": "Configure algorithms for “{name}”",
       "loadFailed": "Some templates could not be loaded"
     }
   },
