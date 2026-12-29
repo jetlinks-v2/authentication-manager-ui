@@ -51,11 +51,6 @@ function makeSteps(statuses, keys = stepKeys) {
 
 async function render(steps) {
   const app = vue.createSSRApp({ render: () => vue.h(exports.default, { steps }) })
-  app.component('a-button', {
-    inheritAttrs: false,
-    props: ['disabled'],
-    setup: (props, { attrs, slots }) => () => vue.h('button', { ...attrs, disabled: props.disabled }, slots.default?.()),
-  })
   app.component('a-tooltip', {
     props: ['title'],
     setup: (_props, { slots }) => () => slots.default?.(),
@@ -118,7 +113,7 @@ test('loading and unavailable states never imply a completed connection, and dis
   assert.match(card(html, 'device'), /状态暂不可用/)
   assert.doesNotMatch(card(html, 'space'), /completed-corner\.svg|step-card-action/)
   assert.doesNotMatch(card(html, 'device'), /completed-corner\.svg|step-card-action/)
-  assert.match(card(html, 'device'), /<button[^>]*class="step-card-target"[^>]*disabled/)
+  assert.match(card(html, 'device'), /<button[^>]*type="button"[^>]*class="step-card-target"[^>]*disabled/)
   assert.ok(html.includes(translations.zh['packages.ProjectHome.unavailable']))
   assert.deepEqual(arrows(html), Array(5).fill('../assets/arrow-pending.svg'))
 })

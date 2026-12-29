@@ -8,12 +8,13 @@
             :class="{ 'is-complete': step.status === 'complete', 'is-disabled': step.disabled }"
             :data-step="step.key"
           >
-            <a-button
+            <button
+              type="button"
               class="step-card-target"
               :disabled="step.disabled"
               :aria-label="`${index + 1}. ${step.title}，${step.disabled ? t('packages.ProjectHome.unavailable') : step.statusText}`"
               @click="$emit('action', step)"
-            />
+            ></button>
             <span class="step-illustration" aria-hidden="true">
               <img :src="illustrationsByStep[step.key]" alt="" />
             </span>
@@ -137,9 +138,23 @@ const { t } = useI18n()
   &.is-disabled { opacity: .6; }
 }
 
-// 整卡导航与帮助各自使用原生按钮，装饰内容不拦截卡片点击。
-.step-card-target { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; }
+// 整卡导航与帮助各自使用原生按钮，装饰内容不拦截卡片点击；使用原生 button 避免命中全局 .ant-btn-default 胶囊底色样式。
+.step-card-target {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  outline: none;
+  appearance: none;
+}
 .step-card-target:hover, .step-card-target:focus, .step-card-target:disabled { background: transparent; }
+.step-card-target:disabled { cursor: not-allowed; }
 .step-illustration, .step-copy, .step-corner { pointer-events: none; }
 .step-help { position: relative; pointer-events: auto; flex-shrink: 0; }
 .step-title-group { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
@@ -164,6 +179,7 @@ const { t } = useI18n()
 [data-step="application"] .step-illustration img { inset: 0; width: 100%; height: 100%; object-fit: contain; }
 
 .step-copy {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
