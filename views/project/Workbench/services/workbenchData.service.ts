@@ -339,12 +339,44 @@ const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<
       },
       { hiddenError: true },
     )
-    for (const row of rowsOf(response)) {
+    const bindings = rowsOf(response)
+    const spaceIds = new Set<string>()
+    for (const row of bindings) {
       const ext = recordOf(row.extensions)
       const deviceId = textOf(row.deviceId, ext.deviceId)
       const spaceName = textOf(ext.spaceName, row.spaceName)
       if (deviceId && spaceName && !map.has(deviceId)) {
         map.set(deviceId, spaceName)
+      }
+      const spaceId = textOf(row.spaceId)
+      if (deviceId && spaceId && !map.has(deviceId)) spaceIds.add(spaceId)
+    }
+
+    // /space/data-bind 返回空间 ID，不保证扩展字段里带空间名称。
+    // 工作台设备卡仍需显示名称，因此按同一份空间树补齐 ID 到名称的映射。
+    if (spaceIds.size) {
+      const spaceResponse = await request.post(
+        '/space/_query/tree',
+        { paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }] },
+        { hiddenError: true },
+      )
+      const spaceNames = new Map<string, string>()
+      const collect = (nodes: RawSpaceNode[]): void => {
+        for (const node of nodes) {
+          const id = textOf(node.id)
+          const name = textOf(node.name, node.code, node.id)
+          if (id && name) spaceNames.set(id, name)
+          if (Array.isArray(node.children) && node.children.length) collect(node.children)
+        }
+      }
+      collect(rowsOf(spaceResponse) as RawSpaceNode[])
+      for (const row of bindings) {
+        const deviceId = textOf(row.deviceId, recordOf(row.extensions).deviceId)
+        if (deviceId && !map.has(deviceId)) {
+          const spaceId = textOf(row.spaceId)
+          const spaceName = spaceNames.get(spaceId)
+          if (spaceName) map.set(deviceId, spaceName)
+        }
       }
     }
   } catch {

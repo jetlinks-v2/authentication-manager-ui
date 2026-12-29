@@ -651,3 +651,33 @@ test('已订阅应用探测失败不吞错伪装成无订阅，重试后恢复�
   const links = walk(race.byClass('wb2-sub-apps')[0], node => node.type === 'a')
   assert.deepEqual(links.map(link => link.props.href), ['/app/proj-b/eldercare/#/'])
 })
+
+test('设备绑定只返回 spaceId 时，工作台按空间树补齐空间名称', async () => {
+  const requests = []
+  const service = loadDataService(async (url, body) => {
+    requests.push([url, body])
+    if (url === '/device/instance/_count') return { result: 1 }
+    if (url === '/device/instance/detail/_query') {
+      return { result: { total: 1, data: [{ id: 'dev-1', state: 'offline' }] } }
+    }
+    if (url === '/space/data-bind/_query/no-paging') {
+      return { result: [{ deviceId: 'dev-1', spaceId: 'space-child', extensions: {} }] }
+    }
+    if (url === '/space/_query/tree') {
+      return { result: [{ id: 'space-root', name: '南昌视频测试区域', children: [{ id: 'space-child', name: '南昌房建监控区' }] }] }
+    }
+    throw new Error(`unexpected request: ${url}`)
+  })
+
+  const devices = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
+  assert.equal(devices.items[0].spaceName, '南昌房建监控区')
+  assert.deepEqual(requests.map(([url]) => url), [
+    '/device/instance/_count',
+    '/device/instance/_count',
+    '/device/instance/_count',
+    '/device/instance/_count',
+    '/device/instance/detail/_query',
+    '/space/data-bind/_query/no-paging',
+    '/space/_query/tree',
+  ])
+})
