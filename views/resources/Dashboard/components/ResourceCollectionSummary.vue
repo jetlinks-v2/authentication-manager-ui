@@ -34,13 +34,47 @@ defineEmits<{ open: [card: ResourceSummaryCard]; retry: [] }>()
 const { t } = useI18n()
 </script>
 
-<style scoped>
-.resource-collection-summary { container: supplemental / inline-size; }
-.resource-collection-summary :deep(.ant-card-body) { gap: 0; }
+<style scoped lang="less">
+.resource-collection-summary {
+  container: supplemental / inline-size;
+}
+
+.resource-collection-summary :deep(.ant-card-body) {
+  gap: 0;
+}
+
 /* 卡片正文带有零高度的清浮动伪元素，避免 flex gap 为其额外占用两处间距。 */
-.collection-summary__total { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-bottom: 2px; line-height: 30px; }
-.collection-summary__total strong { overflow: hidden; text-overflow: ellipsis; color: var(--ant-color-text, #17243b); font-size: 26px; line-height: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.collection-summary__total span { color: var(--ant-color-text-secondary, #8c8c8c); font-size: 12px; }
-.collection-summary__error { text-align: right; }
-.collection-summary__error :deep(.ant-btn) { height: auto; padding: 0; font-size: 12px; }
+.collection-summary__total {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 2px;
+  line-height: 30px;
+}
+
+.collection-summary__total strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--shell-ink-1);
+  font-size: var(--fs-26);
+  line-height: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.collection-summary__total span {
+  color: var(--shell-ink-muted);
+  font-size: var(--fs-12);
+}
+
+.collection-summary__error {
+  text-align: right;
+}
+
+.collection-summary__error :deep(.ant-btn) {
+  height: auto;
+  padding: 0;
+  font-size: var(--fs-12);
+}
 </style>
