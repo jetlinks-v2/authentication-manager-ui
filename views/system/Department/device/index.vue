@@ -110,7 +110,7 @@
         </template>
 
         <template #name="row">
-          <a-button type="link" class="ownership-name" @click="menuStore.jumpPage('device/Instance/Detail', { params: { id: row.id } })">{{ row.name }}</a-button>
+          <a-button type="link" class="ownership-name" @click="openDeviceDetail(row.id)">{{ row.name }}</a-button>
         </template>
         <template #spaceLabel="row">{{ row.spaceLabel || '-' }}</template>
         <template #organizationLabel="row">{{ row.organizationLabel || '-' }}</template>
@@ -207,6 +207,11 @@ defineOptions({ name: 'device' })
 const { t: $t } = useI18n();
 const departmentStore = useDepartmentStore();
 const menuStore = useMenuStore()
+const deviceDetailCodes = ['iot-user-device-list/Detail', 'iot-user/device/list/Detail', 'device/Instance/Detail'] as const
+const openDeviceDetail = (id: string) => {
+  const code = deviceDetailCodes.find((candidate) => menuStore.getMenu(candidate)) || deviceDetailCodes[0]
+  menuStore.jumpPage(code, { params: { id } })
+}
 
 const permission = 'system/Department';
 
