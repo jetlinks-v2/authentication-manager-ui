@@ -110,7 +110,7 @@
         </template>
 
         <template #name="row">
-          <a-button type="link" class="ownership-name" @click="menuStore.jumpPage('device/Instance/Detail', { params: { id: row.id } })">{{ row.name }}</a-button>
+          <a-button type="link" class="ownership-name" @click="menuStore.jumpPage('iot-user-device-list/Detail', { params: { id: row.id } })">{{ row.name }}</a-button>
         </template>
         <template #spaceLabel="row">{{ row.spaceLabel || '-' }}</template>
         <template #organizationLabel="row">{{ row.organizationLabel || '-' }}</template>
