@@ -24,7 +24,7 @@
           :config="{ mode: 'loading', skeletonRows: 3 }"
         />
 
-        <div v-if="catalog.error && (canShowDevices || canShowScenes)" class="wb2-tpl-error" role="alert">
+        <div v-if="catalog.error && (canShowDevices || canShowModels)" class="wb2-tpl-error" role="alert">
           <span>{{ catalog.error }}</span>
           <button type="button" class="wb2-link-btn" @click="emit('retry')">
             {{ $t('projectWorkbench.common.retry') }}
@@ -58,75 +58,13 @@
             </button>
           </WorkbenchTemplateRail>
 
-          <WorkbenchTemplateRail
-            v-if="hasScenes"
-            :title="$t('projectWorkbench.templateStart.scenePack')"
-            :count="sceneCountText"
-            @open="emit('open-scene')"
-          >
-            <div
-              v-for="item in catalog.data.scenes.items"
-              :key="item.id"
-              class="wb2-tpl-scene"
-            >
-              <div class="wb2-tpl-scene__hd">
-                <span class="wb2-tpl-scene__icon" aria-hidden="true">
-                  <AIcon type="BlockOutlined" />
-                </span>
-                <b class="wb2-tpl-scene__name" :title="item.name">{{ item.name }}</b>
-              </div>
-              <span v-if="item.description" class="wb2-tpl-scene__desc" :title="item.description">
-                {{ item.description }}
-              </span>
-              <div class="wb2-tpl-scene__ft">
-                <a-popover
-                  v-if="item.algorithms.length"
-                  trigger="click"
-                  placement="bottomLeft"
-                  :open="openSceneId === item.id"
-                  @open-change="openSceneId = $event ? item.id : undefined"
-                >
-                  <template #content>
-                    <ol
-                      class="wb2-tpl-algorithms"
-                      :aria-label="item.name"
-                      tabindex="0"
-                      @keydown.esc="openSceneId = undefined"
-                    >
-                      <li v-for="(algorithm, index) in item.algorithms" :key="index">
-                        {{ algorithm || $t('projectWorkbench.templateStart.unnamedAlgorithm') }}
-                      </li>
-                    </ol>
-                  </template>
-                  <button
-                    type="button"
-                    class="wb2-link-btn wb2-tpl-scene__count"
-                    :class="{ 'is-open': openSceneId === item.id }"
-                    :aria-expanded="openSceneId === item.id"
-                    @keydown.esc="openSceneId = undefined"
-                  >
-                    <span>{{ $t('projectWorkbench.templateStart.algorithmCount', item.algorithms.length) }}</span>
-                    <AIcon :type="openSceneId === item.id ? 'UpOutlined' : 'DownOutlined'" aria-hidden="true" />
-                  </button>
-                </a-popover>
-                <span v-else class="wb2-subtle-meta wb2-tpl-scene__count-empty">
-                  {{ $t('projectWorkbench.templateStart.algorithmCount', 0) }}
-                </span>
-                <button
-                  type="button"
-                  class="wb2-btn wb2-btn--sm"
-                  :aria-label="item.installed
-                    ? $t('projectWorkbench.templateStart.configureNamedScene', { name: item.name })
-                    : $t('projectWorkbench.templateStart.useNamedScene', { name: item.name })"
-                  @click="emit('open-scene', item.id)"
-                >
-                  {{ item.installed
-                    ? $t('projectWorkbench.templateStart.configureAlgorithms')
-                    : $t('projectWorkbench.templateStart.useTemplate') }}
-                </button>
-              </div>
-            </div>
-          </WorkbenchTemplateRail>
+          <WorkbenchModelCatalog
+            v-if="canShowModels && catalog.data.models?.items.length"
+            :catalog="catalog.data.models"
+            :can-add="canShowModels"
+            :refresh="refreshModels"
+            @configure="emit('open-link', WORKBENCH_TARGETS.algorithmCenter)"
+          />
         </div>
 
         <div
@@ -156,10 +94,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AIcon } from '@jetlinks-web/components'
+import { AIcon } from '@jetlinks-web-core/components'
 import { IconValueView } from '@jetlinks-web-core/components/IconValue'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
 import WorkbenchCollapse from './WorkbenchCollapse.vue'
+import { WORKBENCH_TARGETS } from '../constants'
+import WorkbenchModelCatalog from './WorkbenchModelCatalog.vue'
 import WorkbenchTemplateRail from './WorkbenchTemplateRail.vue'
 import WorkbenchStateView from './WorkbenchStateView.vue'
 import type {
@@ -175,13 +115,13 @@ defineOptions({ name: 'WorkbenchTemplateStartCard' })
 const props = defineProps<{
   catalog: WorkbenchAsyncSection<WorkbenchTemplateCatalogSummary>
   canShowDevices: boolean
-  canShowScenes: boolean
+  canShowModels: boolean
+  refreshModels: () => Promise<void>
   extraLinks: readonly WorkbenchTemplateExtraLink[]
 }>()
 
 const emit = defineEmits<{
   'open-device': [templateId?: string]
-  'open-scene': [templateId?: string]
   retry: []
   'open-link': [target: WorkbenchMenuTarget]
   hide: []
@@ -189,7 +129,6 @@ const emit = defineEmits<{
 
 const { t: $t } = useI18n()
 const collapsed = ref(false)
-const openSceneId = ref<string>()
 
 const EXTRA_LINK_ICONS: Record<string, string> = {
   visualization: 'DesktopOutlined',
@@ -208,15 +147,14 @@ const formatCount = <T>(page: WorkbenchTemplateCatalogPage<T>): string => {
 }
 
 const hasDevices = computed(() => props.canShowDevices && props.catalog.data.devices.items.length > 0)
-const hasScenes = computed(() => props.canShowScenes && props.catalog.data.scenes.items.length > 0)
-const hasCatalogItems = computed(() => hasDevices.value || hasScenes.value)
+const modelCount = computed(() => props.canShowModels && props.catalog.data.models?.total)
+const hasCatalogItems = computed(() => hasDevices.value || Boolean(modelCount.value))
 const expanded = computed(() => !hasCatalogItems.value || !collapsed.value)
 const showLoading = computed(() => (
-  props.catalog.loading && !hasCatalogItems.value && (props.canShowDevices || props.canShowScenes)
+  props.catalog.loading && !hasCatalogItems.value && (props.canShowDevices || props.canShowModels)
 ))
 
 const deviceCountText = computed(() => (hasDevices.value ? formatCount(props.catalog.data.devices) : ''))
-const sceneCountText = computed(() => (hasScenes.value ? formatCount(props.catalog.data.scenes) : ''))
 
 const collapsedSummary = computed(() => {
   if (expanded.value) return ''
@@ -224,8 +162,8 @@ const collapsedSummary = computed(() => {
   if (deviceCountText.value) {
     parts.push($t('projectWorkbench.templateStart.summaryDevice', { count: deviceCountText.value }))
   }
-  if (sceneCountText.value) {
-    parts.push($t('projectWorkbench.templateStart.summaryScene', { count: sceneCountText.value }))
+  if (modelCount.value) {
+    parts.push($t('projectWorkbench.templateStart.summaryModels', { count: modelCount.value }))
   }
   return parts.join(' · ')
 })

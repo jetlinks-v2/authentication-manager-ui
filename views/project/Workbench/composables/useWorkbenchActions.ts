@@ -70,11 +70,6 @@ export function useWorkbenchActions(options: UseWorkbenchActionsOptions) {
     openTarget(WORKBENCH_TARGETS.addDevice, templateId ? { templateId } : undefined)
   }
 
-  const handleOpenSceneTemplate = (templateId?: string) => {
-    if (templateId) openTarget(WORKBENCH_TARGETS.addVisualScene, { templateId })
-    else openTarget(WORKBENCH_TARGETS.visualScene)
-  }
-
   const handleChipClick = (chip: WorkbenchStatusChip) => {
     if (chip.anchor) {
       document.querySelector(chip.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -132,7 +127,6 @@ export function useWorkbenchActions(options: UseWorkbenchActionsOptions) {
     openTarget,
     handleChipClick,
     handleOpenDeviceTemplate,
-    handleOpenSceneTemplate,
     handleOpenAlarm,
     handleOpenSpace,
     handleOpenDeviceList,

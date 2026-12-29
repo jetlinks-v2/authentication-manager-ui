@@ -6,7 +6,6 @@ import type {
   WorkbenchGuideStatus,
   WorkbenchHideableBlockKey,
   WorkbenchMarketplaceDeviceItem,
-  WorkbenchMarketplaceSceneItem,
   WorkbenchPersistedPreferences,
   WorkbenchQuotaItem,
   WorkbenchSetupStepKey,
@@ -445,38 +444,6 @@ export const mapMarketplaceDeviceRows = (
     const name = resolveMarketplaceI18nText(resource.i18nMessages, 'name', locale, fallbackName)
     const icon = firstNonEmptyText(resource.icon) || undefined
     items.push({ id, name, ...(icon ? { icon } : {}) })
-  }
-  return items
-}
-
-/** 将能力市场视觉场景包响应行映射为工作台卡片项，提取 AiModel 依赖算法名。 */
-export const mapMarketplaceSceneRows = (
-  rows: readonly unknown[],
-  locale = '',
-): WorkbenchMarketplaceSceneItem[] => {
-  const seen = new Set<string>()
-  const items: WorkbenchMarketplaceSceneItem[] = []
-  for (const row of rows) {
-    const entry = unwrapMarketplaceEntry(row)
-    if (!entry) continue
-    const { resource, version } = entry
-    const id = firstNonEmptyText(resource.id)
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    const fallbackName = firstNonEmptyText(resource.name, resource.code, id)
-    const name = resolveMarketplaceI18nText(resource.i18nMessages, 'name', locale, fallbackName)
-    const description = resolveMarketplaceI18nText(
-      resource.i18nMessages, 'description', locale, firstNonEmptyText(resource.description),
-    )
-    const deps = Array.isArray(version?.dependencyDetails) ? version.dependencyDetails : []
-    const algorithms: string[] = []
-    // 与视觉场景安装页按 AiModel 依赖条数计数。同名或缺少名称的依赖也需逐条展示。
-    for (const dep of deps) {
-      const depRec = asRecord(dep)
-      if (!depRec || depRec.provider !== 'AiModel') continue
-      algorithms.push(resolveMarketplaceI18nText(depRec.i18nMessages, 'name', locale, firstNonEmptyText(depRec.name)))
-    }
-    items.push({ id, name, ...(description ? { description } : {}), algorithms })
   }
   return items
 }

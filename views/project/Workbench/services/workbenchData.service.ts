@@ -9,7 +9,6 @@ import {
   type NotificationTypeDefinition,
 } from '@jetlinks-web-core/api/account/notificationSubscription'
 import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry'
-import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import {
   changeNoticeReadState,
   filterSupportedNoticeProviders,
@@ -41,7 +40,6 @@ import type {
   WorkbenchNoticeTabKey,
   WorkbenchNoticeTabSummary,
   WorkbenchQuotaItem,
-  WorkbenchScenePackage,
   WorkbenchSpaceSummary,
   WorkbenchTemplateCatalogPage,
   WorkbenchUsageSummary,
@@ -52,7 +50,6 @@ import {
   evaluatePeopleGuideStatus,
   isVisualAlarmTokens,
   mapMarketplaceDeviceRows,
-  mapMarketplaceSceneRows,
   selectTopQuotaItems,
   summarizeSpaceTree,
   type NoticeProviderDescriptor,
@@ -868,12 +865,11 @@ const parseMarketplacePage = <T>(
 }
 
 async function fetchMarketplaceCapabilityPage<T>(
-  type: 'device-template' | 'AiTaskScene',
   pageSize: number,
   isPrivate: boolean,
   mapper: (rows: readonly unknown[]) => T[],
 ): Promise<WorkbenchTemplateCatalogPage<T>> {
-  const payload = { type, paging: true, pageIndex: 0, pageSize }
+  const payload = { type: 'device-template', paging: true, pageIndex: 0, pageSize }
   if (!isPrivate) {
     try {
       const response = await request.post('/marketplace/capabilities/version/_query', payload, {
@@ -905,66 +901,8 @@ export const fetchWorkbenchMarketplaceDevices = (
   isPrivate: boolean,
   locale: string,
 ): Promise<WorkbenchTemplateCatalogPage<WorkbenchMarketplaceDeviceItem>> => (
-  fetchMarketplaceCapabilityPage('device-template', 12, isPrivate, rows => mapMarketplaceDeviceRows(rows, locale))
+  fetchMarketplaceCapabilityPage(12, isPrivate, rows => mapMarketplaceDeviceRows(rows, locale))
 )
-
-// 安装记录用 dataId 关联项目场景，resourceId 才是卡片和预选所用的市场包 ID。
-async function fetchInstalledScenePackageIds() {
-  const queryScenes = moduleRegistry.getResourceItem<(params: Record<string, unknown>) => Promise<unknown>>(
-    'jetlinks-ai-ui', 'apis', 'queryAiScenesNoPaging',
-  )
-  if (!queryScenes) return null
-  const response = await queryScenes({ paging: false, includes: ['id'] })
-  assertOkResponse(response)
-  const scenes = unwrapResult(response)
-  if (!Array.isArray(scenes)) throw new Error('Invalid project scene list')
-  const sceneIds = new Set(scenes.map(scene => textOf(recordOf(scene).id)).filter(Boolean))
-  const installed = new Set<string>()
-  if (!sceneIds.size) return installed
-
-  const bindings = await request.post('/marketplace/capabilities/AiTaskScene/installed', [...sceneIds], {
-    hiddenError: true,
-    skipTokenExpiration: true,
-  })
-  assertOkResponse(bindings)
-  const rows = unwrapResult(bindings)
-  if (!Array.isArray(rows)) throw new Error('Invalid scene package bindings')
-  for (const row of rows) {
-    const { type, dataId, resourceId } = recordOf(row)
-    if (type === 'AiTaskScene' && sceneIds.has(textOf(dataId)) && typeof resourceId === 'string' && resourceId.trim()) {
-      installed.add(resourceId.trim())
-    }
-  }
-  return installed
-}
-
-export async function fetchWorkbenchMarketplaceScenes(
-  isPrivate: boolean,
-  locale: string,
-): Promise<WorkbenchTemplateCatalogPage<WorkbenchScenePackage>> {
-  const [page, installed] = await Promise.all([
-    fetchMarketplaceCapabilityPage('AiTaskScene', 8, isPrivate, rows => mapMarketplaceSceneRows(rows, locale)),
-    fetchInstalledScenePackageIds(),
-  ])
-  if (!installed) return emptyCatalogPage()
-  const packages = new Map(page.items.map(item => [item.id, item]))
-  const missing = [...installed].filter(id => !packages.has(id))
-  if (page.hasMore && missing.length) {
-    // 单包沿用场景选择器的 ID 检索。多包只补查一次，按 ID 过滤，避免逐包请求。
-    const response = await request.post('/marketplace/capabilities/version/_search', {
-      type: 'AiTaskScene', paging: false, keyword: missing.length === 1 ? missing[0] : undefined,
-    }, { hiddenError: true, skipTokenExpiration: true })
-    assertOkResponse(response)
-    const rows = unwrapResult(response)
-    if (!Array.isArray(rows)) throw new Error('Invalid scene package results')
-    for (const item of mapMarketplaceSceneRows(rows, locale)) {
-      if (installed.has(item.id) && !packages.has(item.id)) packages.set(item.id, item)
-    }
-  }
-  const items = [...packages.values()].map(item => ({ ...item, installed: installed.has(item.id) }))
-  items.sort((a, b) => Number(b.installed) - Number(a.installed))
-  return { ...page, items, hasMore: page.total === null ? page.hasMore : items.length < page.total }
-}
 
 /**
  * 探测当前项目下当前账号至少拥有 1 条可访问叶子菜单的行业模块 appId 列表。

@@ -247,14 +247,16 @@
       "expand": "展开",
       "collapse": "收起",
       "deviceLibrary": "设备库",
-      "scenePack": "场景包",
-      "useTemplate": "使用",
-      "configureAlgorithms": "配置算法",
-      "algorithmCount": "含 {count} 个算法",
-      "unnamedAlgorithm": "未命名算法",
+      "models": "算法模型",
+      "viewAllModels": "查看全部 {count} 个",
+      "add": "添加",
+      "addNamedModel": "添加「{name}」",
+      "joined": "已加入 {count} 个场景包",
+      "notJoined": "未加入场景包",
+      "configureAlgorithms": "去配置算法",
       "moreLabel": "模板中心还有",
       "summaryDevice": "设备库 {count}",
-      "summaryScene": "场景包 {count}",
+      "summaryModels": "算法模型 {count}",
       "scrollPrev": "向左滚动",
       "scrollNext": "向右滚动",
       "more": {
@@ -263,8 +265,6 @@
         "alarmRule": "告警规则",
         "algorithmCenter": "算法仓"
       },
-      "useNamedScene": "使用「{name}」",
-      "configureNamedScene": "配置算法「{name}」",
       "loadFailed": "部分模板未能加载"
     }
   },
