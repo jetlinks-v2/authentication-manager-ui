@@ -92,7 +92,7 @@ async function mountWorkbench({
     },
     '@jetlinks-web-core/layout/runtime/subscribedModules': {
       listSubscribedAppMetas: () => [
-        { moduleName: 'fire-control-saas-ui', priority: 10, meta: { appId: 'fire-control', nameKey: 'fire.name', descKey: 'fire.desc', fallbackName: '智慧消防', accent: 'danger', sortIndex: 10 } },
+        { moduleName: 'fire-control-saas-ui', priority: 10, meta: { appId: 'fire-control', nameKey: 'fire.name', descKey: 'fire.desc', fallbackName: '智慧消防', accent: 'danger', sortIndex: 10, logoUrl: '/assets/fire.svg', icon: 'FireOutlined' } },
         { moduleName: 'jetlinks-smart-park-ui', priority: -100, meta: { appId: 'smart-park', nameKey: 'park.name', descKey: 'park.desc', fallbackName: '智慧园区', accent: 'info', sortIndex: 20 } },
         { moduleName: 'jetlinks-eldercare-ui', priority: -100, meta: { appId: 'eldercare', nameKey: 'elder.name', descKey: 'elder.desc', fallbackName: '智慧养老', accent: 'warning', sortIndex: 30 } },
         { moduleName: 'property-base-ui', priority: -100, meta: { appId: 'property-base', nameKey: 'prop.name', descKey: 'prop.desc', fallbackName: '智慧物业', accent: 'success', sortIndex: 40 } },
@@ -108,7 +108,7 @@ async function mountWorkbench({
     'vue-router': { useRoute: () => ({ fullPath: '/workbench' }) },
     '../services/workbenchData.service': { ...service, ...overrides },
     '@jetlinks-web/components': { AIcon: () => h('span') },
-    '@jetlinks-web-core/components': { AIcon: () => h('span') },
+    '@jetlinks-web-core/components': { AIcon: props => h('span', { 'data-icon': props.type }) },
     '@jetlinks-web-core/components/Echarts': ({ option }) => h('div', { class: 'test-trend-chart', option }),
     '@jetlinks-web-core/components/IconValue': { IconValueView: () => h('span') },
   }
@@ -589,6 +589,13 @@ test('已订阅应用挂件在 0 模块时不渲染，隐藏时不发请求，1-
     assert.equal(link.props.target, '_blank')
     assert.equal(link.props.rel, 'noopener noreferrer')
   }
+  const [logo] = walk(links[0], node => node.type === 'img')
+  assert.equal(logo.props.src, '/assets/fire.svg')
+  logo.props.onError()
+  await flush()
+  assert.equal(walk(links[0], node => node.type === 'img').length, 0)
+  assert.equal(walk(links[0], node => node.props['data-icon'] === 'FireOutlined').length, 1)
+  assert.equal(walk(links[1], node => node.props['data-icon'] === 'AppstoreOutlined').length, 1)
   assert.doesNotMatch(textContent(four.byClass('wb2-sub-apps')[0]), /fire-control|smart-park|eldercare|property-base/)
   const roleButton = walk(sideCol.children[0], node => node.type === 'button' && textContent(node).includes('角色管理'))[0]
   assert.ok(roleButton)
@@ -606,6 +613,7 @@ test('已订阅应用挂件在 0 模块时不渲染，隐藏时不发请求，1-
   const memberSide = member.byClass('wb2-col--side')[0]
   assert.equal(walk(memberSide.children[0], node => node.type === 'button' && textContent(node).includes('角色管理')).length, 0)
   assert.equal(member.byClass('wb2-sub-quick').length, 1)
+  assert.equal(member.byClass('wb2-sub-icon')[0].props.src, '/assets/fire.svg')
   assert.match(textContent(member.byClass('wb2-sub-quick')[0]), /消控室值守与巡检/)
 })
 

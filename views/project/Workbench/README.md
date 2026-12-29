@@ -2,6 +2,24 @@
 
 > 本轮目标是让工作台的可见内容、操作权限和点击结果一致。沿用现有项目工作台、模板中心置顶及五步引导，不增加独立角色页、AI 问询条或后端接口。
 
+### 本地应用服务 Logo
+
+工作台订阅卡和独立应用页头共用模块入口 `getSubscribedAppMeta()` 返回的 `logoUrl`。各模块通过 `?inline` 导入 24×24 SVG，Vite 将图形打包进前端资源，无需单独部署图片。更换图形时修改对应文件并重新构建运行时前端。
+
+| 应用 | appId | 资源路径（相对 `runtime-ui/modules/`） |
+| --- | --- | --- |
+| 智慧消防 | `fire-control` | `fire-control-saas-ui/runtime/assets/layout/fire-control.svg` |
+| 智慧园区 | `smart-park` | `jetlinks-smart-park-ui/assets/smart-park.svg` |
+| 智慧养老 | `eldercare` | `jetlinks-eldercare-ui/assets/eldercare.svg` |
+| 智慧物业 | `property-base` | `property-management-ui/assets/property-base.svg` |
+
+首次支持本地 Logo 的提交分别为核心布局 `801bc4d9`、消防 `c1ea0dbe`、园区 `80347349`、养老 `976f7dd7` 和物业 `36d58dbc`。
+
+- `composables/useWorkbenchData.ts` 将 Logo 传给 `components/WorkbenchSubscribedAppsCard.vue`。缺少地址或解码失败时，卡片依次使用 `iconSvg`、`icon` 或通用图标。应用可见性和跳转仍由原有授权逻辑决定。
+- `jetlinks-web-core/src/layout/shells/ApplicationHostPage.vue` 仅在固定模块应用入口传递 `appLogo`。养老和物业使用 `ApplicationLayoutPage.vue`，园区使用 `SmartParkLayout.vue`，消防使用 `FireLayout.vue` 与值班页头 `DutyHeader.vue`。未提供 Logo 时沿用布局配置。应用不回写系统 Logo，项目端和登录页沿用原配置。
+- 生产构建和 82 项定向测试通过。Chromium 离线挂载组件并模拟布局依赖，确认四个构建内嵌图形与源文件一致，覆盖 1 至 4 个应用、卡片回退、各应用页头、配置刷新和语言切换。真实环境仍需登录项目，从工作台依次打开四个应用并返回项目，核对项目和登录页品牌。
+- 工作区未提供通用 lint 脚本。定向 `vue-tsc --noEmit` 前后均有 114 条相同诊断，可在 `runtime-ui/` 用 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 检查宿主。额外运行 `node modules/jetlinks-eldercare-ui/scripts/test-video-menu.mjs` 时，新旧模块入口均有 6 项失败。测试需要归属为 `app` 的视频菜单，当前数据为 `iot`，且工作区缺少 `deploy/park/eldercare-menu-bundle.mjs`。
+
 ### 交互优化范围与验证
 
 1. 在 `modules/authentication-manager-ui/views/project/Workbench` 按实际菜单和按钮授权过滤操作，统一告警状态，拆分设备状态的跳转与说明。

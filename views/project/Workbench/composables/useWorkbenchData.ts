@@ -249,6 +249,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
         desc: resolveSubscribedAppDesc(meta, t, translateExists),
         href,
         accent: meta.accent || 'primary',
+        logoUrl: meta.logoUrl,
         icon: meta.icon,
         iconSvg: meta.iconSvg,
       })

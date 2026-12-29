@@ -9,6 +9,7 @@ export interface WorkbenchSubscribedAppItem {
   desc: string
   href: string
   accent: SubscribedAppAccent
+  logoUrl?: string
   icon?: string
   iconSvg?: SubscribedAppIconSvg
 }

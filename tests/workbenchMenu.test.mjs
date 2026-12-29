@@ -18,6 +18,7 @@ function loadAuthentication(type) {
     '@jetlinks-web-core/utils/module-registry': {},
     '@jetlinks-web-core/utils': {},
     '@jetlinks-web-core/layout/BasicLayoutPage.vue': { name: 'BasicLayoutPage' },
+    '@jetlinks-web-core/components/PageRouteSkeleton/DetailSkeleton.vue': { name: 'DetailSkeleton' },
     '../layout/BasicLayoutPage.vue': { name: 'BasicLayoutPage' },
     '../layout/BlankLayoutPage.vue': { name: 'BlankLayoutPage' },
     '@jetlinks-web/utils': {},
