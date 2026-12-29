@@ -5,20 +5,30 @@ const routerModules = import.meta.glob('./views/**/index.vue')
 import { getModuleRoutesMap } from '@jetlinks-web/utils'
 import { RouteSecurityLevel, type ModuleRouteOverride } from '@jetlinks-web-core/router/types'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
-import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
-import type { RegistryAction } from '@jetlinks-web-core/types/module'
+import { getApplicationRuntimeEntry, getProjectRuntimeConfig } from '@jetlinks-web-core/utils/project-runtime'
+import { isRuntimeRootPath } from '@jetlinks-web-core/utils/project-path'
+import type { MenuFilterContext, MenuFilterDefinition, MenuItem, RegistryAction } from '@jetlinks-web-core/types/module'
 import registerSetting from './register'
 import { name } from './package.json'
 import './views/system/list-page.less'
-import { registerOverviewHelpPoints } from './visDashboard/Base/QuickGuide/documentHelpPoints'
 import { registerResourceDashboardHelpPoints } from './views/resources/Dashboard/documentHelpPoints'
 import { registerAdministrationHelpPoints } from './documentHelpPoints'
 import { getRegisterComponents as getAnnouncementComponents } from './views/system/Announcement/register'
 
+// 固定项目构建的根后台（`/` 或 `/index.html`）复用项目壳层与 iot 菜单，与 `useBasicLayoutVariant` 保持一致。
+const isProjectShellEntry = (): boolean => {
+  const { type } = getApplicationRuntimeEntry()
+  if (type === 'project') return true
+  return type === 'tenant'
+    && typeof window !== 'undefined'
+    && isRuntimeRootPath(window.location.pathname)
+    && Boolean(getProjectRuntimeConfig().fixedProject)
+}
+
 // 旧项目尚未同步工作台菜单时，登录落地和收藏的直链仍需可用。
 // 入口只由项目侧栏展示，应用端可以继续使用自己的 /workbench。
 const getCoreRouteOverrides = (): ModuleRouteOverride[] => {
-  if (getApplicationRuntimeEntry().type !== 'project') return []
+  if (!isProjectShellEntry()) return []
 
   const meta = {
     title: i18n.global.t('projectHeader.nav.workbench'),
@@ -37,6 +47,14 @@ const getCoreRouteOverrides = (): ModuleRouteOverride[] => {
       component: () => import('./views/project/Workbench/index.vue'),
       meta: { ...meta },
     }],
+  }, {
+    path: '/overview',
+    name: 'project/Overview',
+    redirect: '/workbench',
+    meta: {
+      hideInMenu: true,
+      security: RouteSecurityLevel.AUTHENTICATED,
+    },
   }]
 }
 
@@ -166,10 +184,61 @@ const getComponents = () => ({})
 
 const register = () => {
   moduleRegistry.register(name, registerSetting)
-  registerOverviewHelpPoints()
   registerResourceDashboardHelpPoints()
   registerAdministrationHelpPoints()
 }
+
+const PROJECT_OVERVIEW_CODE = 'project/Overview'
+
+const normalizeOverviewUrl = (url?: string): string => {
+  if (typeof url !== 'string') return ''
+  const pathOnly = url.split(/[?#]/, 1)[0].trim().replace(/\/+/g, '/')
+  if (!pathOnly) return ''
+  const stripped = pathOnly.replace(/^\/project\/[^/]+(?=\/|$)/, '') || '/'
+  const normalized = stripped.startsWith('/') ? stripped : `/${stripped}`
+  return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized
+}
+
+const isProjectOwnedMenu = (menu: MenuItem, inheritedOwner = ''): boolean => {
+  if (menu.appId) return false
+  const owner = menu.owner || inheritedOwner
+  return !owner || owner === 'iot' || owner === 'cloud'
+}
+
+const isProjectDataOverview = (menu: MenuItem, inheritedOwner = ''): boolean => {
+  if (!isProjectOwnedMenu(menu, inheritedOwner)) return false
+  const componentCode = (menu.meta as Record<string, unknown> | undefined)?.componentCode
+    || (menu.options?.meta as Record<string, unknown> | undefined)?.componentCode
+    || menu.options?.componentCode
+  return menu.code === PROJECT_OVERVIEW_CODE
+    || componentCode === PROJECT_OVERVIEW_CODE
+    || normalizeOverviewUrl(menu.url) === '/overview'
+}
+
+/** 已保存的项目菜单仍可能带数据概览，仅在项目运行态移除并裁剪因此变空的父级分组。 */
+const omitProjectOverviewMenu = (menus: MenuItem[], inheritedOwner = ''): MenuItem[] => menus.flatMap(menu => {
+  const owner = menu.owner || inheritedOwner
+  if (isProjectDataOverview(menu, inheritedOwner)) return []
+  if (!menu.children?.length) return [menu]
+  const children = omitProjectOverviewMenu(menu.children, owner)
+  if (!children.length) return []
+  return children.length === menu.children.length
+    && children.every((child, index) => child === menu.children?.[index])
+    ? [menu]
+    : [{ ...menu, children }]
+})
+
+const filterProjectOverviewMenus = (menus: MenuItem[], context?: MenuFilterContext): MenuItem[] => {
+  if (context?.applicationScope || !isProjectShellEntry()) {
+    return menus
+  }
+  return omitProjectOverviewMenu(menus)
+}
+
+const getMenuFilters = (): MenuFilterDefinition[] => [{
+  code: 'hide-project-overview-menu',
+  filter: filterProjectOverviewMenus,
+}]
 
 /**
  * 不由布局壳层统一套 `ContentPanel` 的页面：整屏看板或自行组合多个内容面板的页面。
@@ -181,7 +250,6 @@ const getContentPanelOverrides = () => ({
   'system/Basis': { background: false, padding: 0 },
   'project/Workbench': false,
   '/workbench': false,
-  'project/Overview': false,
   'resources/Dashboard': false,
   'system/Announcement': false,
 })
@@ -192,6 +260,7 @@ export default {
   getExtraRoutesMap,
   getComponents,
   getContentPanelOverrides,
+  getMenuFilters,
   getRegisterComponents,
   register,
   priority: -100
