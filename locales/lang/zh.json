@@ -897,7 +897,7 @@
   "PreProvision.incomplete": "待补充",
   "PreProvision.target": "已有平台账号",
   "PreProvision.searchAccount": "搜索姓名或用户名",
-  "PreProvision.ssoHint": "新账号首次通过单点登录（SSO）生效，不设置初始密码。",
+  "PreProvision.ssoHint": "新账号创建后即可通过单点登录（SSO）登录；未填写初始密码时将沿用渠道默认密码或自动生成随机强密码。",
   "PreProvision.back": "上一步",
   "PreProvision.next": "下一步",
   "PreProvision.submit": "确认同步",

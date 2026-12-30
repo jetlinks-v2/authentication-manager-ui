@@ -109,7 +109,7 @@
                       <a-form-item :label="t('User.index.673867-10')" required>
                         <a-input v-model:value="record.item.name" :maxlength="64" :status="!record.item.name?.trim() ? 'error' : undefined" />
                       </a-form-item>
-                      <a-form-item :label="t('PreProvision.initialPassword')" :validate-status="isRowPasswordInvalid(record.item.password) ? 'error' : undefined" :help="isRowPasswordInvalid(record.item.password) ? t('components.EditForm.949962-89') : undefined">
+                      <a-form-item :label="t('PreProvision.initialPassword')" :validate-status="rowPasswordError(record.item.password) ? 'error' : undefined" :help="rowPasswordError(record.item.password) || undefined">
                         <a-input-password
                           v-model:value="record.item.password"
                           :maxlength="64"
@@ -123,7 +123,7 @@
                     </a-form>
                   </template>
                   <a-tooltip :title="t('PreProvision.editProfile')">
-                    <a-button type="text" :danger="!record.item.name?.trim() || isRowPasswordInvalid(record.item.password)" :aria-label="t('PreProvision.editProfile')">
+                    <a-button type="text" :danger="!record.item.name?.trim() || Boolean(rowPasswordError(record.item.password))" :aria-label="t('PreProvision.editProfile')">
                       <template #icon><AIcon type="EditOutlined" /></template>
                     </a-button>
                   </a-tooltip>
@@ -311,9 +311,11 @@ function hasGrants(grants: Grants) {
   return !!(grants.orgIdList.length || grants.roleIdList.length)
 }
 
-function isRowPasswordInvalid(value?: string) {
-  if (!value) return false
-  return value.length < 8 || value.length > 64 || !passwordRegEx(value)
+function rowPasswordError(value?: string) {
+  if (!value) return ''
+  if (value.length < 8) return t('components.EditForm.949962-88')
+  if (value.length > 64) return t('components.EditForm.949962-2')
+  return passwordRegEx(value) ? '' : t('components.EditForm.949962-89')
 }
 
 function apply(grants: Grants, keys: Set<string>) {

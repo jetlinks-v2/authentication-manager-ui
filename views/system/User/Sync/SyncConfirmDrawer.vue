@@ -78,11 +78,11 @@
               class="password-input"
               :maxlength="64"
               :disabled="saving"
-              :status="batchPasswordInvalid ? 'error' : undefined"
+              :status="batchPasswordError ? 'error' : undefined"
               :placeholder="defaultPasswordPlaceholder"
               autocomplete="new-password"
             />
-            <span v-if="batchPasswordInvalid" class="field-error">{{ $t('components.EditForm.949962-89') }}</span>
+            <span v-if="batchPasswordError" class="field-error">{{ batchPasswordError }}</span>
             <span v-else-if="hasChannelDefaultPassword" class="password-hint">
               {{ $t('PreProvision.ssoDefaultPasswordActive') }}
             </span>
@@ -228,13 +228,15 @@ const hasChannelDefaultPassword = computed(() =>
 const defaultPasswordPlaceholder = computed(() => hasChannelDefaultPassword.value
   ? t('PreProvision.overrideDefaultPasswordPlaceholder')
   : t('PreProvision.initialPasswordPlaceholder'))
-function isPasswordInvalid(value?: string) {
-  if (!value) return false
-  return value.length < 8 || value.length > 64 || !passwordRegEx(value)
+function passwordErrorMessage(value?: string) {
+  if (!value) return ''
+  if (value.length < 8) return t('components.EditForm.949962-88')
+  if (value.length > 64) return t('components.EditForm.949962-2')
+  return passwordRegEx(value) ? '' : t('components.EditForm.949962-89')
 }
-const batchPasswordInvalid = computed(() => hasCreateRows.value && isPasswordInvalid(batchPassword.value))
+const batchPasswordError = computed(() => (hasCreateRows.value ? passwordErrorMessage(batchPassword.value) : ''))
 const anyRowPasswordInvalid = computed(() =>
-  groups.value.some(group => group.items.some(item => item.mode === PRE_PROVISION_MODE.create && isPasswordInvalid(item.password))),
+  groups.value.some(group => group.items.some(item => item.mode === PRE_PROVISION_MODE.create && Boolean(passwordErrorMessage(item.password)))),
 )
 
 watch([prefixEnabled, fallbackPrefix], ([enabled, fallback]) => {
@@ -284,7 +286,7 @@ const failed = computed(() => groups.value.reduce((total, group) => total + grou
 const ready = computed(() =>
   !accounts.value?.pending
   && !prefixInvalid.value
-  && !batchPasswordInvalid.value
+  && !batchPasswordError.value
   && !anyRowPasswordInvalid.value
   && count.value > 0
   && groups.value.every(group => group.items.every(canSubmit)),

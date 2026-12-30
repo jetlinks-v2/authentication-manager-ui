@@ -436,7 +436,7 @@ export async function importManualExternalUsers(
 
 function resolveStreamUrl(path: string, baseURL?: string): string {
   if (!baseURL || /^([a-z][a-z\d+.-]*:)?\/\//i.test(path)) return path
-  return baseURL + (path.startsWith('/') ? path : '/' + path)
+  return baseURL.replace(/\/+$/, '') + (path.startsWith('/') ? path : '/' + path)
 }
 
 function parseStreamEvent(line: string): StreamImportEvent {
@@ -472,7 +472,12 @@ export function streamImportManualExternalUsers(
     let finished = false
     const headers = new Headers(getRequestHeaders({ url: path }))
     headers.set('Accept', 'application/x-ndjson')
-    const lang = localStorage.getItem(langKey)
+    let lang: string | null = null
+    try {
+      lang = typeof localStorage !== 'undefined' ? localStorage.getItem(langKey) : null
+    } catch {
+      // 忽略受限运行环境下的本地存储访问异常。
+    }
     if (lang) headers.set(langKey, lang)
     headers.delete('Content-Type')
 
@@ -497,21 +502,25 @@ export function streamImportManualExternalUsers(
       if (!reader) throw new Error('No readable stream available')
       const decoder = new TextDecoder()
       let buffer = ''
-      while (!subscriber.closed) {
-        const { value, done } = await reader.read()
-        finished = done
-        buffer += decoder.decode(value, { stream: !done })
-        const lines = buffer.split('\n')
-        buffer = done ? '' : lines.pop()!
-        for (const line of lines) {
-          if (subscriber.closed) return
-          const data = line.trim().replace(/^data:\s*/, '')
-          if (data) subscriber.next(parseStreamEvent(data))
+      try {
+        while (!subscriber.closed) {
+          const { value, done } = await reader.read()
+          finished = done
+          buffer += decoder.decode(value, { stream: !done })
+          const lines = buffer.split('\n')
+          buffer = done ? '' : lines.pop()!
+          for (const line of lines) {
+            if (subscriber.closed) return
+            const data = line.trim().replace(/^data:\s*/, '')
+            if (data) subscriber.next(parseStreamEvent(data))
+          }
+          if (done) {
+            subscriber.complete()
+            return
+          }
         }
-        if (done) {
-          subscriber.complete()
-          return
-        }
+      } finally {
+        reader.releaseLock()
       }
     }
 

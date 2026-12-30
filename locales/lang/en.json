@@ -897,7 +897,7 @@
   "PreProvision.incomplete": "Incomplete",
   "PreProvision.target": "Existing account",
   "PreProvision.searchAccount": "Search by name or username",
-  "PreProvision.ssoHint": "New accounts take effect at first SSO sign-in. No initial password is set.",
+  "PreProvision.ssoHint": "New accounts can sign in via SSO immediately after creation; if no initial password is entered, the channel default password or a randomly generated strong password will be used.",
   "PreProvision.back": "Back",
   "PreProvision.next": "Next",
   "PreProvision.submit": "Confirm sync",

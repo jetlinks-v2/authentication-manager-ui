@@ -893,7 +893,7 @@
   "PreProvision.incomplete": "未入力あり",
   "PreProvision.target": "既存アカウント",
   "PreProvision.searchAccount": "氏名またはユーザー名で検索",
-  "PreProvision.ssoHint": "新規アカウントは初回の SSO ログイン時に有効になります。初期パスワードは設定されません。",
+  "PreProvision.ssoHint": "新規アカウントは作成後すぐに SSO でログインできます。初期パスワードを未入力の場合は、チャネルのデフォルトパスワードまたはランダム生成された強力なパスワードが設定されます。",
   "PreProvision.back": "戻る",
   "PreProvision.next": "次へ",
   "PreProvision.submit": "同期を確定",

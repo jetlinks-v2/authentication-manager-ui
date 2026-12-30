@@ -302,6 +302,35 @@ test('stream import reports single-line business errors and rejects invalid prog
   await assert.rejects(lastValueFrom(stream), /Invalid import progress/)
 })
 
+test('stream import normalizes trailing baseApi slashes and tolerates missing or throwing localStorage', async context => {
+  const complete = { stage: 'complete', processed: 1, total: 1, successCount: 1, errorCount: 0 }
+  const urls = []
+  const langHeaders = []
+  const { api } = await setupImport(context, async (url, init) => {
+    urls.push(url)
+    langHeaders.push(init.headers.get('Accept-Language'))
+    return new Response(JSON.stringify(complete) + '\n')
+  })
+  const file = new File(['外部唯一标识\next-1'], 'ok.csv', { type: 'text/csv' })
+
+  // Trailing slash on baseApi and unavailable localStorage.
+  api.fixture.baseApi = 'https://runtime.example/api///'
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined })
+  assert.deepEqual(await lastValueFrom(api.streamImportManualExternalUsers('corp', file).pipe(toArray())), [complete])
+
+  // Root slash baseApi and throwing localStorage.getItem.
+  api.fixture.baseApi = '/'
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem() { throw new Error('SecurityError') } },
+  })
+  assert.deepEqual(await lastValueFrom(api.streamImportManualExternalUsers('corp', file).pipe(toArray())), [complete])
+
+  const expectedPath = '/user/third-party/corp/pre-provision/_import-stream?autoCreateOrganizations=false&autoCreateRoles=false'
+  assert.deepEqual(urls, ['https://runtime.example/api' + expectedPath, expectedPath])
+  assert.deepEqual(langHeaders, [null, null])
+})
+
 test('unsubscribing aborts pending import without reporting an error', async context => {
   let pending
   const { stream } = await setupImport(context, (_, { signal }) => new Promise((resolve, reject) => {
