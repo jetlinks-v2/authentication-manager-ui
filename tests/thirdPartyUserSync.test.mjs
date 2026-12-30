@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { lastValueFrom, toArray } from 'rxjs'
 
 const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const bundleOptions = {
@@ -12,29 +13,19 @@ const bundleOptions = {
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'user-sync-io', setup(plugin) {
-    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/(locales|utils|utils\/ndjson))$/ },
+    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/(locales|utils|utils\/consts))$/ },
       () => ({ path: 'userSync', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ resolveDir: moduleRoot, contents: `
-      import { from, throwError } from 'rxjs'
-      export const fixture = { tenant: 'tenant', project: 'project', applications: [], channels: [], accounts: [], calls: [], streamEvents: [], streamError: null }
+      export const fixture = { tenant: 'tenant', project: 'project', applications: [], channels: [], accounts: [], calls: [] }
       export const getRequestTenantDomain = () => fixture.tenant
       export const getProjectIdFromPathname = () => fixture.project
       export default { global: { t: key => key } }
       export const ndJson = {}
-      export const createRuntimeNdJson = () => {
-        const interceptors = []
-        return {
-          interceptors: { request: { use: fn => interceptors.push(fn) } },
-          post(path, body) {
-            const headers = new Headers({ 'Content-Type': 'application/json' })
-            const next = interceptors.reduce((cfg, fn) => fn(cfg), { headers })
-            fixture.calls.push('NDJSON ' + path)
-            fixture.lastStreamHeaders = next.headers
-            fixture.lastStreamBody = body
-            if (fixture.streamError) return throwError(() => fixture.streamError)
-            return from(fixture.streamEvents)
-          },
-        }
+      export const langKey = 'Accept-Language'
+      export const getRequestBaseApi = () => fixture.baseApi ?? '/api'
+      export const getRequestHeaders = ({ url }) => {
+        fixture.headerPath = url
+        return { 'Content-Type': 'application/json', 'X-Access-Token': 'test-token', 'Time-Zone': 'Asia/Shanghai' }
       }
       export const request = { async get(path) {
         fixture.calls.push('GET ' + path)
@@ -232,47 +223,97 @@ test('real bindings route uses user-sync prefix, accounts return raw status, and
   await api.parsePreProvisionFile('corp/id', file, 'bind_existing')
   assert.ok(api.fixture.calls.includes('/user/third-party/corp%2Fid/pre-provision/_parse?mode=bind_existing'))
   assert.equal(api.fixture.lastPostConfig, undefined)
+})
 
-  api.fixture.streamEvents = [
-    { stage: 'progress', processed: 0, total: 2, successCount: 0, errorCount: 0 },
-    { stage: 'complete', processed: 2, total: 2, successCount: 1, errorCount: 1, detailFile: '/file/temp/err.xlsx' },
-  ]
-  const received = []
-  await new Promise((resolve, reject) => {
-    api.streamImportManualExternalUsers('corp/id', file, { autoCreateOrganizations: true, autoCreateRoles: false }).subscribe({
-      next: event => received.push(event),
-      error: reject,
-      complete: resolve,
+async function setupImport(context, fetch) {
+  const api = await setup(context, real)
+  context.mock.method(globalThis, 'fetch', fetch)
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: { getItem: key => key === 'Accept-Language' ? 'zh-CN' : null },
+  })
+  context.after(() => {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+  })
+  const file = new File(['externalUserId,username\next-1,alice'], 'bind.csv', { type: 'text/csv' })
+  const stream = api.streamImportManualExternalUsers('corp/id', file, { autoCreateOrganizations: true })
+  return { api, stream }
+}
+
+test('stream import preserves runtime headers and decodes split UTF-8, data prefix and final unterminated line', async context => {
+  const progress = { stage: 'progress', processed: 0, total: 2, successCount: 0, errorCount: 0 }
+  const complete = { stage: 'complete', processed: 2, total: 2, successCount: 1, errorCount: 1, detailFile: '/file/temp/明细.xlsx' }
+  const bytes = new TextEncoder().encode('data: ' + JSON.stringify(progress) + '\r\n\n' + JSON.stringify({ result: complete }))
+  const split = bytes.indexOf(0xe6) + 1
+  let request
+  const { api, stream } = await setupImport(context, async (url, init) => {
+    request = { url, ...init }
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 7))
+        controller.enqueue(bytes.slice(7, split))
+        controller.enqueue(bytes.slice(split))
+        controller.close()
+      },
+    }))
+  })
+  api.fixture.baseApi = 'https://runtime.example/api'
+  assert.deepEqual(await lastValueFrom(stream.pipe(toArray())), [progress, complete])
+  const path = '/user/third-party/corp%2Fid/pre-provision/_import-stream?autoCreateOrganizations=true&autoCreateRoles=false'
+  assert.equal(request.url, api.fixture.baseApi + path)
+  assert.equal(api.fixture.headerPath, path)
+  assert.equal(request.method, 'POST')
+  assert.equal(request.body.get('file').name, 'bind.csv')
+  assert.equal(request.headers.has('Content-Type'), false)
+  assert.equal(request.headers.get('Accept'), 'application/x-ndjson')
+  assert.equal(request.headers.get('Accept-Language'), 'zh-CN')
+  assert.equal(request.headers.get('X-Access-Token'), 'test-token')
+  assert.equal(request.headers.get('Time-Zone'), 'Asia/Shanghai')
+  assert.equal(request.signal.aborted, false)
+})
+
+for (const [status, message] of [[400, '导入文件表头与模板不匹配，请下载最新模板后重试。'], [403, '没有组织新增权限']]) {
+  test('stream import reads HTTP ' + status + ' body before teardown', async context => {
+    const { api, stream } = await setupImport(context, async (url, { signal }) => {
+      assert.ok(url.startsWith('/api/user/third-party/'))
+      assert.ok(signal instanceof AbortSignal)
+      const response = new Response(JSON.stringify({ message: ' ' + message + ' ' }), { status })
+      const read = response.text.bind(response)
+      response.text = async () => {
+        if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+        const body = await read()
+        if (signal.aborted) throw new DOMException('aborted', 'AbortError')
+        return body
+      }
+      return response
     })
+    await assert.rejects(lastValueFrom(stream),
+      err => err instanceof api.StreamImportServerError && err.status === status && err.message === message)
   })
-  assert.ok(api.fixture.calls.includes('NDJSON /user/third-party/corp%2Fid/pre-provision/_import-stream?autoCreateOrganizations=true&autoCreateRoles=false'))
-  assert.equal(api.fixture.lastStreamHeaders.has('Content-Type'), false)
-  assert.equal(received.length, 2)
-  assert.equal(received[1].detailFile, '/file/temp/err.xlsx')
+}
 
-  api.fixture.streamEvents = [{ success: false, status: 400, message: '导入文件表头与模板不匹配' }]
-  await assert.rejects(
-    new Promise((resolve, reject) => {
-      api.streamImportManualExternalUsers('corp/id', file).subscribe({ next: () => {}, error: reject, complete: resolve })
-    }),
-    err => err instanceof api.StreamImportServerError && err.message === '导入文件表头与模板不匹配',
-  )
+test('stream import reports single-line business errors and rejects invalid progress', async context => {
+  let payload = { success: false, status: 400, message: '导入文件表头与模板不匹配' }
+  const { api, stream } = await setupImport(context, async () => new Response(JSON.stringify(payload)))
+  await assert.rejects(lastValueFrom(stream),
+    err => err instanceof api.StreamImportServerError && err.status === 400 && err.message === payload.message)
+  payload = { stage: 'progress', total: 1, processed: 2, successCount: 0, errorCount: 0 }
+  await assert.rejects(lastValueFrom(stream), /Invalid import progress/)
+})
 
-  api.fixture.streamError = new Response(JSON.stringify({ status: 403, message: '没有组织新增权限' }), {
-    status: 403,
-    headers: { 'Content-Type': 'application/json' },
-  })
-  await assert.rejects(
-    new Promise((resolve, reject) => {
-      api.streamImportManualExternalUsers('corp/id', file, { autoCreateOrganizations: true }).subscribe({
-        next: () => {},
-        error: reject,
-        complete: resolve,
-      })
-    }),
-    err => err instanceof api.StreamImportServerError && err.status === 403 && err.message === '没有组织新增权限',
-  )
-  api.fixture.streamError = null
+test('unsubscribing aborts pending import without reporting an error', async context => {
+  let pending
+  const { stream } = await setupImport(context, (_, { signal }) => new Promise((resolve, reject) => {
+    pending = signal
+    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+  }))
+  const error = context.mock.fn()
+  const sub = stream.subscribe({ error })
+  sub.unsubscribe()
+  assert.equal(pending.aborted, true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(error.mock.callCount(), 0)
 })
 
 test('real user sync access rejects unsuccessful responses instead of reporting empty or successful operations', async context => {

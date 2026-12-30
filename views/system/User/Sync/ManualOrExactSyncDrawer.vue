@@ -200,14 +200,6 @@
                   <span v-if="importFile" class="stream-import-card__filename" :title="importFile.name">
                     {{ importFile.name }}
                   </span>
-                  <div class="stream-import-card__templates">
-                    <a-button type="link" :disabled="busy" @click="handleDownloadTemplate('xlsx')">
-                      {{ $t('PreProvision.downloadExcelTemplate') }}
-                    </a-button>
-                    <a-button type="link" :disabled="busy" @click="handleDownloadTemplate('csv')">
-                      {{ $t('PreProvision.downloadCsvTemplate') }}
-                    </a-button>
-                  </div>
                 </div>
 
                 <div class="stream-import-card__rules">
@@ -674,7 +666,7 @@ function downloadStreamErrorFile() {
   const resolved = getFileDownloadUrl(fileUrl) || fileUrl
   const pathPart = fileUrl.split('?')[0]
   const rawName = pathPart.split('/').pop() || ''
-  const extMatch = (rawName || importFile.value?.name || '').match(/\.(xlsx|csv)$/i)
+  const extMatch = rawName.match(/\.(xlsx|csv)$/i) || importFile.value?.name?.match(/\.(xlsx|csv)$/i)
   const ext = extMatch ? extMatch[1].toLowerCase() : 'xlsx'
   downloadFileByUrl(resolved, `third-party-accounts-errors.${ext}`)
 }
@@ -1054,13 +1046,6 @@ async function lookup() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.stream-import-card__templates {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: auto;
 }
 
 .stream-import-card__rules {

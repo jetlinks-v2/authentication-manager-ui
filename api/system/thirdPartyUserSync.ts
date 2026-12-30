@@ -1,7 +1,8 @@
 import { request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
-import { createRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson'
-import { catchError, from, map, mergeMap, throwError } from 'rxjs'
+import { getRequestBaseApi, getRequestHeaders } from '@jetlinks-web-core/utils'
+import { langKey } from '@jetlinks-web-core/utils/consts'
+import { Observable } from 'rxjs'
 import { queryUserListNoPaging } from './user'
 
 export type UserSyncAuthType = 'reuse_sso_credentials' | 'oauth2_client_credentials' | 'bearer_token' | 'query_token' | 'header_token'
@@ -433,6 +434,27 @@ export async function importManualExternalUsers(
   return post(`/user/third-party/${encodeURIComponent(appId)}/pre-provision/_import`, payload)
 }
 
+function resolveStreamUrl(path: string, baseURL?: string): string {
+  if (!baseURL || /^([a-z][a-z\d+.-]*:)?\/\//i.test(path)) return path
+  return baseURL + (path.startsWith('/') ? path : '/' + path)
+}
+
+function parseStreamEvent(line: string): StreamImportEvent {
+  const response: StreamImportEvent | { result?: StreamImportEvent; success?: boolean; status?: number; message?: string } = JSON.parse(line)
+  if (!('stage' in response) && (response.success === false || (response.status ?? 200) >= 400)) {
+    throw new StreamImportServerError(response.message?.trim() || '', response.status)
+  }
+  const event = 'stage' in response ? response : response.result
+  if (!event || !['progress', 'complete'].includes(event.stage)
+    || !Number.isInteger(event.total) || event.total < 1
+    || !Number.isInteger(event.processed) || event.processed < 0 || event.processed > event.total
+    || !Number.isInteger(event.successCount) || event.successCount < 0
+    || !Number.isInteger(event.errorCount) || event.errorCount < 0) {
+    throw new Error('Invalid import progress')
+  }
+  return event
+}
+
 export function streamImportManualExternalUsers(
   appId: string,
   file: File,
@@ -444,49 +466,60 @@ export function streamImportManualExternalUsers(
     autoCreateOrganizations: String(Boolean(options.autoCreateOrganizations)),
     autoCreateRoles: String(Boolean(options.autoCreateRoles)),
   })
-  const stream = createRuntimeNdJson()
-  stream.interceptors.request.use(config => {
-    const headers = new Headers(config.headers)
+  const path = `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_import-stream?${params.toString()}`
+  return new Observable<StreamImportEvent>(subscriber => {
+    const controller = new AbortController()
+    let finished = false
+    const headers = new Headers(getRequestHeaders({ url: path }))
+    headers.set('Accept', 'application/x-ndjson')
+    const lang = localStorage.getItem(langKey)
+    if (lang) headers.set(langKey, lang)
     headers.delete('Content-Type')
-    return { ...config, headers }
-  })
-  return stream.post<StreamImportEvent | { result?: StreamImportEvent; success?: boolean; status?: number; message?: string }>(
-    `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_import-stream?${params.toString()}`,
-    form,
-  ).pipe(
-    map(response => {
-      const event = 'stage' in response ? response : response.result
-      if (!('stage' in response) && (response.success === false || (response.status ?? 200) >= 400)) {
-        if (response.message?.trim()) {
-          throw new StreamImportServerError(response.message.trim(), response.status)
+
+    async function readStream() {
+      const response = await fetch(resolveStreamUrl(path, getRequestBaseApi()), {
+        method: 'POST', headers, body: form, signal: controller.signal,
+      })
+      if (!response.ok) {
+        // RxJS 会在 error 后同步清理订阅，须先读完错误响应体。
+        const body = await response.text().catch(() => '')
+        finished = true
+        let serverMessage = ''
+        try {
+          serverMessage = JSON.parse(body)?.message?.trim() || ''
+        } catch {
+          // 非 JSON 响应由页面按状态码提示。
         }
-        throw new StreamImportServerError('', response.status)
+        throw new StreamImportServerError(serverMessage, response.status)
       }
-      if (!event || !['progress', 'complete'].includes(event.stage)
-        || !Number.isInteger(event.total) || event.total < 1
-        || !Number.isInteger(event.processed) || event.processed < 0 || event.processed > event.total
-        || !Number.isInteger(event.successCount) || event.successCount < 0
-        || !Number.isInteger(event.errorCount) || event.errorCount < 0) {
-        throw new Error('Invalid import progress')
+
+      const reader = response.body?.getReader()
+      if (!reader) throw new Error('No readable stream available')
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (!subscriber.closed) {
+        const { value, done } = await reader.read()
+        finished = done
+        buffer += decoder.decode(value, { stream: !done })
+        const lines = buffer.split('\n')
+        buffer = done ? '' : lines.pop()!
+        for (const line of lines) {
+          if (subscriber.closed) return
+          const data = line.trim().replace(/^data:\s*/, '')
+          if (data) subscriber.next(parseStreamEvent(data))
+        }
+        if (done) {
+          subscriber.complete()
+          return
+        }
       }
-      return event
-    }),
-    catchError(error => {
-      if (typeof Response !== 'undefined' && error instanceof Response) {
-        return from(error.text().catch(() => '')).pipe(
-          mergeMap(body => {
-            let serverMessage = ''
-            try {
-              const parsed = JSON.parse(body) as { message?: string }
-              serverMessage = parsed?.message?.trim() || ''
-            } catch {
-              // ignore non-JSON body
-            }
-            return throwError(() => new StreamImportServerError(serverMessage, error.status))
-          }),
-        )
-      }
-      return throwError(() => error)
-    }),
-  )
+    }
+
+    readStream().catch(error => {
+      if (!subscriber.closed) subscriber.error(error)
+    })
+    return () => {
+      if (!finished) controller.abort()
+    }
+  })
 }

@@ -758,6 +758,7 @@ function closeConfirm() {
   confirmInitialGrants.value = undefined
 }
 function synced(keys: string[]) {
+  if (!active.value || !permitted.value) return
   if (keys.length) {
     const success = new Set(keys)
     selected.value = selected.value.filter(user => !success.has(userSelectionKey(user)))
@@ -846,10 +847,10 @@ function promptResetPasswordConfirm() {
     okText: t('PreProvision.resetPasswordOk'),
     okType: 'danger',
     cancelText: t('ThirdPartyLogin.cancel'),
-    onOk: () => {
+    onOk: () => confirmResetPassword().finally(() => {
       resetPwdConfirmModal = null
-      return confirmResetPassword().finally(() => { resetPwdConfirming.value = false })
-    },
+      resetPwdConfirming.value = false
+    }),
     onCancel: () => {
       resetPwdConfirmModal = null
       resetPwdConfirming.value = false

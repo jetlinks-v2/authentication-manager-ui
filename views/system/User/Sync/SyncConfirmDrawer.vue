@@ -156,7 +156,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { StatusTag, VirtualTable } from '@jetlinks-web-core/components'
 import { onlyMessage } from '@jetlinks-web-core/utils'
@@ -207,6 +207,10 @@ const available = externalSyncAvailability(props.users)
 const options = reactive({ syncExternalOrganizations: false, syncExternalRoles: false })
 const saving = ref(false)
 const finished = ref(false)
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+})
 
 const hasCreateRows = computed(() => groups.value.some(group => group.items.some(item => item.mode === PRE_PROVISION_MODE.create)))
 const configuredPrefixes = computed(() =>
@@ -260,9 +264,7 @@ watch(createRowSignature, () => {
       editedKeys: editedUsernameKeys,
     })
   }
-  if (batchPassword.value) {
-    applyBatchPasswordToGroups(groups.value, batchPassword.value, editedPasswordKeys)
-  }
+  applyBatchPasswordToGroups(groups.value, batchPassword.value, editedPasswordKeys)
 })
 
 function regeneratePrefix() {
@@ -303,10 +305,11 @@ async function submit() {
   saving.value = true
   try {
     const keys = await submitGroups(groups.value, preProvisionExternalUsers, t('PreProvision.submitError'), { ...options })
+    if (unmounted) return
     finished.value = true
     if (keys.length) emit('synced', keys)
   } finally {
-    saving.value = false
+    if (!unmounted) saving.value = false
   }
 }
 
