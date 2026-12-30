@@ -60,6 +60,7 @@ function fixture(kind, buttons = []) {
         return resolveDetail ? resolveDetail() : { result: application }
       },
     },
+    './constants': load('../views/system/ThirdPartyLogin/constants.ts'),
     './model': model,
   }
   const exported = load(kind.hook, imports)

@@ -97,7 +97,7 @@
                       </span>
                     </a-tooltip>
                     <StatusTag v-else :bordered="false" status="success" :text="$t('ScimConfig.tag')" />
-                    <a-tooltip v-if="health.get(record.id)?.status === 'failed'">
+                    <a-tooltip v-if="health.get(record.id)?.status === CHANNEL_HEALTH_STATUS.failed">
                       <template #title>
                         <strong>{{ $t('ThirdPartyLogin.directoryUnavailable') }}</strong>
                         <div class="entry-sync-detail">{{ health.get(record.id)?.error }}</div>
@@ -204,11 +204,12 @@ import { createReusableTemplate } from '@vueuse/core'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText/index.vue'
 import { CorePagination, TableActions, TableActionsItem, StatusTag } from '@jetlinks-web-core/components'
-import { message } from 'ant-design-vue'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useI18n } from 'vue-i18n'
 import ConditionFilter, { type ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
 import { createAuthorizationUrl } from './authLink'
 import { copyText } from './clipboard'
+import { CHANNEL_HEALTH_STATUS, DEFAULT_LIST_PAGE_SIZE } from './constants'
 import { methodIcons } from './methodIcons'
 import { identifierOf, loginMethods, type LoginConfig, type LoginMethod, type MethodFilter } from './model'
 import { useThirdPartyLogin } from './useThirdPartyLogin'
@@ -224,7 +225,7 @@ const {
 
 const createAction = computed(() => createReusableTemplate())
 const page = ref(1)
-const pageSize = ref(12)
+const pageSize = ref<number>(DEFAULT_LIST_PAGE_SIZE)
 const currentPage = computed({
   get: () => Math.min(page.value, Math.max(1, Math.ceil(visibleRecords.value.length / pageSize.value))),
   set: value => { page.value = value },
@@ -265,25 +266,25 @@ async function copyAuthLink(record: LoginConfig) {
   if (record.enabled !== true || !record.id) return
   try {
     await copyText(createAuthorizationUrl(record.id))
-    message.success(t('ThirdPartyLogin.copyAuthLinkSuccess'))
+    onlyMessage(t('ThirdPartyLogin.copyAuthLinkSuccess'))
   } catch {
-    message.error(t('ThirdPartyLogin.copyAuthLinkFailed'))
+    onlyMessage(t('ThirdPartyLogin.copyAuthLinkFailed'), 'error')
   }
 }
 
 async function deleteRecord(record: LoginConfig) {
   try {
-    if (await remove(record)) message.success(t('ThirdPartyLogin.deleted'))
+    if (await remove(record)) onlyMessage(t('ThirdPartyLogin.deleted'))
   } catch {
-    message.error(t('ThirdPartyLogin.deleteFailed'))
+    onlyMessage(t('ThirdPartyLogin.deleteFailed'), 'error')
   }
 }
 
 async function changeEnabled(id: string, enabled: boolean) {
   try {
-    if (await updateEnabled(id, enabled)) message.success(t('ThirdPartyLogin.statusChanged'))
+    if (await updateEnabled(id, enabled)) onlyMessage(t('ThirdPartyLogin.statusChanged'))
   } catch {
-    message.error(t('ThirdPartyLogin.statusChangeFailed'))
+    onlyMessage(t('ThirdPartyLogin.statusChangeFailed'), 'error')
   }
 }
 
@@ -291,7 +292,7 @@ async function retryLoad() {
   try {
     await loadRecords()
   } catch {
-    message.error(t('ThirdPartyLogin.loadFailed'))
+    onlyMessage(t('ThirdPartyLogin.loadFailed'), 'error')
   }
 }
 

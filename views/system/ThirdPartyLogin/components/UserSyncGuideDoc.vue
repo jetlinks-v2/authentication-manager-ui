@@ -1,6 +1,6 @@
 <template>
   <GuideDocPanel
-    code="system/ThirdPartyLogin"
+    :code="DOCUMENT_HELP_CODE"
     :keys="docKeys"
     :settings="settings"
     :loading="loading"
@@ -14,8 +14,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DocumentHelpSettings } from '@jetlinks-web-core/api/document'
+import { DOCUMENT_HELP_CODE } from '../constants'
 import type { UserSyncSection } from '../Save/sections'
 import GuideDocPanel from './GuideDocPanel.vue'
+
+defineOptions({ name: 'ThirdPartyLoginUserSyncGuideDoc' })
 
 const props = defineProps<{
   step: UserSyncSection

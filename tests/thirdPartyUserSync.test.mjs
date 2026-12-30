@@ -45,7 +45,7 @@ const mock = await build({
   ...bundleOptions,
   stdin: {
     ...bundleOptions.stdin,
-    contents: `export * from './api/system/thirdPartyUserSync.mock'; export { fixture } from '@jetlinks-web/core'`,
+    contents: `export * from './tests/mocks/thirdPartyUserSync.mock'; export { fixture } from '@jetlinks-web/core'`,
   },
 })
 
@@ -87,7 +87,7 @@ test('falls back after empty, unavailable or fully filtered queries; never lists
   const api = await setup(context, mock)
   const channels = await api.listPreProvisionChannels()
   assert.deepEqual(channels.map(({ name, method, userSync }) => [name, method, userSync.enabled, userSync.fetchGroups]), [
-    ['Scim.corp', 'oidc', true, false], ['Scim.dev', 'oauth2', true, true], ['Scim.partner', 'oidc', false, false],
+    [api.MOCK_TEXT.corp, 'oidc', true, false], [api.MOCK_TEXT.dev, 'oauth2', true, true], [api.MOCK_TEXT.partner, 'oidc', false, false],
   ])
   api.fixture.applications = [application('off', 'oidc', 'disabled'), application('other', 'custom')]
   assert.deepEqual(await api.listPreProvisionChannels(), channels)
@@ -169,11 +169,13 @@ test('queryMode enforces exact single-user lookup even on a list-enabled sample'
   assert.equal((await api.users('restricted', { keyword: user.username })).total, 1)
 })
 
-test('production user sync API has no mock or application-management runtime dependencies', () => {
+test('production user sync API has no mock, view-model, or application-management runtime dependencies', () => {
   const dependencies = Object.keys(real.metafile.inputs)
   assert.ok(dependencies.includes('api/system/thirdPartyUserSync.ts'))
   assert.ok(!dependencies.includes('api/system/thirdPartyUserSync.mock.ts'))
+  assert.ok(!dependencies.includes('tests/mocks/thirdPartyUserSync.mock.ts'))
   assert.ok(!dependencies.includes('api/system/thirdPartyLogin.ts'))
+  assert.ok(!dependencies.includes('views/system/ThirdPartyLogin/model.ts'))
 })
 
 test('real channels use only GET summaries, with no application query or sample fallback', async context => {
@@ -191,7 +193,7 @@ test('real channels use only GET summaries, with no application query or sample 
   assert.equal((await api.listPreProvisionAccounts()).length, 0)
 })
 
-test('real bindings route uses user-sync prefix, accounts exclude admin, and parse omits manual multipart header', async context => {
+test('real bindings route uses user-sync prefix, accounts return raw status, and parse omits manual multipart header', async context => {
   const api = await setup(context, real)
   api.fixture.bindings = { current: { u1: 'ext-1' }, others: { u2: [{ channelId: 'dev', channelName: 'Dev', externalUserId: 'ext-2' }] } }
   const bindings = await api.listChannelBindings('corp/id')
@@ -200,11 +202,15 @@ test('real bindings route uses user-sync prefix, accounts exclude admin, and par
 
   api.fixture.accounts = [
     { id: 'u-admin', username: 'admin', name: 'Admin', status: 1 },
-    { id: 'u-admin-upper', username: 'ADMIN', name: 'Admin2', status: 1 },
     { id: 'u-off', username: 'disabled', name: 'Off', status: 0 },
+    { id: '', username: 'missing-id', name: 'Invalid', status: 1 },
     { id: 'u-ok', username: 'alice', name: 'Alice', status: 1 },
   ]
-  assert.deepEqual(await api.listPreProvisionAccounts(), [{ id: 'u-ok', username: 'alice', name: 'Alice' }])
+  assert.deepEqual(await api.listPreProvisionAccounts(), [
+    { id: 'u-admin', username: 'admin', name: 'Admin', status: 1 },
+    { id: 'u-off', username: 'disabled', name: 'Off', status: 0 },
+    { id: 'u-ok', username: 'alice', name: 'Alice', status: 1 },
+  ])
 
   const file = new File(['externalUserId,username\next-1,alice'], 'bind.csv', { type: 'text/csv' })
   await api.parsePreProvisionFile('corp/id', file, 'bind_existing')
@@ -428,7 +434,7 @@ test('refresh retains the last good snapshot on failure and retries only request
   const failed = await api.refreshUserSyncSnapshots()
   assert.deepEqual(failed.channelStatuses, [
     { channelId: corp.id, channelName: corp.id, status: 'success' },
-    { channelId: dev.id, channelName: dev.id, status: 'failed', error: 'Scim.connectionFailed' },
+    { channelId: dev.id, channelName: dev.id, status: 'failed', error: api.MOCK_TEXT.connectionFailed },
   ])
   assert.equal(failed.lastSyncedAt, 2000)
   await api.listPreProvisionChannels()
@@ -467,7 +473,7 @@ test('connection feedback checks absolute group URLs and keeps masked users on a
   assert.deepEqual(partial.groups, [])
   assert.equal(partial.usersConnected, true)
   assert.equal(partial.supportsGroups, false)
-  assert.equal(partial.message, 'Scim.groupsConnectionFailed')
+  assert.equal(partial.message, api.MOCK_TEXT.groupsConnectionFailed)
   assert.equal(partial.samples.length, 3)
   assert.ok(partial.samples.every(row => row.username.includes('*') && !row.departmentNames.length))
   userSync.groupsUrl = '//invalid.example.com'
@@ -481,7 +487,7 @@ test('connection feedback checks absolute group URLs and keeps masked users on a
   const failed = await check()
   assert.equal(failed.usersConnected, false)
   assert.equal(failed.supportsGroups, false)
-  assert.equal(failed.message, 'Scim.connectionFailed')
+  assert.equal(failed.message, api.MOCK_TEXT.connectionFailed)
   assert.deepEqual(failed.samples, [])
   assert.deepEqual(api.fixture.calls, ['/application/_query'])
 })
@@ -575,8 +581,8 @@ test('a sample username conflict is repeatable until corrected and does not rese
   const [user] = (await api.users(corp.id, { keyword: 'liuyang' })).data
   const draft = create(user.externalUserId, corp.usernamePrefix + user.username)
   const submit = () => api.preProvisionExternalUsers(corp.id, [draft])
-  assert.equal((await submit())[0].error, 'Scim.usernameConflict')
-  assert.equal((await submit())[0].error, 'Scim.usernameConflict')
+  assert.equal((await submit())[0].error, api.MOCK_TEXT.usernameConflict)
+  assert.equal((await submit())[0].error, api.MOCK_TEXT.usernameConflict)
   draft.username += '_2'
   const [result] = await submit()
   assert.equal(result.success, true)
@@ -595,7 +601,9 @@ test('returns independent outcomes and allows correction without overwriting suc
     create(data.find(user => user.bound).externalUserId, 'taken'), create('missing', 'missing'),
   ]
   const results = await api.preProvisionExternalUsers(corp.id, items)
-  assert.deepEqual(results.map(row => row.error), [undefined, 'Scim.usernameConflict', undefined, 'Scim.inactiveUser', 'Scim.alreadyBound', 'Scim.invalidEntry'])
+  assert.deepEqual(results.map(row => row.error), [
+    undefined, api.MOCK_TEXT.usernameConflict, undefined, api.MOCK_TEXT.inactiveUser, 'Scim.alreadyBound', 'Scim.invalidEntry',
+  ])
   assert.equal(results[2].username, target.username)
   assert.equal(results[2].userId, target.id)
   const retry = await api.preProvisionExternalUsers(corp.id, [create(second.externalUserId, 'bob'), create(first.externalUserId, 'eve')])
@@ -616,7 +624,9 @@ test('manual mode checks target availability and isolates bindings by channel, t
   const outcomes = await api.preProvisionExternalUsers(partner.id, [
     bind('one', 'off'), bind('one', target.id), bind('two', target.id), create('  ', 'new'), create('three', 'new'),
   ])
-  assert.deepEqual(outcomes.map(row => row.error), ['Scim.accountUnavailable', undefined, 'Scim.accountBound', 'Scim.invalidEntry', undefined])
+  assert.deepEqual(outcomes.map(row => row.error), [
+    api.MOCK_TEXT.accountUnavailable, undefined, api.MOCK_TEXT.accountBound, 'Scim.invalidEntry', undefined,
+  ])
   const [user] = (await api.users(corp.id)).data
   const [bound] = await api.preProvisionExternalUsers(corp.id, [bind(user.externalUserId, target.id)])
   assert.equal(bound.username, target.username)

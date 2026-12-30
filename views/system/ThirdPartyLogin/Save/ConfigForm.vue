@@ -230,7 +230,7 @@
       </div>
       <div class="login-save__submit-actions">
         <a-button :disabled="saving" @click="emit('cancel')">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
-        <j-permission-button has-permission="system/ThirdPartyLogin:save" type="primary" :disabled="iconUploading" :loading="saving" @click="submit">
+        <j-permission-button :has-permission="THIRD_PARTY_PERMISSION.save" type="primary" :disabled="iconUploading" :loading="saving" @click="submit">
           {{ $t('ThirdPartyLogin.save') }}
         </j-permission-button>
       </div>
@@ -241,14 +241,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type PropType } from 'vue'
 import { has } from 'lodash-es'
-import { message, type FormInstance, type UploadChangeParam, type UploadProps } from 'ant-design-vue'
+import type { FormInstance, UploadChangeParam, UploadProps } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { request } from '@jetlinks-web/core'
-import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { StatusTag } from '@jetlinks-web-core/components'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import type { DocumentHelpSettings } from '@jetlinks-web-core/api/document'
-import { inspectUserSyncEndpoint, type UserSyncSsoCredentials, type testUserSyncConnection } from '../../../../api/system/thirdPartyUserSync'
+import { getBusinessDocumentHelpSettings } from '@authentication-manager-ui/api/system/documentHelp'
+import { inspectUserSyncEndpoint, type UserSyncSsoCredentials, type testUserSyncConnection } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import UserSyncFields from '../components/UserSyncFields.vue'
 import UserSyncGuideDoc from '../components/UserSyncGuideDoc.vue'
 import ProviderFields from '../components/ProviderFields.vue'
@@ -256,6 +256,7 @@ import ProviderPresets from '../components/ProviderPresets.vue'
 import SsoGuideDoc from '../components/SsoGuideDoc.vue'
 import UserCreationFields from '../components/UserCreationFields.vue'
 import { copyText } from '../clipboard'
+import { MAX_ICON_BYTES, THIRD_PARTY_PERMISSION } from '../constants'
 import { methodIcons } from '../methodIcons'
 import {
   createDraft, userSyncDraft, loginMethods, type LoginConfig,
@@ -274,6 +275,8 @@ import {
   userSyncSectionErrors, userSyncSectionsFor,
   type ConfigTab, type FieldError, type SsoSection, type UserSyncSection,
 } from './sections'
+
+defineOptions({ name: 'ThirdPartyLoginConfigForm' })
 
 const { t } = useI18n()
 const props = defineProps({
@@ -337,11 +340,7 @@ onMounted(async () => {
   helpLoading.value = true
   helpAbort = typeof AbortController !== 'undefined' ? new AbortController() : undefined
   try {
-    const response: AxiosResponseRewrite<DocumentHelpSettings> = await request.get(
-      '/system/config/document-help',
-      {},
-      { signal: helpAbort?.signal, hiddenError: true, orgScope: false },
-    )
+    const response = await getBusinessDocumentHelpSettings(helpAbort?.signal)
     if (response?.success !== false && response?.result) {
       helpSettings.value = response.result
     }
@@ -487,11 +486,11 @@ watch(() => [draft.autoCreateUser, draft.userSync.enabled, draft.userSync.fetchG
 
 function beforeIconUpload(file: File) {
   if (!['image/png', 'image/svg+xml'].includes(file.type)) {
-    message.error(t('ThirdPartyLogin.iconInvalid'))
+    onlyMessage(t('ThirdPartyLogin.iconInvalid'), 'error')
     return false
   }
-  if (file.size > 2 * 1024 * 1024) {
-    message.error(t('ThirdPartyLogin.iconTooLarge'))
+  if (file.size > MAX_ICON_BYTES) {
+    onlyMessage(t('ThirdPartyLogin.iconTooLarge'), 'error')
     return false
   }
   return true
@@ -516,7 +515,7 @@ function handleIconChange(info: UploadChangeParam) {
   }
   if (info.file.status === 'error') {
     iconUploading.value = false
-    message.error(t('ThirdPartyLogin.iconUploadFailed'))
+    onlyMessage(t('ThirdPartyLogin.iconUploadFailed'), 'error')
   }
 }
 
@@ -524,9 +523,9 @@ async function copyCallbackUrl() {
   if (!callbackUrl.value) return
   try {
     await copyText(callbackUrl.value)
-    message.success(t('ThirdPartyLogin.copySuccess'))
+    onlyMessage(t('ThirdPartyLogin.copySuccess'))
   } catch {
-    message.error(t('ThirdPartyLogin.copyFailed'))
+    onlyMessage(t('ThirdPartyLogin.copyFailed'), 'error')
   }
 }
 
@@ -598,16 +597,6 @@ function saveDraft() {
   margin-bottom: var(--space-3);
 
   :deep(.ant-tabs-nav) { margin-bottom: 0; }
-  :deep(.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn) {
-    color: var(--ink-1, var(--text-color));
-    font-weight: 600;
-  }
-  :deep(.ant-tabs-tab:hover .ant-tabs-tab-btn) {
-    color: var(--ink-1, var(--text-color));
-  }
-  :deep(.ant-tabs-ink-bar) {
-    background: var(--shell-btn-primary-bg, var(--ink-1, var(--text-color)));
-  }
 }
 
 .login-save__tab-label {
@@ -616,20 +605,11 @@ function saveDraft() {
   gap: var(--space-2);
 }
 
-.login-save__tab-status {
-  margin-inline-end: 0;
-  line-height: 1.25rem;
-}
-
 .login-save__form {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
-
-  :deep(.ant-switch-checked) {
-    background: var(--shell-btn-primary-bg, var(--ink-1, var(--text-color)));
-  }
 }
 
 .login-save__columns { flex: 1 1 0; min-height: 0; }
@@ -654,28 +634,14 @@ function saveDraft() {
 
 .login-save__steps-bar {
   flex: none;
-  padding: 4px 0 16px;
-  border-bottom: 1px solid var(--border-color-split, #eef0f4);
+  padding: var(--space-1) 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
 }
 
 .login-save__steps {
   :deep(.ant-steps-item-title) {
     font-size: var(--fs-13);
     font-weight: 500;
-  }
-  :deep(.ant-steps-item-process .ant-steps-item-icon) {
-    background: var(--shell-btn-primary-bg, var(--ink-1, var(--text-color)));
-    border-color: var(--shell-btn-primary-bg, var(--ink-1, var(--text-color)));
-  }
-  :deep(.ant-steps-item-finish .ant-steps-item-icon) {
-    border-color: var(--ink-1, var(--text-color));
-    background: var(--shell-control-bg, var(--bg-hover));
-  }
-  :deep(.ant-steps-item-finish .ant-steps-item-icon > .ant-steps-icon) {
-    color: var(--ink-1, var(--text-color));
-  }
-  :deep(.ant-steps-item-finish > .ant-steps-item-container > .ant-steps-item-content > .ant-steps-item-title::after) {
-    background-color: var(--ink-1, var(--text-color));
   }
 }
 
@@ -692,7 +658,7 @@ function saveDraft() {
 .login-save__columns--sync,
 .login-save__columns--sso {
   .login-save__scroll {
-    padding: 20px 16px 20px 0;
+    padding: var(--space-5) var(--space-4) var(--space-5) 0;
   }
 }
 
@@ -734,13 +700,13 @@ function saveDraft() {
   }
 
   :deep(.ant-radio-button-wrapper:hover) {
-    color: var(--ink-1, var(--text-color));
+    color: var(--ink-1);
   }
 
   :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) {
-    color: var(--ink-1, var(--text-color));
-    background: var(--shell-control-bg, var(--bg-hover));
-    border-color: var(--ink-1, var(--text-color));
+    color: var(--ink-1);
+    background: var(--shell-control-bg);
+    border-color: var(--ink-1);
     font-weight: 600;
     box-shadow: none;
   }
@@ -755,7 +721,6 @@ function saveDraft() {
 }
 
 .method-picker__label,
-.method-tag,
 .method-locked {
   display: inline-flex;
   align-items: center;
@@ -807,7 +772,7 @@ function saveDraft() {
   align-items: center;
   justify-content: center;
   border-radius: var(--r-2);
-  border: 1px solid var(--border-color-split, var(--line));
+  border: 1px solid var(--line);
   background: var(--bg-hover);
   overflow: hidden;
 
@@ -825,7 +790,7 @@ function saveDraft() {
 }
 
 .callback-field, .login-entry-field { margin-bottom: 0; }
-.callback-copy-btn { color: var(--ink-1, var(--text-color)); }
+.callback-copy-btn { color: var(--ink-1); }
 
 @container (max-width: 32rem) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }

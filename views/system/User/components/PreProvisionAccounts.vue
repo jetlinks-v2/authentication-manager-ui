@@ -53,7 +53,7 @@
               :title="`${record.user.channelName} · ${t(`ThirdPartyLogin.${record.user.channelMethod}`)}`">
               {{ record.user.channelName }}
             </a-tag>
-            <j-badge-status v-if="!canSubmit(record.item)" status="warning" :text="t('PreProvision.incomplete')" />
+            <StatusTag v-if="!canSubmit(record.item)" :bordered="false" status="warning" :text="t('PreProvision.incomplete')" />
           </div>
           <div class="user-cell__meta">
             <span class="user-cell__label">ID</span>
@@ -133,17 +133,22 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { message, type TableColumnsType } from 'ant-design-vue'
+import type { TableColumnsType } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { StatusTag } from '@jetlinks-web-core/components'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import type { ConditionFieldSchema, ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import {
   listPreProvisionAccounts, type UserSyncSnapshotUser, type PreProvisionAccount,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import { collectTerms } from '@authentication-manager-ui/views/system/conditionFilterUtils'
+import { PRE_PROVISION_MODE } from '../../ThirdPartyLogin/constants'
 import {
-  applyGrants, canSubmit, externalRoleNames, filterProvisionRows, provisionRows,
+  applyGrants, canSubmit, externalRoleNames, filterManageablePreProvisionAccounts, filterProvisionRows, provisionRows,
   type Grants, type ProvisionRow, type SyncGroup,
 } from '../preProvision'
+
+defineOptions({ name: 'PreProvisionAccounts' })
 
 const props = defineProps<{ groups: SyncGroup[]; users: UserSyncSnapshotUser[] }>()
 const emit = defineEmits<{ remove: [key: string] }>()
@@ -157,8 +162,8 @@ const columns = computed<TableColumnsType<ProvisionRow>>(() => [
   { key: 'action', title: t('PreProvision.action'), width: 64, fixed: 'right' },
 ])
 const accountModes = computed(() => [
-  { value: 'create', label: t('PreProvision.createShort') },
-  { value: 'bind_existing', label: t('PreProvision.bindShort') },
+  { value: PRE_PROVISION_MODE.create, label: t('PreProvision.createShort') },
+  { value: PRE_PROVISION_MODE.bindExisting, label: t('PreProvision.bindShort') },
 ])
 const mergeModes = computed(() => [
   { value: 'replace', label: t('PreProvision.replace') },
@@ -202,9 +207,6 @@ const filterFields = computed<ConditionFieldSchema[]>(() => {
   }
   return fields
 })
-function collectTerms(terms: ConditionTerm[] = []): ConditionTerm[] {
-  return terms.flatMap(term => Array.isArray(term.terms) ? collectTerms(term.terms) : [term])
-}
 function handleFilter({ filter: payload }: ConditionFilterChangePayload) {
   let keyword = ''
   let channelId: string | undefined
@@ -247,7 +249,7 @@ function hasGrants(grants: Grants) {
 
 function apply(grants: Grants, keys: Set<string>) {
   applyGrants(props.groups, grants, { targetKeys: keys, mergeMode: mergeMode.value })
-  message.success(t('PreProvision.applied', { count: keys.size }))
+  onlyMessage(t('PreProvision.applied', { count: keys.size }))
 }
 
 function clearDraft() {
@@ -271,7 +273,7 @@ async function loadAccounts() {
   loading.value = true
   failed.value = false
   try {
-    accounts.value = await listPreProvisionAccounts()
+    accounts.value = filterManageablePreProvisionAccounts(await listPreProvisionAccounts())
   } catch {
     failed.value = true
   } finally {
@@ -279,7 +281,7 @@ async function loadAccounts() {
   }
 }
 
-watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
+watch(() => rows.value.some(row => row.item.mode === PRE_PROVISION_MODE.bindExisting), bind => {
   if (bind) void loadAccounts()
 }, { immediate: true })
 </script>
@@ -290,7 +292,7 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
   flex-direction: column;
   gap: var(--space-2);
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-color-split, var(--line));
+  border-bottom: 1px solid var(--line);
 }
 
 .batch-bar__head,
@@ -307,7 +309,7 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 }
 
 .batch-bar__title {
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   font-size: var(--fs-13);
   font-weight: 600;
 }
@@ -352,21 +354,21 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 .provision-table {
   :deep(.ant-table-tbody > tr > td) {
     vertical-align: top;
-    padding-block: 12px;
+    padding-block: var(--space-3);
   }
 }
 
 .user-cell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .user-cell__meta {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-1);
   min-width: 0;
   font-size: var(--fs-12);
   line-height: 1.4;
@@ -374,13 +376,13 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 
 .user-cell__label {
   flex: none;
-  color: var(--text-color-tertiary, var(--text-color-secondary));
-  font-size: 11px;
+  color: var(--shell-ink-tertiary);
+  font-size: var(--fs-12);
 }
 
 .user-cell__id {
   min-width: 0;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-color);
 }
 
@@ -392,7 +394,7 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 .account-cell {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -403,16 +405,16 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 
 .account-cell__bound {
   min-width: 0;
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   font-size: var(--fs-13);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   line-height: 1.4;
 }
 
 .account-cell__input {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -433,7 +435,7 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
   min-width: 0;
   font-size: var(--fs-14);
   font-weight: 600;
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   line-height: 1.4;
 }
 
@@ -444,7 +446,7 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
   margin: 0;
 }
 
-.identity :deep(.ant-badge) {
+.identity :deep(.status-tag) {
   flex: none;
   white-space: nowrap;
 }

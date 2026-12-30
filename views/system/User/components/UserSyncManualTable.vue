@@ -29,6 +29,8 @@ import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emptyUser, type ManualUser } from '../preProvision'
 
+defineOptions({ name: 'UserSyncManualTable' })
+
 const props = defineProps<{ rows: ManualUser[]; duplicates: Set<string> }>()
 let nextKey = Math.max(0, ...props.rows.map(row => row.key))
 watch(() => props.rows, rows => {

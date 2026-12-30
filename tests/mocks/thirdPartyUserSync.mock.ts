@@ -3,8 +3,9 @@ import { getProjectIdFromPathname, getRequestTenantDomain } from '@jetlinks-web-
 import {
   createUserSyncConfig, fromApplication, isUserSyncTokenName, isUserSyncUrl, missingUserSyncDimension,
 } from '../../views/system/ThirdPartyLogin/model'
-import { queryThirdPartyApplications } from './thirdPartyLogin'
-import { listPreProvisionAccounts as listAccounts } from './thirdPartyUserSync'
+import { filterManageablePreProvisionAccounts } from '../../views/system/User/preProvision'
+import { queryThirdPartyApplications } from '../../api/system/thirdPartyLogin'
+import { listPreProvisionAccounts as listAccounts } from '../../api/system/thirdPartyUserSync'
 import type {
   UserSyncSnapshotPage,
   UserSyncSnapshotQuery,
@@ -20,9 +21,28 @@ import type {
   PreProvisionOptions,
   PreProvisionUserItem,
   ThirdPartyUserSyncConfig,
-} from './thirdPartyUserSync'
+} from '../../api/system/thirdPartyUserSync'
 
 const globalI18n = i18n.global
+
+export const MOCK_TEXT = {
+  corp: '集团统一认证（OIDC）',
+  dev: '研发平台认证（OAuth2）',
+  partner: '伙伴门户认证（OIDC）',
+  platform: '平台研发部',
+  product: '产品设计部',
+  operations: '运维中心',
+  reviewer: '审核员',
+  editor: '编辑员',
+  connectionOk: '外部通讯录连接成功',
+  connectionFailed: '外部通讯录连接失败',
+  groupsConnectionFailed: '用户接口连接成功，组织接口连接失败',
+  rolesConnectionFailed: '用户接口连接成功，角色接口连接失败',
+  inactiveUser: '已停用的外部用户不能绑定',
+  accountUnavailable: '目标账号不可用，请重新选择',
+  accountBound: '该平台账号已绑定此渠道的其他用户',
+  usernameConflict: '用户名已存在，请修改用户名或绑定已有账号',
+} as const
 
 export function sampleChannels(): PreProvisionChannel[] {
   const channel = (id: string, name: string, method: PreProvisionChannel['method'], enabled: boolean, fetchGroups: boolean): PreProvisionChannel => {
@@ -40,9 +60,9 @@ export function sampleChannels(): PreProvisionChannel[] {
     return { id, name, method, usernamePrefix: `${id}_`, orgIdList: [], roleIdList: [], userSync }
   }
   return [
-    channel('corp', globalI18n.t('Scim.corp'), 'oidc', true, false),
-    channel('dev', globalI18n.t('Scim.dev'), 'oauth2', true, true),
-    channel('partner', globalI18n.t('Scim.partner'), 'oidc', false, false),
+    channel('corp', MOCK_TEXT.corp, 'oidc', true, false),
+    channel('dev', MOCK_TEXT.dev, 'oauth2', true, true),
+    channel('partner', MOCK_TEXT.partner, 'oidc', false, false),
   ]
 }
 
@@ -54,14 +74,14 @@ const sampleAccounts = [
 ]
 
 const departments = [
-  { id: 'platform', name: () => globalI18n.t('Scim.platform') },
-  { id: 'product', name: () => globalI18n.t('Scim.product') },
-  { id: 'operations', name: () => globalI18n.t('Scim.operations') },
+  { id: 'platform', name: () => MOCK_TEXT.platform },
+  { id: 'product', name: () => MOCK_TEXT.product },
+  { id: 'operations', name: () => MOCK_TEXT.operations },
 ]
 
 const roles = [
-  { id: 'reviewer', name: () => globalI18n.t('Scim.reviewer') },
-  { id: 'editor', name: () => globalI18n.t('Scim.editor') },
+  { id: 'reviewer', name: () => MOCK_TEXT.reviewer },
+  { id: 'editor', name: () => MOCK_TEXT.editor },
 ]
 
 const people = [
@@ -160,8 +180,8 @@ export async function testUserSyncConnection(_appId: string, config: ThirdPartyU
     connected, usersConnected, supportsGroups, samples,
     groups: supportsGroups ? sampleGroups() : [],
     supportsRoles, roles: supportsRoles ? sampleRoles() : [],
-    message: globalI18n.t(!usersConnected ? 'Scim.connectionFailed' : connected ? 'Scim.connectionOk'
-      : config.fetchGroups && !supportsGroups ? 'Scim.groupsConnectionFailed' : 'Scim.rolesConnectionFailed'),
+    message: !usersConnected ? MOCK_TEXT.connectionFailed : connected ? MOCK_TEXT.connectionOk
+      : config.fetchGroups && !supportsGroups ? MOCK_TEXT.groupsConnectionFailed : MOCK_TEXT.rolesConnectionFailed,
   }
 }
 
@@ -243,7 +263,7 @@ function createPreview() {
       if (!snapshot || (query.channelId && query.channelId !== channelId)) continue
       if (query.channelIds?.length && !query.channelIds.includes(channelId)) continue
       page.channelStatuses.push(snapshot.status === 'failed'
-        ? { channelId, channelName, status: 'failed', error: globalI18n.t('Scim.connectionFailed') }
+        ? { channelId, channelName, status: 'failed', error: MOCK_TEXT.connectionFailed }
         : { channelId, channelName, status: 'success' })
       page.lastSyncedAt = Math.max(page.lastSyncedAt ?? 0, snapshot.syncedAt)
       if (query.queryMode !== 'exact_lookup') {
@@ -309,20 +329,20 @@ function createPreview() {
       const displayName = item.name?.trim() || person?.displayName || externalUserId
       const failure = (error: string) => ({ externalUserId, displayName, success: false, error })
       if (!channel || !linked || !externalUserId || (channel.enabled && !person)) return failure(globalI18n.t('Scim.invalidEntry'))
-      if (person && !person.active) return failure(globalI18n.t('Scim.inactiveUser'))
+      if (person && !person.active) return failure(MOCK_TEXT.inactiveUser)
       if (linked.has(externalUserId)) return failure(globalI18n.t('Scim.alreadyBound'))
 
       let account: PreProvisionAccount
       if (item.mode === 'bind_existing') {
         const target = accounts.find(entry => entry.id === item.targetUserId)
-        if (!target) return failure(globalI18n.t('Scim.accountUnavailable'))
-        if ([...linked.values()].some(entry => entry.id === target.id)) return failure(globalI18n.t('Scim.accountBound'))
+        if (!target) return failure(MOCK_TEXT.accountUnavailable)
+        if ([...linked.values()].some(entry => entry.id === target.id)) return failure(MOCK_TEXT.accountBound)
         account = target
       } else {
         const username = item.username?.trim()
         if (!username || !item.name?.trim()) return failure(globalI18n.t('Scim.invalidEntry'))
         if ([...accounts, ...created].some(entry => entry.username.toLowerCase() === username.toLowerCase())) {
-          return failure(globalI18n.t('Scim.usernameConflict'))
+          return failure(MOCK_TEXT.usernameConflict)
         }
         account = { id: `scim-${created.length + 1}`, username, name: displayName }
         created.push(account)
@@ -364,7 +384,7 @@ export async function listPreProvisionChannels(): Promise<PreProvisionChannel[]>
 
 export async function listPreProvisionAccounts() {
   const preview = userSyncPreview()
-  const accounts = await listAccounts().catch(() => [])
+  const accounts = filterManageablePreProvisionAccounts(await listAccounts().catch(() => []))
   return preview.accounts(accounts.length ? accounts : undefined)
 }
 

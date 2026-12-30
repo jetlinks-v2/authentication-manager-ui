@@ -14,6 +14,13 @@ import {
   type ThirdPartyApplication,
 } from '@authentication-manager-ui/api/system/thirdPartyLogin'
 import {
+  CHANNEL_HEALTH_STATUS,
+  HEALTH_POLL_INITIAL_MS,
+  HEALTH_POLL_MAX_MS,
+  THIRD_PARTY_PERMISSION,
+  THIRD_PARTY_ROUTE,
+} from './constants'
+import {
   filterConfigs,
   fromApplication,
   isSupportedApplication,
@@ -23,13 +30,13 @@ import {
   type MethodFilter,
 } from './model'
 
-const permission = 'system/ThirdPartyLogin'
+const permission = THIRD_PARTY_PERMISSION.base
 
 function useLoginPermission() {
   const auth = useAuthStore()
   // 既有 save 同时授权新增、编辑和启停，提交时重新读取以响应权限撤回。
-  const canSave = computed(() => auth.hasPermission(permission + ':save'))
-  const canDelete = computed(() => auth.hasPermission(permission + ':delete'))
+  const canSave = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.save))
+  const canDelete = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.delete))
   return { canSave, canDelete }
 }
 
@@ -46,11 +53,11 @@ export function useThirdPartyLogin() {
   const health = ref(new Map<string, ThirdPartyUserSyncChannel['health']>())
   let healthTimer: ReturnType<typeof setTimeout> | undefined
 
-  async function loadHealth(request: number, delay = 1000) {
+  async function loadHealth(request: number, delay = HEALTH_POLL_INITIAL_MS) {
     const channels = await listPreProvisionChannels({ hiddenError: true }).catch(() => undefined)
     if (request !== listRequest || !channels) return
     health.value = new Map(channels.map(channel => [channel.id, channel.health]))
-    if (delay <= 8000 && channels.some(channel => channel.health?.status === 'unknown' && channel.userSync.enabled)) {
+    if (delay <= HEALTH_POLL_MAX_MS && channels.some(channel => channel.health?.status === CHANNEL_HEALTH_STATUS.unknown && channel.userSync.enabled)) {
       healthTimer = setTimeout(() => void loadHealth(request, delay * 2), delay)
     }
   }
@@ -90,12 +97,12 @@ export function useThirdPartyLogin() {
   function openCreate() {
     if (!canSave.value) return
     const method = selectedMethod.value
-    menu.jumpPage('system/ThirdPartyLogin/Save', { query: method === 'all' ? {} : { method } })
+    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: method === 'all' ? {} : { method } })
   }
 
   function openEdit(record: LoginConfig, tab?: 'sso' | 'userSync') {
     if (!canSave.value) return
-    menu.jumpPage('system/ThirdPartyLogin/Save', { query: tab ? { id: record.id, tab } : { id: record.id } })
+    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: tab ? { id: record.id, tab } : { id: record.id } })
   }
 
   /** 删除应用后重新读取列表，避免保留服务端已失效的数据。 */

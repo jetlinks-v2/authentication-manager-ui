@@ -1,14 +1,20 @@
 import { request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
-import type { LoginConfigDraft } from '../../views/system/ThirdPartyLogin/model'
 import { queryUserListNoPaging } from './user'
 
 export type UserSyncAuthType = 'reuse_sso_credentials' | 'oauth2_client_credentials' | 'bearer_token' | 'query_token' | 'header_token'
 export type UserSyncQueryMode = 'list_and_search' | 'exact_lookup'
 
-export type UserSyncSsoCredentials = Pick<LoginConfigDraft,
-  'method' | 'authenticationMethod' | 'discovery' | 'issuer' | 'tokenUrl' | 'clientId'
-> & { clientSecret?: string; hasSecret: boolean }
+export interface UserSyncSsoCredentials {
+  method: 'oauth2' | 'oidc' | 'wechat' | 'dingtalk'
+  authenticationMethod: 'client_secret_basic' | 'client_secret_post' | 'none'
+  discovery: boolean
+  issuer: string
+  tokenUrl: string
+  clientId: string
+  clientSecret?: string
+  hasSecret: boolean
+}
 
 export interface UserSyncMapping {
   groupVariables?: Record<string, string>
@@ -178,6 +184,7 @@ export interface PreProvisionAccount {
   id: string
   username: string
   name: string
+  status?: number
 }
 
 export interface OtherChannelBinding {
@@ -293,10 +300,10 @@ export async function listPreProvisionChannels(options?: { hiddenError: boolean 
 }
 
 export async function listPreProvisionAccounts(): Promise<PreProvisionAccount[]> {
-  const users: (PreProvisionAccount & { status?: number })[] = resultOf(await queryUserListNoPaging())
+  const users: PreProvisionAccount[] = resultOf(await queryUserListNoPaging())
   return users
-    .filter(user => user.id && user.username && user.status !== 0 && String(user.username).toLowerCase() !== 'admin')
-    .map(({ id, username, name }) => ({ id, username, name }))
+    .filter(user => Boolean(user.id && user.username))
+    .map(({ id, username, name, status }) => status === undefined ? { id, username, name } : { id, username, name, status })
 }
 
 export async function listChannelBindings(appId: string): Promise<ChannelBindingsResponse> {

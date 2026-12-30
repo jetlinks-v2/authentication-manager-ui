@@ -10,12 +10,12 @@ import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const core = resolve(root, '../../jetlinks-web-core/src')
 const fixtures = {
-  '@authentication-manager-ui/api/system/thirdPartyUserSync': `export * from './api/system/thirdPartyUserSync.mock'
+  '@authentication-manager-ui/api/system/thirdPartyUserSync': `export * from './tests/mocks/thirdPartyUserSync.mock'
     export {
       preProvisionExternalUsers, inspectUserSyncEndpoint, unbindExternalUsers,
       listChannelBindings, downloadPreProvisionTemplate, parsePreProvisionFile,
     } from './api/system/thirdPartyUserSync'
-    import * as mock from './api/system/thirdPartyUserSync.mock'
+    import * as mock from './tests/mocks/thirdPartyUserSync.mock'
     import * as api from './api/system/thirdPartyUserSync'
     export function listPreProvisionChannels(options) {
       return options?.hiddenError ? api.listPreProvisionChannels(options) : mock.listPreProvisionChannels()
@@ -41,7 +41,8 @@ const fixtures = {
   '@jetlinks-web/utils': `export const downloadFileByUrl = () => {}, onlyMessage = () => {}, getToken = () => ''`,
   './components/EditUserDialog.vue': `export default () => null`,
   './useApplicationRoleSelection': `export const useApplicationRoleSelection = () => ({loadRoleOptions: async () => {}})`,
-  '@authentication-manager-ui/views/system/conditionFilterUtils': `export const transformConditionTerms = value => value`,
+  '@authentication-manager-ui/views/system/conditionFilterUtils': `export const transformConditionTerms = value => value;
+    export const collectTerms = (terms = []) => terms.flatMap(term => Array.isArray(term.terms) ? collectTerms(term.terms) : [term])`,
   '@jetlinks-web/core': `export const request = {
     get: url => window.mockRequest('GET', url),
     async post(url, body) {
@@ -65,7 +66,9 @@ const fixtures = {
     import common from '../../jetlinks-web-core/src/locales/lang/zh.json';
     import commonJa from '../../jetlinks-web-core/src/locales/lang/ja.json';
     export default createI18n({legacy:false,locale:'zh',messages:{zh:{...common,...zh}, ja:{...commonJa,...ja}}})`,
-  '@jetlinks-web-core/utils': `export const getRequestTenantDomain = () => 'tenant', getProjectIdFromPathname = () => 'project', onlyMessage = () => {}`,
+  '@jetlinks-web-core/utils': `import { message } from 'ant-design-vue';
+    export const getRequestTenantDomain = () => 'tenant', getProjectIdFromPathname = () => 'project';
+    export const onlyMessage = (msg, type = 'success', extra) => message[type]({ content: msg, key: type, ...extra })`,
   '../../utils/comm': `export const filterSelectNode = () => true`,
   '../../hooks/useTabSaveSuccess': `export const useTabSaveSuccess = () => ({onOpen(){}})`,
   '../../api/system/user': `export const getDepartmentList_api = async () => ({success:true,result:[{id:'org',name:'平台组织'}]}),
@@ -126,7 +129,7 @@ const conditionFilterStub = `
 `
 
 const syncPage = `
-  import {preProvisionExternalUsers} from './api/system/thirdPartyUserSync.mock'
+  import {preProvisionExternalUsers} from './tests/mocks/thirdPartyUserSync.mock'
   window.provision = preProvisionExternalUsers
   window.setLocale = locale => { i18n.global.locale.value = locale }
   import {createMemoryHistory, createRouter, RouterView} from 'vue-router'

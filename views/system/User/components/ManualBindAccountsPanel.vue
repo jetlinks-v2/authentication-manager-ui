@@ -126,6 +126,9 @@ import { StatusTag } from '@jetlinks-web-core/components'
 import type {
   OtherChannelBinding, PreProvisionAccount, PreProvisionSheetFormat,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import { MANUAL_BIND_PAGE_SIZE } from '../../ThirdPartyLogin/constants'
+
+defineOptions({ name: 'ManualBindAccountsPanel' })
 
 const props = defineProps<{
   accounts: PreProvisionAccount[]
@@ -179,7 +182,7 @@ const filteredAccounts = computed(() => {
 })
 
 const pagination = computed(() => ({
-  pageSize: 10,
+  pageSize: MANUAL_BIND_PAGE_SIZE,
   size: 'small' as const,
   hideOnSinglePage: true,
   showSizeChanger: false,
@@ -208,14 +211,14 @@ function handleFileChange(event: Event) {
 .bind-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3, 12px);
+  gap: var(--space-3);
 }
 
 .bind-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 }
 
 .bind-toolbar__search {
@@ -231,7 +234,7 @@ function handleFileChange(event: Event) {
 .bind-toolbar__actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
   margin-left: auto;
 }
 
@@ -243,32 +246,32 @@ function handleFileChange(event: Event) {
 }
 
 .account-meta__name {
-  color: var(--ink-1, var(--text-color));
-  font-size: var(--fs-13, 13px);
+  color: var(--ink-1);
+  font-size: var(--fs-13);
   font-weight: 500;
 }
 
 .account-meta__username {
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
-  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-12);
+  font-family: var(--font-mono);
 }
 
 .status-cell {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .other-channel-tag {
   display: inline-block;
   max-width: 100%;
-  padding: 1px 6px;
-  border-radius: var(--r-1, 4px);
-  background: var(--bg-hover, #f4f5f7);
+  padding: 1px var(--space-1);
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
   color: var(--text-color-secondary);
-  font-size: 11px;
+  font-size: var(--fs-12);
   line-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -279,7 +282,7 @@ function handleFileChange(event: Event) {
 .other-channel-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 220px;
   max-width: 320px;
 }
@@ -288,8 +291,8 @@ function handleFileChange(event: Event) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-color-split, #f0f0f0);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
 
   &:last-child {
     padding-bottom: 0;
@@ -298,16 +301,16 @@ function handleFileChange(event: Event) {
 }
 
 .other-channel-item__name {
-  color: var(--ink-1, var(--text-color));
-  font-size: var(--fs-12, 12px);
+  color: var(--ink-1);
+  font-size: var(--fs-12);
   font-weight: 500;
   line-height: 1.4;
 }
 
 .other-channel-item__id {
   color: var(--text-color-secondary);
-  font-size: 11px;
-  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-12);
+  font-family: var(--font-mono);
   line-height: 1.4;
   word-break: break-all;
 }
@@ -315,14 +318,14 @@ function handleFileChange(event: Event) {
 .bound-id {
   display: inline-block;
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
-  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-12);
+  font-family: var(--font-mono);
   word-break: break-all;
 }
 
 .duplicate-tip {
   margin-top: 2px;
   color: var(--danger);
-  font-size: var(--fs-12, 12px);
+  font-size: var(--fs-12);
 }
 </style>

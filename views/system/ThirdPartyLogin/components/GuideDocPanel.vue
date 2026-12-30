@@ -64,7 +64,7 @@ const matchedContent = computed<string>(() => {
   padding: var(--space-4) var(--space-5);
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-left: 1px solid var(--border-color-split, var(--line));
+  border-left: 1px solid var(--line);
   color: var(--text-color);
   font-size: var(--fs-13);
   line-height: 1.65;
@@ -77,7 +77,7 @@ const matchedContent = computed<string>(() => {
   gap: var(--space-2);
   padding-bottom: var(--space-3);
   margin-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-color-split, var(--line));
+  border-bottom: 1px solid var(--line);
 }
 
 .sync-doc__title {

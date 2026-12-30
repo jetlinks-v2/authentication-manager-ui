@@ -2,8 +2,17 @@ import type {
   UserSyncSnapshotUser, UserSyncExternalUser, PreProvisionAccount, PreProvisionBatchResult, PreProvisionChannel,
   PreProvisionOptions, PreProvisionParsedRow, PreProvisionUserItem, preProvisionExternalUsers, unbindExternalUsers,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import { USER_STATUS } from '../ThirdPartyLogin/constants'
 
 export const MAX_SYNC_BATCH_SIZE = 500
+
+export function filterManageablePreProvisionAccounts(accounts: PreProvisionAccount[]): PreProvisionAccount[] {
+  return accounts
+    .filter(user => Boolean(user.id && user.username)
+      && user.status !== USER_STATUS.disabled
+      && String(user.username).toLowerCase() !== 'admin')
+    .map(({ id, username, name }) => ({ id, username, name }))
+}
 
 export function chunkItems<T>(items: readonly T[], size = MAX_SYNC_BATCH_SIZE): T[][] {
   if (size <= 0) throw new RangeError('Chunk size must be positive')

@@ -6,10 +6,17 @@ export type { DocumentHelpConfiguration } from '@jetlinks-web-core/api/document'
 import type { DocumentHelpConfiguration } from '@jetlinks-web-core/api/document'
 
 const options = { projectContext: false, tenantDomain: false, hiddenError: true }
+const documentHelpUrl = '/system/config/document-help'
 const configurationRequest = request as {
   post(url: string, body: DocumentHelpSettings, requestOptions: typeof options): Promise<AxiosResponseRewrite<unknown>>
 }
 const configured = (settings: DocumentHelpSettings) => Object.values(settings).filter(hasDocumentHelpContent)
+
+/** 业务点位跟随当前登录态读取帮助文档，兼容项目态与租户态上下文。 */
+export const getBusinessDocumentHelpSettings = (
+  signal?: AbortSignal,
+): Promise<AxiosResponseRewrite<DocumentHelpSettings>> =>
+  request.get(documentHelpUrl, {}, { signal, hiddenError: true, orgScope: false })
 
 export const getDocumentHelpConfigurations = async () => {
   const response = await getDocumentHelpSettings()

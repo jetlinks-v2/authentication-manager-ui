@@ -25,7 +25,7 @@
             :key="preset.id"
             size="small"
             :type="selectedPreset === preset.id ? 'primary' : 'default'"
-            :class="['preset-strip__option', { 'preset-strip__option--active': selectedPreset === preset.id }]"
+            class="preset-strip__option"
             @click="applyDirectoryPreset(preset.id)"
           >
             {{ $t(preset.labelKey) }}
@@ -165,7 +165,7 @@
                   <AIcon type="DownOutlined" />
                 </a-button>
               </a-popover>
-              <j-permission-button has-permission="system/ThirdPartyLogin:save" :loading="loading[section.target]"
+              <j-permission-button :has-permission="THIRD_PARTY_PERMISSION.save" :loading="loading[section.target]"
                 @click="inspect(section.target)">{{ $t('ScimConfig.inspect') }}</j-permission-button>
             </div>
             <div v-if="urlPreview(section.target, section.url)" class="url-preview">
@@ -300,7 +300,7 @@
     <section v-show="activeSection === 'members'" class="panel-block panel-block--spaced" data-section="preview">
       <div class="preview-header">
         <div class="preview-header__title">{{ $t('ScimConfig.preview') }}</div>
-        <j-permission-button has-permission="system/ThirdPartyLogin:save" :loading="testing" :disabled="!testConnection" @click="test">
+        <j-permission-button :has-permission="THIRD_PARTY_PERMISSION.save" :loading="testing" :disabled="!testConnection" @click="test">
           {{ $t('ScimConfig.test') }}
         </j-permission-button>
       </div>
@@ -350,8 +350,10 @@
           <template v-else-if="column.dataIndex === 'departmentNames'">
             {{ record.departmentNames?.length ? record.departmentNames.join($t('ScimConfig.listSeparator')) : $t('comm.table.empty') }}
           </template>
-          <j-badge-status
-            v-else-if="column.dataIndex === 'active'" :status="record.active ? 'success' : 'error'"
+          <StatusTag
+            v-else-if="column.dataIndex === 'active'"
+            :bordered="false"
+            :status="record.active ? 'success' : 'error'"
             :text="$t(record.active ? 'PreProvision.active' : 'PreProvision.inactive')"
           />
           <template v-else>{{ text || $t('comm.table.empty') }}</template>
@@ -365,11 +367,15 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { FormInstance } from 'ant-design-vue'
+import { StatusTag } from '@jetlinks-web-core/components'
 import type { UserSyncSsoCredentials, ThirdPartyUserSyncTestResult, ThirdPartyUserSyncConfig, testUserSyncConnection } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import type { InspectResult, InspectTarget, inspectUserSyncEndpoint } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import { THIRD_PARTY_PERMISSION, USER_SYNC_AUTH_TYPE, USER_SYNC_QUERY_MODE } from '../constants'
 import type { FieldError } from '../Save/sections'
 import { canKeepUserSyncSecret, userSyncPayload, userSyncSamples, isUserSyncTokenName, isUserSyncUrl, listVariables, userVariables, missingUserSyncDimension, validVariableNames } from '../model'
 import { inspectFields, suggestMappings, type SuggestedMappingKey } from './inspectFields'
+
+defineOptions({ name: 'ThirdPartyLoginUserSyncFields' })
 
 const props = withDefaults(defineProps<{
   sso: UserSyncSsoCredentials
@@ -481,11 +487,11 @@ const selectedPreset = ref<DirectoryPresetId>('custom')
 function applyDirectoryPreset(id: DirectoryPresetId) {
   selectedPreset.value = id
   if (id === 'scim') {
-    props.userSync.authType = reuseDisabled.value ? 'oauth2_client_credentials' : 'reuse_sso_credentials'
+    props.userSync.authType = reuseDisabled.value ? USER_SYNC_AUTH_TYPE.clientCredentials : USER_SYNC_AUTH_TYPE.reuseSso
     if (!props.userSync.scope) props.userSync.scope = 'scim.read'
     if (!props.userSync.usersUrl) props.userSync.usersUrl = 'https://example.com/scim/v2/Users'
   } else if (id === 'gitee') {
-    props.userSync.authType = 'query_token'
+    props.userSync.authType = USER_SYNC_AUTH_TYPE.queryToken
     props.userSync.tokenParamName = 'access_token'
     props.userSync.fetchGroups = true
     props.userSync.groupsUrl = 'https://gitee.com/api/v5/user/orgs'
@@ -496,7 +502,7 @@ function applyDirectoryPreset(id: DirectoryPresetId) {
     props.userSync.mapping.groupNameField = 'name'
     rows.groupVariables.splice(0, rows.groupVariables.length, { name: 'orgId', value: 'login' })
   } else if (id === 'rest') {
-    props.userSync.authType = 'bearer_token'
+    props.userSync.authType = USER_SYNC_AUTH_TYPE.bearerToken
   }
 }
 
@@ -642,23 +648,23 @@ function quickExportField(exportsKey: 'groupVariables' | 'roleVariables', path: 
   while (existing.has(name)) name = `${base}${index++}`
   rows[exportsKey].push({ name, value: path })
 }
-const reuse = computed(() => props.userSync.authType === 'reuse_sso_credentials')
+const reuse = computed(() => props.userSync.authType === USER_SYNC_AUTH_TYPE.reuseSso)
 const reuseDisabled = computed(() => props.sso.method === 'oidc' && props.sso.authenticationMethod === 'none')
-const oauth = computed(() => props.userSync.authType === 'oauth2_client_credentials')
-const queryToken = computed(() => props.userSync.authType === 'query_token')
-const namedToken = computed(() => queryToken.value || props.userSync.authType === 'header_token')
+const oauth = computed(() => props.userSync.authType === USER_SYNC_AUTH_TYPE.clientCredentials)
+const queryToken = computed(() => props.userSync.authType === USER_SYNC_AUTH_TYPE.queryToken)
+const namedToken = computed(() => queryToken.value || props.userSync.authType === USER_SYNC_AUTH_TYPE.headerToken)
 const keepSecret = computed(() => canKeepUserSyncSecret(props.userSync, props.saved))
 const authTypes = computed(() => [
-  { value: 'reuse_sso_credentials', label: t('ScimConfig.reuseSso'), disabled: reuseDisabled.value },
-  { value: 'oauth2_client_credentials', label: t('ScimConfig.clientCredentials') },
-  { value: 'bearer_token', label: t('ScimConfig.bearerToken') },
-  { value: 'query_token', label: t('ScimConfig.queryToken') },
-  { value: 'header_token', label: t('ScimConfig.headerToken') },
+  { value: USER_SYNC_AUTH_TYPE.reuseSso, label: t('ScimConfig.reuseSso'), disabled: reuseDisabled.value },
+  { value: USER_SYNC_AUTH_TYPE.clientCredentials, label: t('ScimConfig.clientCredentials') },
+  { value: USER_SYNC_AUTH_TYPE.bearerToken, label: t('ScimConfig.bearerToken') },
+  { value: USER_SYNC_AUTH_TYPE.queryToken, label: t('ScimConfig.queryToken') },
+  { value: USER_SYNC_AUTH_TYPE.headerToken, label: t('ScimConfig.headerToken') },
 ])
 const idFields = ['id', 'externalId', 'userName'].map(value => ({ value, label: value }))
 const queryModes = computed(() => [
-  { value: 'list_and_search', label: t('ScimConfig.listAndSearch') },
-  { value: 'exact_lookup', label: t('ScimConfig.exactLookup') },
+  { value: USER_SYNC_QUERY_MODE.listAndSearch, label: t('ScimConfig.listAndSearch') },
+  { value: USER_SYNC_QUERY_MODE.exactLookup, label: t('ScimConfig.exactLookup') },
 ])
 const currentQueryModeLabel = computed(() =>
   queryModes.value.find(item => item.value === props.userSync.queryMode)?.label || t('ScimConfig.listAndSearch'))
@@ -694,7 +700,7 @@ watch(keepSecret, keep => {
   props.userSync.hasSecret = keep
 }, { flush: 'sync' })
 watch(reuseDisabled, disabled => {
-  if (disabled && reuse.value) props.userSync.authType = 'oauth2_client_credentials'
+  if (disabled && reuse.value) props.userSync.authType = USER_SYNC_AUTH_TYPE.clientCredentials
 }, { immediate: true })
 
 const testing = ref(false)
@@ -904,15 +910,15 @@ async function test() {
   position: sticky;
   top: 0;
   min-width: 0;
-  border: 1px solid var(--border-color-split);
+  border: 1px solid var(--line);
   border-radius: var(--r-2);
-  background: var(--bg-subtle, var(--bg-hover));
+  background: var(--bg-sunken);
   overflow: hidden;
 }
 
 .endpoint-sample__header {
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border-color-split);
+  border-bottom: 1px solid var(--line);
   color: var(--text-color);
   font-size: var(--fs-12);
   font-weight: 600;
@@ -957,35 +963,16 @@ async function test() {
   }
 }
 
-.user-sync-banner {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.login-entry-switch {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .form-help {
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
   margin-top: var(--space-1);
 }
 
-.user-sync-fields--auth {
-  margin-top: var(--space-4);
-}
-
 .sync-stack {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-5);
 }
 
 .panel-block {
@@ -993,9 +980,9 @@ async function test() {
 }
 
 .panel-block--spaced {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border-color-split, #eef0f4);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
 }
 
 .panel-block__head {
@@ -1003,7 +990,7 @@ async function test() {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: 14px;
+  margin-bottom: var(--space-3);
 }
 
 .panel-block__title {
@@ -1016,22 +1003,11 @@ async function test() {
   margin-bottom: 0;
 }
 
-.preview-header__desc {
-  margin-top: 2px;
-  color: var(--text-color-secondary);
-  font-size: var(--fs-12);
-}
-
 .setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.setting-row--hero {
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-color-split);
 }
 
 .setting-row__copy {
@@ -1076,10 +1052,10 @@ async function test() {
 
 .preset-strip {
   margin-top: var(--space-4);
-  padding: 12px 14px;
-  border: 1px solid var(--border-color-split, #eef0f4);
-  border-radius: 8px;
-  background: var(--bg, #fff);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg);
 }
 
 .preset-strip__header {
@@ -1106,23 +1082,10 @@ async function test() {
   gap: var(--space-2);
 }
 
-.preset-strip__option--active {
-  background: var(--shell-btn-primary-bg, var(--ink-1, #181a1f)) !important;
-  border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f)) !important;
-  color: var(--shell-btn-primary-fg, #fff) !important;
-}
-
 .mapping-strip {
   margin-top: var(--space-2);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border-color-split);
-}
-
-.mapping-strip__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  border-top: 1px solid var(--line);
 }
 
 .mapping-strip__toggle {
@@ -1137,7 +1100,7 @@ async function test() {
   margin-top: var(--space-3);
   margin-bottom: 0;
   padding-top: var(--space-3);
-  border-top: 1px solid var(--border-color-split);
+  border-top: 1px solid var(--line);
 }
 
 .preview-header {
@@ -1162,32 +1125,14 @@ async function test() {
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-3);
   border-radius: var(--r-2);
-  border: 1px solid var(--shell-border, var(--border-color-split));
-  background: var(--shell-control-bg, var(--bg-hover));
+  border: 1px solid var(--shell-border);
+  background: var(--shell-control-bg);
 }
 
 .smart-match-bar__text {
   color: var(--text-color);
   font-size: var(--fs-13);
   font-weight: 500;
-}
-
-.mapping-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  margin-bottom: var(--space-1);
-}
-
-.mapping-summary__chip {
-  margin-inline-end: 0;
-  font-size: var(--fs-12);
-}
-
-.mapping-summary__default {
-  color: var(--text-color-secondary);
-  font-size: var(--fs-12);
 }
 
 .field-option-row {
@@ -1221,19 +1166,19 @@ async function test() {
 .quick-export-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--border-color-split, #e5e7eb);
-  border-radius: 999px;
-  background: var(--bg, #fff);
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg);
   color: var(--text-color);
   font-size: var(--fs-12);
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
 
   &:hover {
-    border-color: var(--ink-1, var(--text-color));
-    background: var(--shell-control-bg, var(--bg-hover));
+    border-color: var(--ink-1);
+    background: var(--shell-control-bg);
   }
 }
 
@@ -1243,27 +1188,6 @@ async function test() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.optional-collapsed {
-  display: block;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-2);
-  background: var(--bg-subtle, var(--bg-hover));
-}
-
-.optional-collapsed__item {
-  margin-bottom: 0;
-}
-
-.optional-collapsed__control {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.optional-collapsed__tag {
-  margin-inline-end: 0;
 }
 
 .variable-picker-trigger {
@@ -1302,9 +1226,9 @@ async function test() {
   justify-content: space-between;
   gap: var(--space-2);
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--r-1, 6px);
+  border-radius: var(--r-2);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -1315,7 +1239,7 @@ async function test() {
 }
 
 .variable-picker__token {
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   font-size: var(--fs-12);
   font-weight: 600;
 }
@@ -1330,7 +1254,7 @@ async function test() {
 
 .variable-picker__footer {
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border-color-split);
+  border-top: 1px solid var(--line);
 }
 
 .rule-summary {
@@ -1346,7 +1270,7 @@ async function test() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .rule-summary__item strong {
@@ -1355,7 +1279,7 @@ async function test() {
 }
 
 .rule-summary__dot {
-  color: var(--text-color-disabled, #bfbfbf);
+  color: var(--text-color-disabled);
 }
 
 .rule-summary__muted {
@@ -1366,8 +1290,8 @@ async function test() {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
   padding: 0;
   font-size: var(--fs-12);
 }
@@ -1383,7 +1307,7 @@ async function test() {
 }
 
 .url-preview__warning {
-  color: var(--danger, #cf1322);
+  color: var(--danger);
 }
 
 .detected-path-bar {
@@ -1396,10 +1320,10 @@ async function test() {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px dashed var(--border-color-split, #e5e7eb);
-  background: var(--bg, #fff);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-3);
+  border: 1px dashed var(--line);
+  background: var(--bg);
 }
 
 .exports-empty__hint {
@@ -1410,16 +1334,16 @@ async function test() {
   line-height: 1.5;
 }
 
-.mapping {
+.mapping.ant-collapse-ghost {
   margin-bottom: var(--space-2);
   overflow-wrap: anywhere;
 
-  :deep(.ant-collapse-header) {
-    padding-inline: 0 !important;
+  :deep(.ant-collapse-item > .ant-collapse-header) {
+    padding-inline: 0;
   }
 
-  :deep(.ant-collapse-content-box) {
-    padding-inline: 0 !important;
+  :deep(.ant-collapse-content > .ant-collapse-content-box) {
+    padding-inline: 0;
   }
 }
 
@@ -1446,7 +1370,7 @@ async function test() {
 }
 
 .user-sync-samples strong {
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   overflow-wrap: anywhere;
 }
 </style>

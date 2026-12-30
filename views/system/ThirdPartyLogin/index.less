@@ -24,7 +24,7 @@
   color: var(--text-color-secondary);
 
   &.is-zero {
-    color: var(--text-color-tertiary, var(--text-color-secondary));
+    color: var(--shell-ink-tertiary);
     opacity: 0.7;
   }
 }
@@ -52,7 +52,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--r-2);
-  border: 1px solid var(--border-color-split, var(--line));
+  border: 1px solid var(--line);
   background: var(--bg-hover);
   overflow: hidden;
 
@@ -83,7 +83,7 @@
 .entry-identifier {
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -102,7 +102,7 @@
 
 .entry-sync-error-icon {
   color: var(--danger);
-  font-size: 15px;
+  font-size: var(--fs-15);
   vertical-align: middle;
 }
 
@@ -123,20 +123,8 @@
 .status-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   white-space: nowrap;
-
-  :deep(.ant-switch-checked) {
-    background: var(--shell-btn-primary-bg, var(--ink-1, var(--text-color)));
-
-    &:hover:not(.ant-switch-disabled) {
-      background: var(--shell-btn-primary-hover, var(--shell-btn-primary-bg, var(--ink-1, var(--text-color))));
-    }
-
-    .ant-switch-handle::before {
-      background: var(--shell-btn-primary-ink, #ffffff);
-    }
-  }
 }
 
 .status-toggle__switch {

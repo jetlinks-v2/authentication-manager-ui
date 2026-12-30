@@ -37,7 +37,7 @@
           <template #actions>
             <j-permission-button
               type="primary"
-              has-permission="system/User:add"
+              :has-permission="THIRD_PARTY_PERMISSION.userAdd"
               :disabled="!channels.length || refreshing"
               @click="manual = true"
             >
@@ -45,7 +45,7 @@
               {{ t('PreProvision.manualOrExact') }}
             </j-permission-button>
             <j-permission-button
-              has-permission="system/User:add"
+              :has-permission="THIRD_PARTY_PERMISSION.userAdd"
               :loading="refreshing"
               :disabled="!sources.length"
               @click="refresh()"
@@ -69,7 +69,7 @@
                 </a-button>
               </CloudEmpty>
               <CloudEmpty v-else type="compact" :heading="t('PreProvision.noSourcesHeading')" :description="t('PreProvision.noSources')">
-                <j-permission-button type="primary" has-permission="system/User:add" :disabled="refreshing" @click="manual = true">
+                <j-permission-button type="primary" :has-permission="THIRD_PARTY_PERMISSION.userAdd" :disabled="refreshing" @click="manual = true">
                   {{ t('PreProvision.startManualOrExact') }}
                 </j-permission-button>
               </CloudEmpty>
@@ -78,7 +78,7 @@
               <template v-if="column.key === 'user'">
                 <div class="identity">
                   <strong class="truncate" :title="record.displayName">{{ record.displayName }}</strong>
-                  <j-badge-status :status="record.active ? 'success' : 'error'" :text="t(record.active ? 'PreProvision.active' : 'PreProvision.inactive')" />
+                  <StatusTag :bordered="false" :status="record.active ? 'success' : 'error'" :text="t(record.active ? 'PreProvision.active' : 'PreProvision.inactive')" />
                 </div>
                 <div class="secondary truncate" :title="identity(record.username, record.employeeNumber)">{{ identity(record.username, record.employeeNumber) }}</div>
               </template>
@@ -88,7 +88,7 @@
                 </span>
                 <div class="source-meta">
                   <j-ellipsis>{{ record.channelName }}</j-ellipsis>
-                  <a-tag class="method-tag">{{ record.channelMethod === 'oidc' ? 'OIDC' : 'OAuth2' }}</a-tag>
+                  <a-tag class="method-tag">{{ t(`ThirdPartyLogin.${record.channelMethod}`) }}</a-tag>
                 </div>
               </div>
               <template v-else-if="column.key === 'department'">{{ record.departmentNames?.join(' / ') || '-' }}</template>
@@ -98,7 +98,8 @@
                 <div class="secondary truncate" :title="record.telephone">{{ record.telephone || '-' }}</div>
               </template>
               <template v-else-if="column.key === 'status'">
-                <j-badge-status
+                <StatusTag
+                  :bordered="false"
                   :status="record.bound ? 'success' : 'default'"
                   :text="t(record.bound ? 'PreProvision.bound' : 'PreProvision.unbound')"
                 />
@@ -125,8 +126,8 @@
                           <StatusTag
                             v-if="boundUserDetail(record.boundUserId)?.status !== undefined"
                             :bordered="false"
-                            :status="boundUserDetail(record.boundUserId)?.status === 1 ? 'success' : 'disabled'"
-                            :text="t(boundUserDetail(record.boundUserId)?.status === 1 ? 'ThirdPartyLogin.enabled' : 'ThirdPartyLogin.disabled')"
+                            :status="isBoundUserEnabled(boundUserDetail(record.boundUserId)?.status) ? 'success' : 'disabled'"
+                            :text="boundUserStatusText(boundUserDetail(record.boundUserId)?.status)"
                           />
                         </div>
                         <dl class="account-popover__list">
@@ -164,7 +165,7 @@
                   <j-permission-button
                     v-if="selectable(record as UserSyncSnapshotUser)"
                     size="small"
-                    has-permission="system/User:add"
+                    :has-permission="THIRD_PARTY_PERMISSION.userAdd"
                     :disabled="refreshing || unbinding"
                     @click="openConfirm([record as UserSyncSnapshotUser])"
                   >
@@ -175,7 +176,7 @@
                     type="link"
                     size="small"
                     danger
-                    has-permission="system/User:add"
+                    :has-permission="THIRD_PARTY_PERMISSION.userAdd"
                     :disabled="refreshing || unbinding"
                     @click="openUnbind([record as UserSyncSnapshotUser])"
                   >
@@ -198,7 +199,7 @@
           <j-permission-button
             v-if="selectedUnbindable.length"
             danger
-            has-permission="system/User:add"
+            :has-permission="THIRD_PARTY_PERMISSION.userAdd"
             :disabled="refreshing || loading || unbinding"
             @click="openUnbind(selectedUnbindable)"
           >
@@ -207,7 +208,7 @@
           <j-permission-button
             v-if="selectedSyncable.length"
             type="primary"
-            has-permission="system/User:add"
+            :has-permission="THIRD_PARTY_PERMISSION.userAdd"
             :disabled="refreshing || loading || unbinding"
             @click="openConfirm(selectedSyncable)"
           >
@@ -232,12 +233,12 @@
           <div class="unbind-modal">
             <p class="unbind-modal__desc">{{ t('PreProvision.unbindConfirmDesc') }}</p>
             <ul class="unbind-modal__list">
-              <li v-for="item in unbindTargets.slice(0, 5)" :key="userSelectionKey(item)" class="unbind-modal__item">
+              <li v-for="item in unbindTargets.slice(0, UNBIND_PREVIEW_LIMIT)" :key="userSelectionKey(item)" class="unbind-modal__item">
                 <span class="unbind-modal__name">{{ item.displayName || item.externalUserId }}</span>
                 <span class="unbind-modal__arrow">→</span>
                 <span class="unbind-modal__bound">{{ item.boundUsername || item.boundUserId }}</span>
               </li>
-              <li v-if="unbindTargets.length > 5" class="unbind-modal__more">
+              <li v-if="unbindTargets.length > UNBIND_PREVIEW_LIMIT" class="unbind-modal__more">
                 {{ t('PreProvision.unbindMore', { count: unbindTargets.length }) }}
               </li>
             </ul>
@@ -255,15 +256,26 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
-import { message, type TableColumnsType } from 'ant-design-vue'
+import type { TableColumnsType } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { StatusTag } from '@jetlinks-web-core/components'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import type { ConditionFieldSchema, ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { getUser_api } from '@authentication-manager-ui/api/system/user'
+import { collectTerms } from '@authentication-manager-ui/views/system/conditionFilterUtils'
+import {
+  DEFAULT_LIST_PAGE_SIZE,
+  ERROR_PREVIEW_LIMIT,
+  THIRD_PARTY_PERMISSION,
+  THIRD_PARTY_ROUTE,
+  UNBIND_PREVIEW_LIMIT,
+  USER_STATUS,
+  USER_SYNC_QUERY_MODE,
+} from '../../ThirdPartyLogin/constants'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
 import {
   listPreProvisionChannels, queryUserSyncSnapshots, refreshUserSyncSnapshots, unbindExternalUsers,
@@ -279,16 +291,18 @@ defineOptions({ name: 'SystemUserSync' })
 const { t } = useI18n()
 const auth = useAuthStore()
 const menu = useMenuStore()
-const permitted = computed(() => auth.hasPermission('system/User:add'))
-const canConfigureLogin = computed(() => auth.hasPermission('system/ThirdPartyLogin:save'))
-const back = () => menu.jumpPage('system/User', {})
-const goThirdPartyLogin = () => menu.jumpPage('system/ThirdPartyLogin', {})
+const permitted = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd))
+const canConfigureLogin = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.save))
+const back = () => menu.jumpPage(THIRD_PARTY_ROUTE.user, {})
+const goThirdPartyLogin = () => menu.jumpPage(THIRD_PARTY_ROUTE.list, {})
+
+type BoundUserStatus = number | { value?: number | string; text?: string }
 
 interface BoundUserDetail {
   id?: string
   name?: string
   username?: string
-  status?: number
+  status?: BoundUserStatus
   email?: string
   telephone?: string
   orgList?: Array<{ id?: string; name?: string }>
@@ -302,6 +316,18 @@ let boundUserCacheEpoch = 0
 
 function boundUserDetail(userId?: string) {
   return userId ? boundUserDetails[userId] : undefined
+}
+
+function isBoundUserEnabled(status?: BoundUserStatus): boolean {
+  const raw = typeof status === 'object' && status !== null ? status.value : status
+  return raw === USER_STATUS.enabled || raw === String(USER_STATUS.enabled) || raw === 'enabled'
+}
+
+function boundUserStatusText(status?: BoundUserStatus): string {
+  if (typeof status === 'object' && status !== null && status.text?.trim()) {
+    return status.text.trim()
+  }
+  return t(isBoundUserEnabled(status) ? 'ThirdPartyLogin.enabled' : 'ThirdPartyLogin.disabled')
 }
 
 function formatNamedList(items?: Array<{ name?: string }>) {
@@ -339,8 +365,8 @@ async function loadBoundUserDetail(userId?: string, force = false) {
 }
 
 const channels = shallowRef<PreProvisionChannel[]>([])
-const sources = computed(() => channels.value.filter(({ userSync }) => userSync.enabled && userSync.queryMode === 'list_and_search'))
-const query = reactive<UserSyncSnapshotQuery>({ syncStatus: 'all', pageIndex: 0, pageSize: 12 })
+const sources = computed(() => channels.value.filter(({ userSync }) => userSync.enabled && userSync.queryMode === USER_SYNC_QUERY_MODE.listAndSearch))
+const query = reactive<UserSyncSnapshotQuery>({ syncStatus: 'all', pageIndex: 0, pageSize: DEFAULT_LIST_PAGE_SIZE })
 const filterTerms = ref<ConditionTerm[]>([])
 const page = shallowRef<UserSyncSnapshotPage>()
 const sourceKey = computed(() => sources.value.map(source => `${source.id}:${source.name}`).join('\n'))
@@ -515,9 +541,6 @@ function setStatus(value: string | number) {
   query.syncStatus = value
   firstPage()
 }
-function collectTerms(terms: ConditionTerm[] = []): ConditionTerm[] {
-  return terms.flatMap(term => Array.isArray(term.terms) ? collectTerms(term.terms) : [term])
-}
 function handleFilter({ filter }: ConditionFilterChangePayload) {
   const previousChannel = query.channelId
   let nextKeyword: string | undefined
@@ -604,14 +627,14 @@ async function confirmUnbind() {
     if (!outcome || req !== revision || !active.value) return
     const { succeededKeys, failedCount, errors } = outcome
     const detail = errors.length
-      ? `${t('PreProvision.colonSeparator')}${errors.slice(0, 3).join(t('PreProvision.semicolonSeparator'))}`
+      ? `${t('PreProvision.colonSeparator')}${errors.slice(0, ERROR_PREVIEW_LIMIT).join(t('PreProvision.semicolonSeparator'))}`
       : ''
     if (succeededKeys.length && !failedCount) {
-      message.success(t('PreProvision.unbindSuccess', { count: succeededKeys.length }))
+      onlyMessage(t('PreProvision.unbindSuccess', { count: succeededKeys.length }))
     } else if (succeededKeys.length && failedCount) {
-      message.warning(`${t('PreProvision.unbindPartial', { success: succeededKeys.length, failed: failedCount })}${detail}`)
+      onlyMessage(`${t('PreProvision.unbindPartial', { success: succeededKeys.length, failed: failedCount })}${detail}`, 'warning')
     } else {
-      message.error(`${t('PreProvision.unbindFailed')}${detail}`)
+      onlyMessage(`${t('PreProvision.unbindFailed')}${detail}`, 'error')
     }
     unbindTargets.value = []
     if (succeededKeys.length) {
@@ -634,20 +657,6 @@ async function confirmUnbind() {
   min-height: 0;
   gap: var(--space-3);
   overflow: hidden;
-
-  :deep(.ant-checkbox-checked .ant-checkbox-inner) {
-    background-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-    border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-  }
-
-  :deep(.ant-checkbox-indeterminate .ant-checkbox-inner::after) {
-    background-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-  }
-
-  :deep(.ant-checkbox-wrapper:hover .ant-checkbox-inner),
-  :deep(.ant-checkbox:hover .ant-checkbox-inner) {
-    border-color: var(--ink-1, var(--text-color));
-  }
 }
 .sync-page__header {
   flex: none;
@@ -666,7 +675,7 @@ async function confirmUnbind() {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
-.identity, .source-channel {
+.identity {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -683,8 +692,6 @@ async function confirmUnbind() {
   width: 100%;
   flex: none;
 }
-.source-channel { max-width: 22rem; }
-.source-channel > :not(.truncate) { flex: none; }
 .source-cell { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .source-avatar {
   width: 2rem;
@@ -694,7 +701,7 @@ async function confirmUnbind() {
   align-items: center;
   justify-content: center;
   border-radius: var(--r-2);
-  border: 1px solid var(--border-color-split, var(--line));
+  border: 1px solid var(--line);
   background: var(--bg-hover);
   overflow: hidden;
 
@@ -713,7 +720,7 @@ async function confirmUnbind() {
   border: 0;
   background: transparent;
   font-size: var(--fs-12);
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   text-align: left;
   cursor: pointer;
 
@@ -731,7 +738,7 @@ async function confirmUnbind() {
   gap: var(--space-2);
   padding-bottom: var(--space-2);
   margin-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-color-split, #eef0f4);
+  border-bottom: 1px solid var(--line);
 }
 .account-popover__name {
   min-width: 0;
@@ -746,7 +753,7 @@ async function confirmUnbind() {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .account-popover__row {
   display: grid;
@@ -785,7 +792,7 @@ async function confirmUnbind() {
   white-space: nowrap;
 
   :deep(.ant-btn-link) {
-    padding-inline: 4px;
+    padding-inline: var(--space-1);
   }
 }
 .unbind-modal {
@@ -804,10 +811,10 @@ async function confirmUnbind() {
   padding: var(--space-2) var(--space-3);
   list-style: none;
   border-radius: var(--r-2);
-  border: 1px solid var(--border-color-split, var(--line));
+  border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .unbind-modal__item {
   display: flex;
@@ -816,7 +823,7 @@ async function confirmUnbind() {
   font-size: var(--fs-12);
 }
 .unbind-modal__name {
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   font-weight: 500;
 }
 .unbind-modal__arrow {
@@ -824,17 +831,11 @@ async function confirmUnbind() {
 }
 .unbind-modal__bound {
   color: var(--text-color-secondary);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 .unbind-modal__more {
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
-}
-.unbind-modal__check {
-  :deep(.ant-checkbox-checked .ant-checkbox-inner) {
-    background-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-    border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-  }
 }
 .truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-area { flex: 1 1 0; min-height: 14rem; overflow: auto; }

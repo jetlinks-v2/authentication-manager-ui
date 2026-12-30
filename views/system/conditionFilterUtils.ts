@@ -41,3 +41,10 @@ export const filterConditionTerms = (
     return keepLeaf(term) ? [{...term}] : []
   })
 }
+
+/**
+ * 展平条件树中的全部叶子条件，用于提取平面筛选参数。
+ */
+export const collectTerms = <T extends { terms?: T[] }>(terms: T[] = []): T[] => {
+  return terms.flatMap(term => Array.isArray(term.terms) ? collectTerms(term.terms) : [term])
+}

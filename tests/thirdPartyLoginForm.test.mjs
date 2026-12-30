@@ -19,6 +19,9 @@ const { outputFiles } = await build({
       plugin.onLoad({ filter: /.*/, namespace: 'inspect' }, () => ({
         contents: 'export const inspectUserSyncEndpoint = (...args) => globalThis.inspectEndpoint(...args)',
       }))
+      plugin.onResolve({ filter: /^@authentication-manager-ui\/api\/system\/documentHelp$/ }, () => ({
+        path: fileURLToPath(new URL('../api/system/documentHelp.ts', import.meta.url)),
+      }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
         const { descriptor } = parse(await readFile(path, 'utf8'), { filename: path })
@@ -30,12 +33,13 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/documentHelpContent$/ }, () => ({
         path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/documentHelpContent.ts', import.meta.url)),
       }))
-      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web\/core|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web\/core|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|@jetlinks-web-core\/utils|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
         contents: path === 'vue-i18n' ? 'import { ref } from "vue"; export const useI18n = () => ({ t: key => key, locale: globalThis.testLocale || ref("zh") })'
           : path === '@jetlinks-web/core' ? 'export const request = { get: (url, params, options) => url === "/system/config/document-help" && globalThis.fetchDocumentHelp ? globalThis.fetchDocumentHelp(url, params, options) : Promise.resolve({ success: true, result: {} }) }'
           : path === '@jetlinks-web-core/locales' ? 'export default { global: { t: key => key } }'
           : path === 'ant-design-vue' ? 'export const message = { success() {}, error() {} }'
+          : path === '@jetlinks-web-core/utils' ? 'export const onlyMessage = () => {}'
             : path === '@jetlinks-web-core/api/document' ? 'export const getDocumentHelpSettings = () => Promise.resolve({ success: true, result: {} })'
             : path === '@jetlinks-web-core/components' ? 'import { h } from "vue"; export const MarkdownPreview = { props: ["content"], setup: p => () => h("div", { class: "markdown-preview" }, p.content) }; export const StatusTag = { props: ["text", "status"], setup: p => () => h("span", { class: "status-tag" }, p.text) }'
             : path === '../methodIcons' ? 'export const methodIcons = {}'

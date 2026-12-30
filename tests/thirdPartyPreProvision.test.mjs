@@ -324,8 +324,8 @@ test('user sync and provisioning translations have the same keys and interpolati
   }
   const source = shape('zh')
   assert.deepEqual(source['ThirdPartyLogin.directoryUnavailable'], [])
-  assert.ok(source['PreProvision.title'] && source['ScimConfig.enabled'] && source['Scim.corp'])
-  assert.deepEqual(source['ScimConfig.variablesHint'], ['{variables}'])
+  assert.ok(source['PreProvision.title'] && source['ScimConfig.enabled'] && source['Scim.alreadyBound'] && source['Scim.invalidEntry'])
+  assert.deepEqual(source['ScimConfig.undefinedVariables'], ['{variables}'])
   for (const key of ['usersUrl', 'groupsUrl', 'rolesUrl', 'queryToken', 'headerToken', 'invalidTokenName', 'mapping']) {
     assert.deepEqual(source[`ScimConfig.${key}`], [], key)
   }
@@ -458,4 +458,17 @@ test('pre-provision and unbind split batches exceeding 500 items and aggregate p
   }, undefined, () => cancelled)
   assert.equal(cancelledCalls, 1)
   assert.equal(aborted, undefined)
+})
+
+test('filterManageablePreProvisionAccounts excludes disabled, admin, and invalid accounts', () => {
+  const accounts = [
+    { id: 'u-admin', username: 'admin', name: 'Admin', status: 1 },
+    { id: 'u-admin-upper', username: 'ADMIN', name: 'Admin2', status: 1 },
+    { id: 'u-off', username: 'disabled', name: 'Off', status: 0 },
+    { id: '', username: 'no-id', name: 'NoId', status: 1 },
+    { id: 'u-ok', username: 'alice', name: 'Alice', status: 1 },
+  ]
+  assert.deepEqual(model.filterManageablePreProvisionAccounts(accounts), [
+    { id: 'u-ok', username: 'alice', name: 'Alice' },
+  ])
 })

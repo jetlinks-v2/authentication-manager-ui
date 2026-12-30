@@ -1,6 +1,6 @@
 <template>
   <GuideDocPanel
-    code="system/ThirdPartyLogin"
+    :code="DOCUMENT_HELP_CODE"
     :keys="docKeys"
     :settings="settings"
     :loading="loading"
@@ -66,6 +66,7 @@
 import { computed, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DocumentHelpSettings } from '@jetlinks-web-core/api/document'
+import { DOCUMENT_HELP_CODE } from '../constants'
 import type { LoginMethod } from '../model'
 import type { SsoSection } from '../Save/sections'
 import {
@@ -136,7 +137,7 @@ const callbackTemplate = computed(() => {
   margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--r-2);
-  background: var(--shell-control-bg, var(--bg-hover));
+  background: var(--shell-control-bg);
 }
 
 .sso-doc-card__head {
@@ -144,7 +145,7 @@ const callbackTemplate = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 
 .sso-doc-card__title {
@@ -167,8 +168,8 @@ const callbackTemplate = computed(() => {
 .sso-doc-card__code {
   display: block;
   font-size: var(--fs-12);
-  font-family: var(--font-mono, monospace);
-  color: var(--ink-1, var(--text-color));
+  font-family: var(--font-mono);
+  color: var(--ink-1);
   overflow-wrap: anywhere;
 }
 

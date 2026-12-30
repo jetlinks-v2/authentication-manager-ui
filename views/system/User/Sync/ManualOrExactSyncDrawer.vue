@@ -62,7 +62,7 @@
               <div class="channel-row__body">
                 <div class="channel-row__title">
                   <j-ellipsis class="channel-row__name">{{ option.name }}</j-ellipsis>
-                  <span class="channel-row__protocol">{{ option.method === 'oidc' ? 'OIDC' : 'OAuth2' }}</span>
+                  <span class="channel-row__protocol">{{ $t(`ThirdPartyLogin.${option.method}`) }}</span>
                 </div>
                 <div class="channel-row__meta">
                   <span>{{ $t(option.userSync.enabled ? 'PreProvision.exact' : 'PreProvision.manual') }}</span>
@@ -123,8 +123,9 @@
             />
             <a-table row-key="externalUserId" :data-source="results" :pagination="false" size="small" :columns="resultColumns">
               <template #bodyCell="{ column, record }">
-                <j-badge-status
+                <StatusTag
                   v-if="column.key === 'success'"
+                  :bordered="false"
                   :status="record.success ? 'success' : 'error'"
                   :text="$t(record.success ? 'PreProvision.success' : 'PreProvision.failure')"
                 />
@@ -224,12 +225,12 @@
         <a-button :disabled="saving" @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
         <j-permission-button
           type="primary"
-          has-permission="system/User:add"
+          :has-permission="THIRD_PARTY_PERMISSION.userAdd"
           :loading="saving"
           :disabled="saving || importing || !manualItems.length"
           @click="submitManual"
         >
-          {{ $t(manualMode === 'bind_existing' ? 'PreProvision.confirmBind' : 'PreProvision.confirmCreate') }}
+          {{ $t(manualMode === PRE_PROVISION_MODE.bindExisting ? 'PreProvision.confirmBind' : 'PreProvision.confirmCreate') }}
         </j-permission-button>
       </template>
       <template v-else>
@@ -237,7 +238,7 @@
         <a-button @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
         <j-permission-button
           type="primary"
-          has-permission="system/User:add"
+          :has-permission="THIRD_PARTY_PERMISSION.userAdd"
           :disabled="loading || !selected.length"
           @click="emit('confirm', selected)"
         >
@@ -250,9 +251,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { SelectOption, StatusTag } from '@jetlinks-web-core/components'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
@@ -273,6 +274,14 @@ import {
   type UserSyncSnapshotUser,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import { downloadFile } from '../../Department/directoryFiles'
+import {
+  ERROR_PREVIEW_LIMIT,
+  MAX_IMPORT_FILE_BYTES,
+  PRE_PROVISION_MODE,
+  THIRD_PARTY_PERMISSION,
+  THIRD_PARTY_ROUTE,
+  USER_SYNC_QUERY_MODE,
+} from '../../ThirdPartyLogin/constants'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
 import ManualBindAccountsPanel from '../components/ManualBindAccountsPanel.vue'
 import UserSyncManualTable from '../components/UserSyncManualTable.vue'
@@ -282,6 +291,7 @@ import {
   copyGrants,
   duplicateIds,
   emptyUser,
+  filterManageablePreProvisionAccounts,
   manualBindItems,
   manualCreateItems,
   mergeParsedCreateRows,
@@ -292,12 +302,14 @@ import {
   type Grants,
 } from '../preProvision'
 
+defineOptions({ name: 'ManualOrExactSyncDrawer' })
+
 const props = defineProps<{ channels: PreProvisionChannel[] }>()
 const emit = defineEmits<{ close: []; confirm: [users: UserSyncSnapshotUser[]]; synced: [keys: string[]] }>()
 const { t } = useI18n()
 const auth = useAuthStore()
 const menu = useMenuStore()
-const canConfigureLogin = computed(() => auth.hasPermission('system/ThirdPartyLogin:save'))
+const canConfigureLogin = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.save))
 const multiple = { multiple: true, maxTagCount: 3 }
 
 const channelId = ref<string>()
@@ -312,10 +324,10 @@ const drawerSubtitle = computed(() => {
   return t('PreProvision.manualBanner')
 })
 
-const manualMode = ref<PreProvisionImportMode>('bind_existing')
+const manualMode = ref<PreProvisionImportMode>(PRE_PROVISION_MODE.bindExisting)
 const manualModeOptions = computed(() => [
-  { value: 'bind_existing', label: t('PreProvision.manualBindTab') },
-  { value: 'create', label: t('PreProvision.manualCreateTab') },
+  { value: PRE_PROVISION_MODE.bindExisting, label: t('PreProvision.manualBindTab') },
+  { value: PRE_PROVISION_MODE.create, label: t('PreProvision.manualCreateTab') },
 ])
 
 // Manual bind existing accounts state
@@ -392,9 +404,9 @@ function goConfigure(id?: string) {
   if (saving.value) return
   emit('close')
   if (id) {
-    menu.jumpPage('system/ThirdPartyLogin/Save', { query: { id, tab: 'userSync' } })
+    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: { id, tab: 'userSync' } })
   } else {
-    menu.jumpPage('system/ThirdPartyLogin', {})
+    menu.jumpPage(THIRD_PARTY_ROUTE.list, {})
   }
 }
 
@@ -410,7 +422,7 @@ async function loadBindData() {
   accountsFailed.value = false
   try {
     const [accountList, bindings] = await Promise.all([
-      accounts.value.length ? Promise.resolve(accounts.value) : listPreProvisionAccounts(),
+      accounts.value.length ? Promise.resolve(accounts.value) : listPreProvisionAccounts().then(filterManageablePreProvisionAccounts),
       listChannelBindings(source.id),
     ])
     if (req !== bindLoadVersion) return
@@ -477,12 +489,12 @@ async function handleDownloadTemplate(format: PreProvisionSheetFormat) {
   if (!source || importing.value) return
   try {
     const blob = await downloadPreProvisionTemplate(source.id, format, manualMode.value)
-    const name = manualMode.value === 'create'
+    const name = manualMode.value === PRE_PROVISION_MODE.create
       ? `pre-provision-create-template.${format}`
       : `pre-provision-bind-template.${format}`
     downloadFile(blob, name)
   } catch {
-    message.error(t('PreProvision.downloadTemplateFailed'))
+    onlyMessage(t('PreProvision.downloadTemplateFailed'), 'error')
   }
 }
 
@@ -497,9 +509,9 @@ async function handleImportFile(file: File) {
   const source = channel.value
   const mode = manualMode.value
   if (!source || importing.value) return
-  if (mode === 'bind_existing' && (accountsLoading.value || accountsFailed.value)) return
-  if (!/\.(xlsx|csv)$/i.test(file.name) || !file.size || file.size > 5 * 1024 * 1024) {
-    message.error(t('PreProvision.invalidImportFile'))
+  if (mode === PRE_PROVISION_MODE.bindExisting && (accountsLoading.value || accountsFailed.value)) return
+  if (!/\.(xlsx|csv)$/i.test(file.name) || !file.size || file.size > MAX_IMPORT_FILE_BYTES) {
+    onlyMessage(t('PreProvision.invalidImportFile'), 'error')
     return
   }
   const req = ++importVersion
@@ -509,18 +521,18 @@ async function handleImportFile(file: File) {
     const parsed = await parsePreProvisionFile(source.id, file, mode)
     if (req !== importVersion || channel.value?.id !== source.id || manualMode.value !== mode) return
     if (!parsed.rows.length) {
-      message.warning(t('PreProvision.importEmpty'))
+      onlyMessage(t('PreProvision.importEmpty'), 'warning')
       return
     }
-    if (mode === 'bind_existing') {
+    if (mode === PRE_PROVISION_MODE.bindExisting) {
       const summary = applyParsedBindRows(parsed.rows, accounts.value, boundMap.value, bindInputs)
       const parts = [t('PreProvision.importBindMatched', { count: summary.matched })]
       if (summary.alreadyBound) parts.push(t('PreProvision.importAlreadyBound', { count: summary.alreadyBound }))
       if (summary.notFound.length) {
-        const preview = summary.notFound.slice(0, 3).join(t('PreProvision.listSeparator'))
+        const preview = summary.notFound.slice(0, ERROR_PREVIEW_LIMIT).join(t('PreProvision.listSeparator'))
         parts.push(t('PreProvision.importNotFound', {
           count: summary.notFound.length,
-          names: summary.notFound.length > 3 ? `${preview}...` : preview,
+          names: summary.notFound.length > ERROR_PREVIEW_LIMIT ? `${preview}...` : preview,
         }))
       }
       importNotice.value = parts.join(t('PreProvision.semicolonSeparator'))
@@ -531,7 +543,7 @@ async function handleImportFile(file: File) {
       importNotice.value = t('PreProvision.importCreateLoaded', { count: parsed.rows.length })
     }
   } catch {
-    if (req === importVersion) message.error(t('PreProvision.importParseFailed'))
+    if (req === importVersion) onlyMessage(t('PreProvision.importParseFailed'), 'error')
   } finally {
     if (req === importVersion) importing.value = false
   }
@@ -541,8 +553,8 @@ async function submitManual() {
   const source = channel.value
   const items = manualItems.value
   if (!source || saving.value || !items.length) return
-  if (!auth.hasPermission('system/User:add')) {
-    message.error(t('PreProvision.denied'))
+  if (!auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd)) {
+    onlyMessage(t('PreProvision.denied'), 'error')
     return
   }
   saving.value = true
@@ -605,7 +617,7 @@ async function lookup() {
   notice.value = ''
   try {
     const { data, total } = await queryUserSyncExternalUsers(source.id, {
-      keyword: term, pageIndex: 0, pageSize: 1, queryMode: 'exact_lookup', externalIdField: source.userSync.externalIdField,
+      keyword: term, pageIndex: 0, pageSize: 1, queryMode: USER_SYNC_QUERY_MODE.exactLookup, externalIdField: source.userSync.externalIdField,
     })
     if (request !== version) return
     const [user] = data
@@ -631,33 +643,33 @@ async function lookup() {
 .manual-sync-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4, 16px);
-  padding: var(--space-1, 4px) var(--space-2, 8px);
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-2);
 }
 
 .drawer-foot-hint {
   margin-right: auto;
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 
 .channel-bar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 }
 
 .channel-bar__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 }
 
 .field-label {
-  color: var(--ink-1, var(--text-color));
-  font-size: var(--fs-13, 13px);
+  color: var(--ink-1);
+  font-size: var(--fs-13);
   font-weight: 500;
 }
 
@@ -671,9 +683,9 @@ async function lookup() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--r-2, 8px);
-  border: 1px solid var(--border-color-split, var(--line));
-  background: var(--bg, #fff);
+  border-radius: var(--r-2);
+  border: 1px solid var(--line);
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -702,14 +714,14 @@ async function lookup() {
 .channel-picker {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
-  padding-top: var(--space-2, 8px);
-  border-top: 1px solid var(--border-color-split, var(--line));
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
 }
 
 .channel-picker__label {
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
+  font-size: var(--fs-12);
   font-weight: 500;
 }
 
@@ -721,14 +733,14 @@ async function lookup() {
 .channel-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3, 12px);
+  gap: var(--space-3);
   min-width: 0;
-  padding: 12px 10px;
-  border-bottom: 1px solid var(--border-color-split, var(--line));
-  border-radius: var(--r-2, 8px);
-  background: var(--bg, #fff);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg);
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--duration-fast) ease;
 
   &:last-child {
     border-bottom: 0;
@@ -739,7 +751,7 @@ async function lookup() {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--ink-1, var(--text-color));
+    outline: 2px solid var(--ink-1);
     outline-offset: -2px;
   }
 }
@@ -755,44 +767,36 @@ async function lookup() {
 .channel-row__title {
   display: flex;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .channel-row__name {
   min-width: 0;
-  color: var(--ink-1, var(--text-color));
-  font-size: var(--fs-14, 14px);
+  color: var(--ink-1);
+  font-size: var(--fs-14);
   font-weight: 500;
 }
 
 .channel-row__protocol {
   flex: none;
   color: var(--text-color-secondary);
-  font-size: 11px;
-  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-12);
+  font-family: var(--font-mono);
 }
 
 .channel-row__meta {
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
+  font-size: var(--fs-12);
   line-height: 1.5;
-}
-
-.exact-search {
-  :deep(.ant-input-search-button) {
-    background: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-    border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-    color: var(--shell-btn-primary-fg, #fff);
-  }
 }
 
 .section-block {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3, 12px);
-  padding-top: var(--space-3, 12px);
-  border-top: 1px solid var(--border-color-split, var(--line));
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .section-header,
@@ -801,22 +805,22 @@ async function lookup() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 }
 
 .mode-bar__actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 }
 
 .grants-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3, 12px);
-  padding: 10px 12px;
-  border-radius: var(--r-2, 8px);
-  background: var(--bg-hover, #f7f8fa);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--bg-hover);
 }
 
 .grants-field {
@@ -824,7 +828,7 @@ async function lookup() {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 
   > :deep(.directory-field) {
     flex: 1;
@@ -839,22 +843,22 @@ async function lookup() {
 .grants-field__label {
   flex: none;
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
+  font-size: var(--fs-12);
   white-space: nowrap;
 }
 
 .section-title {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2, 8px);
-  color: var(--ink-1, var(--text-color));
-  font-size: var(--fs-14, 14px);
+  gap: var(--space-2);
+  color: var(--ink-1);
+  font-size: var(--fs-14);
   font-weight: 600;
 }
 
 .section-count {
   color: var(--text-color-secondary);
-  font-size: var(--fs-12, 12px);
+  font-size: var(--fs-12);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 

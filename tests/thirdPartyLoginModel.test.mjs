@@ -103,12 +103,18 @@ test('protocol and authentication enums accept backend value objects and reject 
 })
 
 function loginHooks(applications, jumps = [], lifecycle = {}) {
+  const constantsSource = readFileSync(new URL('../views/system/ThirdPartyLogin/constants.ts', import.meta.url), 'utf8')
+  const constantsModule = {}
+  new Function('exports', ts.transpileModule(constantsSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(constantsModule)
   const imports = {
     vue: { computed, ref, onMounted() {}, onActivated() {}, onDeactivated() {}, ...lifecycle },
     '@authentication-manager-ui/api/system/thirdPartyUserSync': { listPreProvisionChannels: applications.listPreProvisionChannels ?? (async () => []) },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage: (...args) => jumps.push(args) }) },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
     '@authentication-manager-ui/api/system/thirdPartyLogin': { getSystemPaths: async () => ({ result: {} }), ...applications },
+    './constants': constantsModule,
     './model': model,
   }
   const source = readFileSync(new URL('../views/system/ThirdPartyLogin/useThirdPartyLogin.ts', import.meta.url), 'utf8')

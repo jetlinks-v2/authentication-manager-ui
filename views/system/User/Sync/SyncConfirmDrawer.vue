@@ -60,8 +60,9 @@
           </div>
           <a-table row-key="externalUserId" :data-source="group.results" :pagination="false" size="small" :columns="columns">
             <template #bodyCell="{ column, record }">
-              <j-badge-status
+              <StatusTag
                 v-if="column.key === 'success'"
+                :bordered="false"
                 :status="record.success ? 'success' : 'error'"
                 :text="$t(record.success ? 'PreProvision.success' : 'PreProvision.failure')"
               />
@@ -83,7 +84,7 @@
       </template>
       <template v-else>
         <a-button :disabled="saving" @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
-        <j-permission-button type="primary" has-permission="system/User:add" :disabled="!ready" :loading="saving" @click="submit">
+        <j-permission-button type="primary" :has-permission="THIRD_PARTY_PERMISSION.userAdd" :disabled="!ready" :loading="saving" @click="submit">
           {{ $t('PreProvision.submit') }}
         </j-permission-button>
       </template>
@@ -93,16 +94,20 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
+import { StatusTag } from '@jetlinks-web-core/components'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import {
   preProvisionExternalUsers, type UserSyncSnapshotUser, type PreProvisionChannel,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import { THIRD_PARTY_PERMISSION } from '../../ThirdPartyLogin/constants'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
 import PreProvisionAccounts from '../components/PreProvisionAccounts.vue'
 import { canSubmit, externalSyncAvailability, removeFromGroups, retryGroups, submitGroups, syncGroups } from '../preProvision'
+
+defineOptions({ name: 'SyncConfirmDrawer' })
 
 const props = defineProps<{ channels: PreProvisionChannel[]; users: UserSyncSnapshotUser[] }>()
 const emit = defineEmits<{ close: []; synced: [keys: string[]] }>()
@@ -126,8 +131,8 @@ const columns = computed(() => [
 
 async function submit() {
   if (saving.value || finished.value || !ready.value) return
-  if (!auth.hasPermission('system/User:add')) {
-    message.error(t('PreProvision.denied'))
+  if (!auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd)) {
+    onlyMessage(t('PreProvision.denied'), 'error')
     return
   }
   saving.value = true
@@ -178,17 +183,7 @@ function close() {
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-color-split, var(--line));
-
-  :deep(.ant-checkbox-checked .ant-checkbox-inner) {
-    background-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-    border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
-  }
-
-  :deep(.ant-checkbox-wrapper:hover .ant-checkbox-inner),
-  :deep(.ant-checkbox:hover .ant-checkbox-inner) {
-    border-color: var(--ink-1, var(--text-color));
-  }
+  border-bottom: 1px solid var(--line);
 }
 
 .sync-options-bar__checks {
@@ -201,7 +196,7 @@ function close() {
 .sync-option-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 
 .sync-option-help {
@@ -242,9 +237,9 @@ function close() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--r-1, 6px);
-  border: 1px solid var(--border-color-split, var(--line));
-  background: var(--bg, #fff);
+  border-radius: var(--r-2);
+  border: 1px solid var(--line);
+  background: var(--bg);
 
   img {
     width: 14px;
@@ -255,7 +250,7 @@ function close() {
 
 .channel-name {
   min-width: 0;
-  color: var(--ink-1, var(--text-color));
+  color: var(--ink-1);
   font-size: var(--fs-14);
   font-weight: 600;
 }

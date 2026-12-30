@@ -33,10 +33,11 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { message } from 'ant-design-vue'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { testUserSyncConnection } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import { THIRD_PARTY_PERMISSION, THIRD_PARTY_ROUTE } from '../constants'
 import { loginMethods, type LoginConfigDraft } from '../model'
 import { useLoginEditor } from '../useThirdPartyLogin'
 import ConfigForm from './ConfigForm.vue'
@@ -51,11 +52,11 @@ const { t } = useI18n()
 const { canSave, loading, error, editing, callbackBasePath, saving, load, reset, save } = useLoginEditor()
 const method = computed(() => loginMethods.find(value => value === route.query.method) || loginMethods[0])
 const initialTab = computed<ConfigTab>(() => route.query.tab === 'userSync' ? 'userSync' : 'sso')
-const canSyncUsers = computed(() => auth.hasPermission('system/User:add'))
+const canSyncUsers = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd))
 const editorKey = computed(() => `${route.query.id ?? ''}:${route.query.method ?? ''}`)
 const active = ref(true)
-const back = () => menu.jumpPage('system/ThirdPartyLogin', {})
-const goSyncUsers = () => menu.jumpPage('system/User/Sync', {})
+const back = () => menu.jumpPage(THIRD_PARTY_ROUTE.list, {})
+const goSyncUsers = () => menu.jumpPage(THIRD_PARTY_ROUTE.userSync, {})
 
 onActivated(() => { active.value = true })
 onDeactivated(() => { active.value = false })
@@ -68,10 +69,10 @@ watch([active, canSave, () => route.query.id], ([visible, permitted, id]) => {
 async function onSave(draft: LoginConfigDraft) {
   try {
     if (!await save(draft)) return
-    message.success(t('ThirdPartyLogin.saved'))
+    onlyMessage(t('ThirdPartyLogin.saved'))
     back()
   } catch {
-    message.error(t('ThirdPartyLogin.saveFailed'))
+    onlyMessage(t('ThirdPartyLogin.saveFailed'), 'error')
   }
 }
 </script>
