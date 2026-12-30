@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { request } from '@jetlinks-web/core'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
 import { flattenTree as flat, type SpaceDirectory, type SpaceRow } from './spaceDirectory'
 

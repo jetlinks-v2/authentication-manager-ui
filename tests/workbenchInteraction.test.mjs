@@ -15,9 +15,20 @@ const defaultMenus = ['iot-user-device-list', 'space/Situation', 'iot-user/devic
   'system/MessageNotification/Channels', 'knowledgeBase', 'patrol/config',
   'visualization/resource/template', 'rule-engine/Instance', 'algorithm-center']
 
+const cover = 'https://market.example/api/file/model.jpg?accessKey=sample'
+const modelCatalog = (sceneNames = ['电梯安全', '楼道安全']) => ({
+  items: [
+    { id: 'model-0', name: '杂物检测', industryLabels: ['通用', '养老'], sceneNames, cover },
+    { id: 'model-1', name: '明火检测', industryLabels: [], sceneNames: [], description: '识别园区内的烟火' },
+  ],
+  total: 12,
+  getSnapshot: () => ({ ready: true, scenes: sceneNames.map((name, id) => ({ id: String(id), name })), bindings: [] }),
+})
+
 async function mountWorkbench({
   menus = defaultMenus, write = true, market = true, visual = 0, pending = 0,
   hiddenBlocks = {}, overrides = {}, recent = [], project = { code: 'p' },
+  queryModels = async () => modelCatalog(), hasModelPicker = true,
 } = {}) {
   const jumps = []
   const calls = []
@@ -64,14 +75,9 @@ async function mountWorkbench({
       calls.push('device-template')
       return page(['温湿度传感器', '智能电表'].map((name, i) => ({ id: 'device-' + i, name })))
     },
-    fetchWorkbenchMarketplaceScenes: async () => {
-      calls.push('scene-template')
-      return page(['电梯安全', '园区消防'].map((name, i) => ({
-        id: 'scene-' + i, name, installed: i === 0, description: i ? '识别园区内的烟火' : '', algorithms: ['明火检测', '烟雾检测', '人员检测'],
-      })))
-    },
   }
   const slot = (_props, { slots }) => slots.default?.()
+  const ModelInstallModal = props => h('div', { class: 'test-model-picker', ...props })
   const stubs = {
     vue: { ...require('vue'), Transition: slot },
     '@authentication-manager-ui/api/workbench': {
@@ -81,6 +87,19 @@ async function mountWorkbench({
     '@jetlinks-web-core/api/commandSupports': {
       hasCommandSupport: async () => { calls.push('marketplace'); return market },
     },
+    '@jetlinks-web-core/utils/module-registry': {
+      moduleRegistry: { getResourceItem(module, type, name) {
+        assert.equal(module, 'jetlinks-ai-ui')
+        if (type === 'components' && name === 'ModelInstallModal' && hasModelPicker) return ModelInstallModal
+        if (type === 'apis' && name === 'queryWorkbenchModelCatalog' && queryModels) return async () => {
+          calls.push('model-catalog')
+          return queryModels()
+        }
+      } },
+    },
+    '@jetlinks-web-core/utils/request-context': { getApplicationAccessContext: () => ({ apiUrl: '/project-api' }) },
+    '@jetlinks-web/utils': {},
+    '@jetlinks-web/constants': { TOKEN_KEY_URL: 'token' },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => write }) },
@@ -92,7 +111,7 @@ async function mountWorkbench({
     },
     '@jetlinks-web-core/layout/runtime/subscribedModules': {
       listSubscribedAppMetas: () => [
-        { moduleName: 'fire-control-saas-ui', priority: 10, meta: { appId: 'fire-control', nameKey: 'fire.name', descKey: 'fire.desc', fallbackName: '智慧消防', accent: 'danger', sortIndex: 10 } },
+        { moduleName: 'fire-control-saas-ui', priority: 10, meta: { appId: 'fire-control', nameKey: 'fire.name', descKey: 'fire.desc', fallbackName: '智慧消防', accent: 'danger', sortIndex: 10, logoUrl: '/assets/fire.svg', icon: 'FireOutlined' } },
         { moduleName: 'jetlinks-smart-park-ui', priority: -100, meta: { appId: 'smart-park', nameKey: 'park.name', descKey: 'park.desc', fallbackName: '智慧园区', accent: 'info', sortIndex: 20 } },
         { moduleName: 'jetlinks-eldercare-ui', priority: -100, meta: { appId: 'eldercare', nameKey: 'elder.name', descKey: 'elder.desc', fallbackName: '智慧养老', accent: 'warning', sortIndex: 30 } },
         { moduleName: 'property-base-ui', priority: -100, meta: { appId: 'property-base', nameKey: 'prop.name', descKey: 'prop.desc', fallbackName: '智慧物业', accent: 'success', sortIndex: 40 } },
@@ -108,13 +127,13 @@ async function mountWorkbench({
     'vue-router': { useRoute: () => ({ fullPath: '/workbench' }) },
     '../services/workbenchData.service': { ...service, ...overrides },
     '@jetlinks-web/components': { AIcon: () => h('span') },
-    '@jetlinks-web-core/components': { AIcon: () => h('span') },
+    '@jetlinks-web-core/components': { AIcon: props => h('span', { 'data-icon': props.type }) },
     '@jetlinks-web-core/components/Echarts': ({ option }) => h('div', { class: 'test-trend-chart', option }),
     '@jetlinks-web-core/components/IconValue': { IconValueView: () => h('span') },
   }
   const load = createComponentLoader(stubs)
   for (const name of ['Card', 'Collapse', 'ListRow', 'StateView', 'MetricStrip', 'SpaceTreeIllustration',
-    'TemplateRail', 'TemplateStartCard', 'Hero', 'AlarmCard', 'ActivityCard', 'DeviceCard', 'SpaceCard', 'SetupCard',
+    'TemplateRail', 'ModelCatalog', 'TemplateStartCard', 'Hero', 'AlarmCard', 'ActivityCard', 'DeviceCard', 'SpaceCard', 'SetupCard',
     'SubscribedAppsCard', 'NoticesCard', 'QuickLinksCard', 'CustomizePanel']) {
     const file = 'Workbench' + name + '.vue'
     const component = load(workbenchFile('components/' + file))
@@ -124,6 +143,7 @@ async function mountWorkbench({
   const app = renderer.createApp(load(workbenchFile('index.vue')).default)
   app.use(createI18n({ legacy: false, locale: 'zh', messages: { zh } }))
   for (const name of ['a-tooltip', 'a-popover', 'a-skeleton', 'a-switch']) app.component(name, slot)
+  app.component('j-permission-button', (props, { slots }) => h('button', props, slots.default?.()))
   app.component('a-alert', (props, { slots }) => h('div', { class: 'test-alert', type: props.type }, [props.message, slots.action?.()]))
   app.component('a-button', (props, { slots }) => h('button', { onClick: props.onClick }, slots.default?.()))
   app.mount(root)
@@ -150,17 +170,30 @@ test('模板卡传递所选资源，折叠可恢复，设备卡不展示不可�
   const { app, jumps, byClass, calls } = await mountWorkbench()
   t.after(() => app.unmount())
   byClass('wb2-tpl-dev')[1].props.onClick()
-  assert.deepEqual(byClass('wb2-tpl-scene__desc').map(textContent), ['识别园区内的烟火'])
-  assert.deepEqual(byClass('wb2-tpl-scene__count').map(node => textContent(node).trim()), ['含 3 个算法', '含 3 个算法'])
-  assert.doesNotMatch(textContent(byClass('wb2-tpl-catalog')[0]), /明火检测|烟雾检测|人员检测/)
-  const actions = byClass('wb2-tpl-scene__ft').map(row => walk(row, node => node.props['aria-label'])[0])
-  assert.deepEqual(actions.map(node => textContent(node).trim()), ['配置算法', '使用'])
-  assert.deepEqual(actions.map(node => node.props['aria-label']), ['配置算法「电梯安全」', '使用「园区消防」'])
-  actions.forEach(action => action.props.onClick())
+  assert.deepEqual(byClass('wb2-tpl-model__description').map(textContent), ['识别园区内的烟火'])
+  assert.deepEqual(byClass('wb2-tpl-model__tags').map(textContent), ['通用养老'])
+  assert.deepEqual(byClass('wb2-tpl-model__joined').map(node => textContent(node).trim()), ['已加入 2 个场景包'])
+  assert.match(textContent(byClass('wb2-tpl-model')[1]), /未加入场景包/)
+  const actions = byClass('wb2-tpl-model__footer').map(row => walk(row, node => node.props['aria-label'])[0])
+  assert.deepEqual(actions.map(node => node.props['aria-label']), ['添加「杂物检测」', '添加「明火检测」'])
+  actions[1].props.onClick()
+  await flush()
+  const picker = byClass('test-model-picker')[0].props
+  assert.equal(picker.open, true)
+  assert.equal(picker.context.initialPackageId, 'model-1')
+  assert.equal(picker.context.selectInitialModel, true)
+  assert.equal(picker.context.canInstall(), true)
+  assert.deepEqual(picker.context.getSnapshot().scenes.map(scene => scene.name), ['电梯安全', '楼道安全'])
+  picker['onUpdate:open'](false)
+  await flush()
+  assert.equal(byClass('test-model-picker').length, 0)
+  const all = byClass('wb2-tpl-section__title').find(node => textContent(node).includes('算法模型'))
+  assert.match(textContent(all), /查看全部 12 个/)
+  all.props.onClick()
+  await flush()
+  assert.equal(byClass('test-model-picker')[0].props.context.initialPackageId, undefined)
   assert.deepEqual(jumps, [
     ['iot-user-device-list', { query: { type: 'device', action: 'create', templateId: 'device-1' } }],
-    ['machine-vision/VisualScene', { query: { templateId: 'scene-0' } }],
-    ['machine-vision/VisualScene', { query: { templateId: 'scene-1' } }],
   ])
   const toggle = walk(byClass('wb2-tpl-card')[0], node => node.props['aria-expanded'] !== undefined)[0]
   toggle.props.onClick()
@@ -216,8 +249,9 @@ test('告警趋势无数据时显示空态，隐藏或无告警权限时不发�
 })
 
 test('无市场仍显示快捷入口（不含应用模板），未配置时不误报无告警', async t => {
-  const { app, byClass } = await mountWorkbench({ market: false })
+  const { app, byClass, calls } = await mountWorkbench({ market: false })
   t.after(() => app.unmount())
+  assert.ok(!calls.includes('model-catalog'))
   assert.equal(byClass('wb2-tpl-pill').length, 4)
   assert.equal(byClass('wb2-tpl-more__label').length, 0)
   assert.equal(byClass('wb2-tpl-card')[0].children.some(node => textContent(node).includes('收起')), false)
@@ -231,8 +265,8 @@ test('只读时隐藏创建操作，实际告警状态取所有可见来源，�
     t.after(() => app.unmount())
     assert.ok(textContent(byClass('wb2-chip')[0]).includes(expected))
     assert.doesNotMatch(textContent(root), /新建空间|接入设备|配置告警|添加人员|配置算法/)
-    assert.equal(byClass('wb2-tpl-scene').length, 0)
-    assert.ok(!calls.includes('marketplace') && !calls.includes('device-template') && !calls.includes('scene-template'))
+    assert.equal(byClass('wb2-tpl-model').length, 0)
+    assert.ok(!calls.includes('marketplace') && !calls.includes('device-template') && !calls.includes('model-catalog'))
     assert.equal(byClass('wb2-step').length, 0)
   }
 })
@@ -335,7 +369,7 @@ test('配置查询失败不显示无告警，重试成功后重新判断，隐�
   assert.match(textContent(root), /没有待处理的告警/)
 })
 
-test('设备库单独失败时场景包仍可用，支持重试与隐藏后撤销', async t => {
+test('设备库单独失败时算法模型仍可用，支持重试与隐藏后撤销', async t => {
   let attempts = 0
   const { app, byClass, calls } = await mountWorkbench({
     overrides: {
@@ -346,12 +380,12 @@ test('设备库单独失败时场景包仍可用，支持重试与隐藏后撤�
     },
   })
   t.after(() => app.unmount())
-  assert.equal(byClass('wb2-tpl-scene').length, 2)
+  assert.equal(byClass('wb2-tpl-model').length, 2)
   assert.equal(byClass('wb2-tpl-dev').length, 0)
   walk(byClass('wb2-tpl-error')[0], node => node.type === 'button')[0].props.onClick()
   await flush()
   assert.equal(byClass('wb2-tpl-error').length, 0)
-  assert.equal(calls.filter(call => call === 'scene-template').length, 1)
+  assert.equal(calls.filter(call => call === 'model-catalog').length, 1)
   assert.equal(byClass('wb2-tpl-dev').length, 1)
   walk(byClass('wb2-tpl-card')[0], node => node.props.class === 'wb2-icon-btn')[0].props.onClick()
   await flush()
@@ -364,7 +398,7 @@ test('设备库单独失败时场景包仍可用，支持重试与隐藏后撤�
 test('已隐藏模板中心不查询模板，新建空间与查看空间分别落到表单和态势', async t => {
   const { app, root, calls, byClass, jumps } = await mountWorkbench({ hiddenBlocks: { templateStart: true } })
   t.after(() => app.unmount())
-  assert.ok(!calls.includes('device-template') && !calls.includes('scene-template'))
+  assert.ok(!calls.includes('device-template') && !calls.includes('model-catalog'))
   assert.equal(byClass('wb2-tpl-card').length, 0)
   walk(root, node => node.type === 'button' && textContent(node) === '新建空间')[0].props.onClick()
   byClass('wb2-card__title-link').find(node => textContent(node).includes('空间')).props.onClick()
@@ -381,7 +415,8 @@ test('Less 编译后保留具名容器和条件之间的空格，设备表可按
   assert.match(less, /@container workbench \(max-width: 985px\)\s*\{\s*\.wb2-layout\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/)
   assert.match(less, /\.wb2-tpl-dev\s*\{[^}]*flex: 1 0 min\(100%, 12\.25rem\);\s*max-width: min\(100%, 15rem\);/)
   assert.match(less, /\.wb2-tpl-dev__icon\s*\{[\s\S]*?\.icon-value-view\s*\{[^}]*width: 100% !important;/)
-  assert.match(less, /\.wb2-tpl-scene\s*\{[^}]*flex: 1 0 min\(100%, 16\.75rem\);\s*max-width: min\(100%, 25rem\);/)
+  assert.match(less, /\.wb2-tpl-model\s*\{[^}]*flex: 1 0 min\(100%, 18rem\);\s*max-width: min\(100%, 25rem\);/)
+  assert.match(less, /\.wb2-tpl-model__cover\s*\{[^}]*mask-image: linear-gradient\(to right, transparent, black/)
   const { css } = await require('less').render(less)
   assert.match(css, /@container workbench-device\s+\(max-width:\s*575px\)/)
   assert.match(css, /@container workbench\s+\(max-width:\s*985px\)/)
@@ -400,15 +435,9 @@ test('空项目仅在引导中展示空间示例，空间管理保留列表入�
   assert.deepEqual(jumps, [['space/Situation', { query: { view: 'management' } }]])
 })
 
-function loadDataService(post, queryAiScenesNoPaging) {
+function loadDataService(post) {
   const load = createComponentLoader({
     '@jetlinks-web/core': { request: { post } },
-    '@jetlinks-web-core/utils/module-registry': {
-      moduleRegistry: { getResourceItem: (module, type, name) => {
-        assert.deepEqual([module, type, name], ['jetlinks-ai-ui', 'apis', 'queryAiScenesNoPaging'])
-        return queryAiScenesNoPaging
-      } },
-    },
     '@jetlinks-web-core/api/account/center': {},
     '@jetlinks-web-core/api/system/menu': {
       getOwnMenuThree: async (data, scope, cfg) => post('/menu/user-own/tree', data, { scope, ...cfg }),
@@ -427,87 +456,153 @@ function loadDataService(post, queryAiScenesNoPaging) {
   return load(workbenchFile('services/workbenchData.service.ts'))
 }
 
-test('场景包按本项目安装绑定排序，首页之外只补齐准确的资源 ID，去重且保留目录总数', async () => {
-  const requests = []
-  const binding = (resourceId, dataId = 'local', type = 'AiTaskScene') => ({ type, resourceId, dataId })
-  const service = loadDataService(async (url, body) => {
-    requests.push([url, body])
-    if (url.endsWith('/installed')) return { result: [
-      binding('b'), binding('b'), binding('c'), binding('a', 'other'), binding('a', 'local', 'AiModel'),
-    ] }
-    if (url.endsWith('/_query')) return { result: { total: 4, data: [{ id: 'a', name: '同名' }, { id: 'b', name: '同名' }] } }
-    return { result: [{ id: 'x', name: '同名' }, { id: 'c' }, { id: 'c' }] }
-  }, async () => ({ result: [{ id: 'local' }, { id: 'local' }] }))
-  const page = await service.fetchWorkbenchMarketplaceScenes(false, 'zh')
-  assert.deepEqual(page.items.map(item => [item.id, item.installed]), [['b', true], ['c', true], ['a', false]])
-  assert.equal(page.total, 4)
-  assert.equal(page.hasMore, true)
-  assert.deepEqual(requests.slice(1), [
-    ['/marketplace/capabilities/AiTaskScene/installed', ['local']],
-    ['/marketplace/capabilities/version/_search', { type: 'AiTaskScene', paging: false, keyword: 'c' }],
-  ])
+test('缺少算法中心菜单或模型目录注册时只加载设备库', async t => {
+  for (const options of [{ menus: ['iot-user-device-list', 'machine-vision/VisualScene'] }, { queryModels: null }]) {
+    const { app, calls, byClass } = await mountWorkbench(options)
+    t.after(() => app.unmount())
+    assert.ok(!calls.includes('model-catalog'))
+    assert.equal(byClass('wb2-tpl-dev').length, 2)
+    assert.equal(byClass('wb2-tpl-model').length, 0)
+    assert.equal(byClass('wb2-tpl-error').length, 0)
+  }
 })
 
-test('私有化工作台重新进入时按当前项目重查安装状态，空项目跳过安装查询', async () => {
-  let scenes = []
-  let calls = 0
-  const service = loadDataService(async (url, body) => {
-    if (url.endsWith('/installed')) {
-      calls++
-      return { result: [{ type: 'AiTaskScene', resourceId: 'pack', dataId: body[0] }] }
-    }
-    assert.equal(url, '/marketplace/capabilities/version/_search')
-    return { result: [{ id: 'pack' }] }
-  }, async () => ({ result: scenes }))
-  const installed = async () => (await service.fetchWorkbenchMarketplaceScenes(true, 'zh')).items[0].installed
-  assert.equal(await installed(), false)
-  scenes = [{ id: 'project-a-scene' }]
-  assert.equal(await installed(), true)
-  scenes = []
-  assert.equal(await installed(), false)
-  assert.equal(calls, 1)
+async function openModelPicker(byClass) {
+  byClass('wb2-tpl-section__title').find(node => textContent(node).includes('算法模型')).props.onClick()
+  await flush()
+  return byClass('test-model-picker')[0]?.props.context
+}
+
+test('安装弹窗未注册时保留模型预览，禁用添加操作', async t => {
+  const { app, byClass } = await mountWorkbench({ hasModelPicker: false })
+  t.after(() => app.unmount())
+  const add = walk(byClass('wb2-tpl-model__footer')[0], node => node.props['aria-label'])[0]
+  assert.equal(add.props.disabled, true)
+  assert.equal(await openModelPicker(byClass), undefined)
 })
 
-test('切换项目后迟到的已用包不会覆盖新项目的使用入口', async t => {
+test('模型封面保留原地址，加载失败不占位，目录刷新后可重新加载', async t => {
+  const { app, byClass } = await mountWorkbench()
+  t.after(() => app.unmount())
+  const images = byClass('wb2-tpl-model__cover')
+  assert.equal(images.length, 1)
+  assert.equal(images[0].props.src, cover)
+  images[0].props.onError()
+  await flush()
+  assert.equal(byClass('wb2-tpl-model__cover').length, 0)
+  assert.equal(byClass('wb2-tpl-model__copy').length, 2)
+  const { refresh } = await openModelPicker(byClass)
+  await refresh()
+  await flush()
+  assert.deepEqual(byClass('wb2-tpl-model__cover').map(image => image.props.src), [cover])
+})
+
+test('安装后只刷新算法模型，刷新失败可重试并保留已有模型和设备库', async t => {
+  let attempts = 0
+  const { app, calls, byClass } = await mountWorkbench({
+    queryModels: async () => {
+      if (++attempts === 2) throw new Error('offline')
+      return modelCatalog(attempts === 1 ? [] : ['园区消防'])
+    },
+  })
+  t.after(() => app.unmount())
+  const { refresh } = await openModelPicker(byClass)
+  await assert.rejects(refresh(), /offline/)
+  assert.match(textContent(byClass('wb2-tpl-model')[0]), /未加入场景包/)
+  await refresh()
+  await flush()
+  assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 1 个场景包')
+  assert.equal(calls.filter(call => call === 'device-template').length, 1)
+  assert.equal(calls.filter(call => call === 'model-catalog').length, 3)
+})
+
+for (const devicesFirst of [true, false]) {
+  test(`设备库重试与安装刷新交错，${devicesFirst ? '设备库' : '模型'}先返回也保留最新计数`, async t => {
+    const devices = Promise.withResolvers()
+    const models = Promise.withResolvers()
+    let deviceCalls = 0
+    let modelCalls = 0
+    const { app, byClass } = await mountWorkbench({
+      overrides: { fetchWorkbenchMarketplaceDevices: async () => {
+        if (++deviceCalls === 1) throw new Error('offline')
+        return devices.promise
+      } },
+      queryModels: async () => ++modelCalls === 1 ? modelCatalog([]) : models.promise,
+    })
+    t.after(() => app.unmount())
+    const { refresh } = await openModelPicker(byClass)
+    const refreshing = refresh()
+    walk(byClass('wb2-tpl-error')[0], node => node.type === 'button')[0].props.onClick()
+    const finishDevices = () => devices.resolve({ items: [{ id: 'sensor', name: '传感器' }], total: 1, hasMore: false })
+    if (devicesFirst) finishDevices()
+    await flush()
+    models.resolve(modelCatalog(['新增场景包']))
+    await refreshing
+    if (!devicesFirst) finishDevices()
+    await flush()
+    assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 1 个场景包')
+    assert.equal(byClass('wb2-tpl-dev').length, 1)
+    assert.equal(byClass('wb2-tpl-error').length, 0)
+    assert.equal(modelCalls, 2)
+  })
+}
+
+test('连续模型刷新只接受最新结果，跨项目的旧刷新无效', async t => {
   const project = reactive({ code: 'first' })
-  const page = installed => ({ items: [{ id: 'same', name: '同一场景包', installed, algorithms: [] }], total: 1, hasMore: false })
+  const slow = Promise.withResolvers()
+  const previousProject = Promise.withResolvers()
+  const responses = [modelCatalog([]), slow.promise, modelCatalog(['最新']), previousProject.promise, modelCatalog([])]
+  const { app, byClass } = await mountWorkbench({ project, queryModels: async () => responses.shift() })
+  t.after(() => app.unmount())
+  const { refresh } = await openModelPicker(byClass)
+  const first = refresh()
+  await refresh()
+  slow.resolve(modelCatalog(['旧场景一', '旧场景二']))
+  await first
+  await flush()
+  assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 1 个场景包')
+  const pending = refresh()
+  project.code = 'second'
+  await flush()
+  previousProject.resolve(modelCatalog(['上一项目']))
+  await pending
+  await flush()
+  assert.match(textContent(byClass('wb2-tpl-model')[0]), /未加入场景包/)
+})
+
+test('切换项目后迟到的算法目录不会覆盖新项目的已加入状态', async t => {
+  const project = reactive({ code: 'first' })
   let finish
   const { app, byClass } = await mountWorkbench({
     project,
-    overrides: {
-      fetchWorkbenchMarketplaceScenes: async () => project.code === 'first'
-        ? new Promise(resolve => { finish = resolve })
-        : page(false),
-    },
+    queryModels: async () => project.code === 'first'
+      ? new Promise(resolve => { finish = resolve })
+      : modelCatalog([]),
   })
   t.after(() => app.unmount())
   project.code = 'second'
   await flush()
-  const label = () => walk(byClass('wb2-tpl-scene__ft')[0], node => node.props['aria-label'])[0].props['aria-label']
-  assert.equal(label(), '使用「同一场景包」')
-  finish(page(true))
+  assert.match(textContent(byClass('wb2-tpl-model')[0]), /未加入场景包/)
+  finish(modelCatalog(['上一项目']))
   await flush()
-  assert.equal(label(), '使用「同一场景包」')
+  assert.match(textContent(byClass('wb2-tpl-model')[0]), /未加入场景包/)
 })
 
-test('场景包绑定查询失败时保留设备库，重试后显示配置算法', async t => {
+test('模型目录查询失败时保留设备库，重试后恢复已加入状态', async t => {
   let attempts = 0
-  const service = loadDataService(async url => {
-    if (url.endsWith('/installed')) {
-      if (++attempts === 1) return { result: null }
-      return { result: [{ type: 'AiTaskScene', resourceId: 'pack', dataId: 'local' }] }
-    }
-    return { result: [{ id: 'pack', name: '园区消防' }] }
-  }, async () => ({ result: [{ id: 'local' }] }))
   const { app, byClass, calls } = await mountWorkbench({
-    overrides: { fetchWorkbenchMarketplaceScenes: service.fetchWorkbenchMarketplaceScenes },
+    queryModels: async () => {
+      if (++attempts === 1) throw new Error('offline')
+      return modelCatalog()
+    },
   })
   t.after(() => app.unmount())
   assert.equal(byClass('wb2-tpl-dev').length, 2)
-  assert.equal(byClass('wb2-tpl-scene').length, 0)
+  assert.equal(byClass('wb2-tpl-model').length, 0)
   walk(byClass('wb2-tpl-error')[0], node => node.type === 'button')[0].props.onClick()
   await flush()
-  assert.match(textContent(byClass('wb2-tpl-scene')[0]), /配置算法/)
+  assert.equal(byClass('wb2-tpl-error').length, 0)
+  assert.equal(textContent(byClass('wb2-tpl-model__joined')[0]).trim(), '已加入 2 个场景包')
   assert.equal(calls.filter(call => call === 'device-template').length, 1)
 })
 
@@ -589,6 +684,13 @@ test('已订阅应用挂件在 0 模块时不渲染，隐藏时不发请求，1-
     assert.equal(link.props.target, '_blank')
     assert.equal(link.props.rel, 'noopener noreferrer')
   }
+  const [logo] = walk(links[0], node => node.type === 'img')
+  assert.equal(logo.props.src, '/assets/fire.svg')
+  logo.props.onError()
+  await flush()
+  assert.equal(walk(links[0], node => node.type === 'img').length, 0)
+  assert.equal(walk(links[0], node => node.props['data-icon'] === 'FireOutlined').length, 1)
+  assert.equal(walk(links[1], node => node.props['data-icon'] === 'AppstoreOutlined').length, 1)
   assert.doesNotMatch(textContent(four.byClass('wb2-sub-apps')[0]), /fire-control|smart-park|eldercare|property-base/)
   const roleButton = walk(sideCol.children[0], node => node.type === 'button' && textContent(node).includes('角色管理'))[0]
   assert.ok(roleButton)
@@ -606,6 +708,7 @@ test('已订阅应用挂件在 0 模块时不渲染，隐藏时不发请求，1-
   const memberSide = member.byClass('wb2-col--side')[0]
   assert.equal(walk(memberSide.children[0], node => node.type === 'button' && textContent(node).includes('角色管理')).length, 0)
   assert.equal(member.byClass('wb2-sub-quick').length, 1)
+  assert.equal(member.byClass('wb2-sub-icon')[0].props.src, '/assets/fire.svg')
   assert.match(textContent(member.byClass('wb2-sub-quick')[0]), /消控室值守与巡检/)
 })
 

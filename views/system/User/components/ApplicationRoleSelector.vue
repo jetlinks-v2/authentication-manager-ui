@@ -28,24 +28,29 @@
         <template #tagRender="{ value, label, onClose }">
           <div class="ant-select-selection-item">
             <div class="ant-select-selection-item-content">{{ label }}</div>
-            <div
-              v-if="!disabled && !selection.extraRoleIds.has(value)"
+            <a-tooltip v-if="!disabled && !selection.extraRoleIds.has(value)"
+              :title="$t('Department.person.removeSelection', { name: label })">
+            <button type="button" :aria-label="$t('Department.person.removeSelection', { name: label })"
               class="ant-select-selection-item-remove"
               @click.stop="onClose"
             >
               <AIcon type="CloseOutlined" />
-            </div>
+            </button>
+            </a-tooltip>
           </div>
         </template>
       </a-tree-select>
     </div>
-    <j-permission-button
-      v-if="!disabled"
-      has-permission="system/Role:add"
-      @click="openRoleCreate"
-    >
-      <template #icon><AIcon type="PlusOutlined" /></template>
-    </j-permission-button>
+    <a-tooltip :title="$t('ProjectApplication.role.addTitle')">
+      <j-permission-button
+        :disabled="disabled"
+        :aria-label="$t('ProjectApplication.role.addTitle')"
+        has-permission="system/Role:add"
+        @click="openRoleCreate"
+      >
+        <template #icon><AIcon type="PlusOutlined" /></template>
+      </j-permission-button>
+    </a-tooltip>
   </div>
 </template>
 
@@ -119,7 +124,7 @@ watch(() => props.value, value => {
 
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .role-list-wrap {
   display: flex;
   width: 100%;
@@ -139,5 +144,10 @@ watch(() => props.value, value => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ant-select-selection-item-remove {
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 </style>

@@ -11,7 +11,7 @@ async function spaceDialog(t, parentId = '') {
   const requests = []
   const load = createDashboardLoader({
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web/utils': {},
+    '@jetlinks-web-core/utils': {},
     '@jetlinks-web/core': { request: { post: async (path, body) => {
       requests.push({ path, body })
       return { success: true }
@@ -90,7 +90,7 @@ test('overview stats use the unfiltered scope and discard responses from the pre
   const allowed = vue.ref(true)
   const page = total => ({ success: true, result: { total } })
   const load = createDashboardLoader({
-    '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: allowed }) },
+    '@jetlinks-web-core/hooks': { usePermission: () => ({ hasPerm: allowed }) },
     '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: code => code === 'device/Product' }) },
     '@authentication-manager-ui/api/system/person': {
       queryPersons: (scope, query, options) => new Promise(resolve => pending.push({ scope, query, options, resolve })),
@@ -136,7 +136,7 @@ test('overview stats use the unfiltered scope and discard responses from the pre
 })
 
 test('ownership totals include only authorized complete counts and preserve real zeros', () => {
-  const load = createDashboardLoader({ '@jetlinks-web/hooks': {}, '@jetlinks-web-core/store': {},
+  const load = createDashboardLoader({ '@jetlinks-web-core/hooks': {}, '@jetlinks-web-core/store': {},
     '@authentication-manager-ui/api/system/person': {}, '@authentication-manager-ui/api/system/positions': {},
     '@authentication-manager-ui/api/system/department': {}, '@jetlinks-web/core': {} })
   const { readDepartmentCount, sumOwnershipCounts } = load(moduleFile('useDepartmentOverview'))
@@ -170,7 +170,7 @@ test('space list and counts share the same requests and respect inherited owners
 })
 
 test('assignment filters use visible organization targets or explicit absence of an organization binding', () => {
-  const load = createDashboardLoader({ '@jetlinks-web/hooks': {}, '@jetlinks-web-core/store': {},
+  const load = createDashboardLoader({ '@jetlinks-web-core/hooks': {}, '@jetlinks-web-core/store': {},
     '@authentication-manager-ui/api/system/person': {}, '@authentication-manager-ui/api/system/positions': {},
     '@authentication-manager-ui/api/system/department': {}, '@jetlinks-web/core': {} })
   const { ownershipAssetTerm } = load(moduleFile('property/components/useAssetAssignment'))

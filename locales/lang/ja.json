@@ -212,7 +212,6 @@
         "alarmList": "アラーム一覧",
         "scene": "シーン連動",
         "roles": "ロール権限",
-        "overview": "データ概要",
         "messages": "メッセージセンター",
         "account": "アカウントセンター",
         "departments": "組織構成",
@@ -247,14 +246,16 @@
       "expand": "展開",
       "collapse": "折りたたむ",
       "deviceLibrary": "デバイスライブラリ",
-      "scenePack": "シーンパック",
-      "useTemplate": "使用",
-      "configureAlgorithms": "アルゴリズム設定",
-      "algorithmCount": "アルゴリズム {count} 件",
-      "unnamedAlgorithm": "名称未設定のアルゴリズム",
+      "models": "アルゴリズムモデル",
+      "viewAllModels": "すべて表示（{count} 件）",
+      "add": "追加",
+      "addNamedModel": "「{name}」を追加",
+      "joined": "シーンパック {count} 件に追加済み",
+      "notJoined": "シーンパック未追加",
+      "configureAlgorithms": "アルゴリズムを設定",
       "moreLabel": "その他のテンプレート",
       "summaryDevice": "デバイス {count}",
-      "summaryScene": "シーン {count}",
+      "summaryModels": "アルゴリズムモデル {count} 件",
       "scrollPrev": "左へスクロール",
       "scrollNext": "右へスクロール",
       "more": {
@@ -263,8 +264,6 @@
         "alarmRule": "アラームルール",
         "algorithmCenter": "アルゴリズム倉庫"
       },
-      "useNamedScene": "「{name}」を使用",
-      "configureNamedScene": "「{name}」のアルゴリズム設定",
       "loadFailed": "一部のテンプレートを読み込めませんでした"
     }
   },
@@ -4433,5 +4432,9 @@
   "Role.globalPermissions.groupSwitch": "権限グループ切替",
   "MenuSetting.appFilter.ariaLabel": "モジュール別にアプリメニューを絞り込む",
   "MenuSetting.appFilter.all": "すべて",
-  "MenuSetting.appFilter.ungrouped": "その他アプリ"
+  "MenuSetting.appFilter.ungrouped": "その他アプリ",
+  "SystemList.discardChanges": "保存していない変更を破棄しますか？",
+  "Department.organization.deviceAssets": "デバイス資産",
+  "Department.organization.productAssets": "製品資産",
+  "Department.organization.share": "共有"
 }

@@ -4,7 +4,7 @@
     :columns="columns"
     target="category-bind-modal"
     noMargin
-    @change="({filter}) => search(filter)"
+    @change="search($event.filter)"
   />
   <div style="height: 31.25rem">
     <j-pro-table ref="tableRef" :request="requestFun" :gridColumn="2" :gridColumns="[2]" :params="queryParams"
@@ -106,7 +106,7 @@ const props = defineProps<{
   }
 }>();
 const queryCount = ref(0);
-const queryParams = ref({});
+const queryParams = ref<{ terms?: unknown[] }>({});
 const columns = props.queryColumns.filter(
   (item) => item.dataIndex !== 'action',
 );
@@ -131,7 +131,7 @@ const getData = (params: object, parentId: string) =>
         resp.result as resultType;
       const ids = data.map((item) => item.id);
       // 资产权限排序: 查看/编辑/删除/共享
-      const idxMap = {
+      const idxMap: Record<string, number> = {
         read: 0,
         save: 1,
         delete: 2,

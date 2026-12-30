@@ -5,7 +5,7 @@
     target="category-bind-modal"
     ref="searchRef"
     noMargin
-    @change="({filter}) => search(filter)"
+    @change="search($event.filter)"
   />
   <div style="height: 31.25rem">
     <j-pro-table ref="tableRef" :request="requestFun" :gridColumn="2" :gridColumns="[2]" :params="queryParams"
@@ -14,7 +14,7 @@
       onSelect: onSelectChange,
       onSelectNone: cancelSelect,
       onSelectAll: selectAll,
-      getCheckboxProps: (record) => ({
+      getCheckboxProps: (record: { permissionList?: { value: string }[] }) => ({
         disabled: !(record.permissionList?.length && record.permissionList.find((item: any) => item.value === 'share'))
       }),
     }"
@@ -58,7 +58,7 @@
                 <!--                                        " :options="slotProps.permissionList" />-->
                 <CheckboxGroup :options="slotProps.permissionList"
                   :value="selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
-                  @change="(val) => onChange(val, slotProps)" />
+                  @change="(val) => onChange(val.map(String), slotProps)" />
               </div>
             </a-col>
           </a-row>
@@ -71,7 +71,7 @@
         <!--                    <a-checkbox-group v-model:value="slotProps.selectPermissions" :options="slotProps.permissionList" />-->
         <CheckboxGroup :options="slotProps.permissionList"
           :value="selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
-          @change="(val) => onChange(val, slotProps)" />
+          @change="(val) => onChange(val.map(String), slotProps)" />
       </div>
     </template>
     <template #state="slotProps">
@@ -104,7 +104,7 @@ import type { ConditionFilterExpose } from '@jetlinks-web-core/components/Condit
 import CheckboxGroup from '@jetlinks-web-core/components/CheckboxGroup/index.vue'
 import { systemImg } from '@authentication-manager-ui/assets/index'
 import dayjs from 'dayjs';
-import { onlyMessage } from '@jetlinks-web/utils';
+import { onlyMessage } from '@jetlinks-web-core/utils';
 
 const { t: $t } = useI18n();
 const props = defineProps<{
@@ -182,7 +182,7 @@ const getData = (params: object, parentId: string) =>
         resp.result as resultType;
       const ids = data.map((item) => item.id);
       // 资产权限排序: 查看/编辑/删除/共享
-      const idxMap = {
+      const idxMap: Record<string, number> = {
         read: 0,
         save: 1,
         delete: 2,
@@ -328,7 +328,7 @@ const selectAll = (selected: boolean, _selectedRows: any, changeRows: any) => {
   }
 }
 
-const search = (e) => {
+const search = (e: Record<string, unknown>) => {
   queryParams.value = e;
 }
 

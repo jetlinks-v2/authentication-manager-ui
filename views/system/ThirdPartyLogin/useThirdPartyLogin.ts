@@ -1,4 +1,4 @@
-import { computed, onActivated, onDeactivated, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
@@ -38,8 +38,10 @@ export function useThirdPartyLogin() {
   const records = ref<LoginConfig[]>([])
   const selectedMethod = ref<MethodFilter>('all')
   const filterTerms = ref<ConditionFilterTerm[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
+  const loaded = ref(false)
   const error = ref(false)
+  let listRequest = 0
 
   const visibleRecords = computed(() => filterConfigs(records.value, selectedMethod.value, filterTerms.value))
   const countFor = (method: MethodFilter) => method === 'all'
@@ -48,19 +50,24 @@ export function useThirdPartyLogin() {
 
   /** 从应用管理读取并筛选当前后端已支持的第三方 SSO 应用。 */
   async function loadRecords() {
+    const request = ++listRequest
     loading.value = true
     error.value = false
     try {
       const response = await queryThirdPartyApplications()
+      if (request !== listRequest) return
+      if (response.success === false) throw new Error()
       records.value = response.result.data
         .filter(isSupportedApplication)
         .map(item => fromApplication(item))
         .filter((item): item is LoginConfig => Boolean(item))
+      loaded.value = true
     } catch (reason) {
+      if (request !== listRequest) return
       error.value = true
       throw reason
     } finally {
-      loading.value = false
+      if (request === listRequest) loading.value = false
     }
   }
 
@@ -78,7 +85,8 @@ export function useThirdPartyLogin() {
   /** 删除应用后重新读取列表，避免保留服务端已失效的数据。 */
   async function remove(record: LoginConfig) {
     if (!canDelete.value || record.enabled) return false
-    await deleteThirdPartyApplication(record.id)
+    const response = await deleteThirdPartyApplication(record.id)
+    if (response.success === false) throw new Error()
     await loadRecords()
     return true
   }
@@ -86,7 +94,8 @@ export function useThirdPartyLogin() {
   /** 启停直接复用应用管理的 state 局部更新语义。 */
   async function updateEnabled(id: string, enabled: boolean) {
     if (!canSave.value) return false
-    await updateThirdPartyApplicationState(id, enabled ? 'enabled' : 'disabled')
+    const response = await updateThirdPartyApplicationState(id, enabled ? 'enabled' : 'disabled')
+    if (response.success === false || response.result === false) throw new Error()
     await loadRecords()
     return true
   }
@@ -94,14 +103,20 @@ export function useThirdPartyLogin() {
   const refresh = () => loadRecords().catch(() => undefined)
   let reentering = false
   onMounted(refresh)
-  onDeactivated(() => { reentering = true })
+  onDeactivated(() => {
+    reentering = true
+    listRequest++
+  })
   onActivated(() => {
     if (reentering) void refresh()
+  })
+  onBeforeUnmount?.(() => {
+    listRequest++
   })
 
   return {
     permission, canSave, canDelete,
-    records, selectedMethod, filterTerms, visibleRecords, loading, error,
+    records, selectedMethod, filterTerms, visibleRecords, loading, loaded, error,
     countFor, loadRecords, openCreate, openEdit, remove, updateEnabled,
   }
 }

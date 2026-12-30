@@ -1,4 +1,5 @@
 import { h, type Component, type VNode } from 'vue'
+import { theme } from 'ant-design-vue'
 import {
   FileTextOutlined,
   NotificationOutlined,
@@ -34,14 +35,14 @@ const BULLETIN_TYPE_ICON_COMPONENTS: Record<string, Component> = {
 }
 
 export const BULLETIN_TYPE_COLORS: Record<string, string> = {
-  default: 'var(--jet-theme-primary)',
-  maintenance: '#fa8c16',
-  incident: '#f5222d',
-  release: '#1677ff',
-  campaign: 'var(--jet-theme-primary)',
-  security: '#722ed1',
-  policy: '#52c41a',
-  emergency: '#f5222d',
+  default: 'var(--primary-color)',
+  maintenance: 'var(--warning)',
+  incident: 'var(--danger)',
+  release: theme.defaultSeed.colorInfo,
+  campaign: 'var(--primary-color)',
+  security: 'var(--primary-color)',
+  policy: 'var(--success)',
+  emergency: 'var(--danger)',
 }
 
 export const resolveBulletinTypeColor = (type?: unknown): string => {

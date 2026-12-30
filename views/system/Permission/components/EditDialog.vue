@@ -12,9 +12,11 @@
   <a-modal v-bind="$attrs"
     open
     :title="dialogTitle"
-    :width="1000"
+    width="min(960px, calc(100vw - 48px))"
+    :mask-closable="false"
+    :body-style="{ maxHeight: 'calc(100dvh - 16rem)', overflowY: 'auto', overscrollBehavior: 'contain' }"
     @ok="confirm"
-    @cancel="emits('close')"
+    @cancel="!loading && emits('close')"
     :confirmLoading="loading"
     class="edit-dialog-container"
   >
@@ -35,7 +37,7 @@
         <a-input
           v-model:value="modelRef.id"
           :placeholder="$t('components.EditDialog.859823-0') + '(ID)'"
-          :disabled="props.data.id"
+          :disabled="Boolean(props.data.id)"
         />
       </a-form-item>
       <a-form-item
@@ -78,7 +80,7 @@
               <AIcon type="DeleteOutlined" />
             </a-button>
           </template>
-          <template v-else>
+          <template v-else-if="typeof column.key === 'string'">
             <a-form-item
               :name="['actions', index, column.key]"
               :rules="[
@@ -98,7 +100,7 @@
         </template>
       </a-table>
     </a-form>
-    <EmptyCreateButton />
+    <EmptyCreateButton v-if="modelRef.actions.length" />
   </a-modal>
 </template>
 
@@ -110,8 +112,10 @@ import {
   editPermission_api,
   addPermission_api,
 } from '@authentication-manager-ui/api/system/permission'
-import { useRequest } from '@jetlinks-web/hooks'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { cloneDeep } from 'lodash-es'
+import { usePermission } from '@jetlinks-web-core/hooks'
+import type { PermissionItem } from '../typings'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { editColumns, defaultAction } from '../util'
 import { useI18n } from 'vue-i18n';
 
@@ -120,12 +124,8 @@ defineOptions({ name: 'EditDialog' })
 const { t: $t } = useI18n();
 const emits = defineEmits(['save', 'close'])
 
-const props = defineProps({
-  data: {
-    type: Object as PropType<any>,
-    default: () => {},
-  },
-})
+const props = defineProps<{ data: Partial<PermissionItem> }>()
+const { hasPerm } = usePermission(computed(() => props.data.id ? 'system/Permission:update' : 'system/Permission:add'))
 
 const dialogTitle = computed(() => (props.data.id ? $t('components.EditDialog.859823-8') : $t('components.EditDialog.859823-9')))
 
@@ -133,9 +133,9 @@ const dialogTitle = computed(() => (props.data.id ? $t('components.EditDialog.85
 const formRef = ref<any>()
 
 const modelRef = reactive({
-  name: '',
-  id: '',
-  actions: [...defaultAction],
+  name: props.data.name ?? '',
+  id: props.data.id ?? '',
+  actions: cloneDeep(props.data.id ? props.data.actions ?? [] : defaultAction.value),
 })
 
 // 校验标识是否可用
@@ -145,9 +145,9 @@ const idCheck = async (_rule: any, id: string): Promise<any> => {
   else if (props.data.id && props.data.id === modelRef.id)
     return Promise.resolve()
   else {
-    const resp: any = await checkId_api({ id }).catch(e => e)
+    const resp = await checkId_api({ id }).catch((error: unknown) => error) as { success?: boolean; response?: { data?: { message?: string } } }
     if (resp.success) return Promise.resolve()
-    else return Promise.reject(resp.response.data.message)
+    else return Promise.reject(resp?.response?.data?.message || $t('components.ThirdMenu.045501-24'))
   }
 }
 
@@ -165,38 +165,28 @@ const clickAdd = () => {
   })
 }
 
-// 保存数据
-const { loading, run } = useRequest(
-  props.data?.id ? editPermission_api : addPermission_api,
-  {
-    immediate: false,
-    onSuccess(res) {
-      if (res.success) {
-        onlyMessage($t('components.EditDialog.859823-10'))
-        emits('save')
-      }
-    },
-  },
-)
-
-const confirm = () => {
-  formRef.value?.validate().then(() => {
-    const params = {
+const loading = ref(false)
+async function confirm() {
+  if (!formRef.value || loading.value || !hasPerm.value) return
+  loading.value = true
+  try {
+    const valid = await formRef.value.validate().then(() => true, () => false)
+    if (!valid || !hasPerm.value) return
+    const save = props.data.id ? editPermission_api : addPermission_api
+    const response = await save({
       ...props.data,
       ...modelRef,
-      actions: modelRef.actions.filter((item: any) => item.action && item.name),
-    }
-    run(params)
-  })
+      actions: modelRef.actions.filter(item => item.action && item.name),
+    })
+    if (!response.success) throw response
+    onlyMessage($t('components.EditDialog.859823-10'))
+    emits('save')
+  } catch {
+    onlyMessage($t('components.ThirdMenu.045501-24'), 'error')
+  } finally {
+    loading.value = false
+  }
 }
-
-// 初始化
-watchEffect(() => {
-  Object.assign(modelRef, props.data)
-  modelRef.actions = props.data?.id
-    ? [...props.data.actions]
-    : [...defaultAction]
-})
 
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>

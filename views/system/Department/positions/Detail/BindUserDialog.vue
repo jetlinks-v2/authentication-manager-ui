@@ -1,6 +1,6 @@
 <template>
-  <a-modal open :title="$t('user.index.252066-0')" :confirmLoading="loading" :width="1000" @ok="confirm" @cancel="emits('update:visible', false)">
-    <ConditionFilter style="margin: 0; padding: 0;" :columns="columns" type="simple" @change="({ filter }) => queryParams = { ...filter }" />
+  <a-modal :maskClosable="false" open :title="$t('user.index.252066-0')" :confirmLoading="loading" width="min(960px, calc(100vw - 48px))" @ok="confirm" @cancel="emits('update:visible', false)">
+    <ConditionFilter style="margin: 0; padding: 0;" :columns="columns" type="simple" @change="queryParams = $event.filter" />
 
     <div style="height: 28.125rem;">
       <j-pro-table
@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { getUser, bindUser } from '@authentication-manager-ui/api/system/positions';
-import { onlyMessage } from '@jetlinks-web/utils';
+import { onlyMessage } from '@jetlinks-web-core/utils';
 import { useI18n } from 'vue-i18n';
 
 defineOptions({ name: 'PositionsAddUser' })
@@ -90,11 +90,12 @@ const getUserList = (oParams: any) => {
 };
 
 const confirm = () => {
+  if (loading.value) return
   if (selectedRowKeys.value.length < 1) {
     onlyMessage($t('components.AddUserDialog.659587-3'), 'error');
   } else {
     loading.value = true
-    bindUser(props.orgId, props.positionId, selectedRowKeys.value).then((resp) => {
+    bindUser(props.orgId, props.positionId, selectedRowKeys.value).then((resp: { success: boolean }) => {
       if (resp.success) {
         onlyMessage($t('components.AddUserDialog.659587-4'));
         emits('refresh');

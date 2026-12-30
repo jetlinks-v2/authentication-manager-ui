@@ -18,7 +18,7 @@ defineEmits<{
 }
 
 .announcement-i18n-trigger {
-  color: var(--jet-theme-primary);
+  color: var(--primary-color);
   cursor: pointer;
 }
 </style>

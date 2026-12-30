@@ -1,5 +1,6 @@
 <template>
-  <ContentPanel v-if="canView" fill :background="false" :padding="0">
+  <a-alert v-if="accessMessage" type="warning" show-icon :message="accessMessage" />
+  <ContentPanel v-else fill :background="false" :padding="0">
     <a-alert v-if="positionsFailed" type="error" show-icon :message="t('Department.person.configFailed')" />
     <a-alert v-if="typesFailed" type="error" show-icon :message="t('Department.person.typesLoadFailed')">
       <template #action>
@@ -19,10 +20,11 @@
       row-key="id"
       :columns="columns.filter(column => !hiddenColumns.includes(column.key))"
       :row-selection="{ selectedRowKeys: selectedIds, onChange: selectRows, preserveSelectedRowKeys: true }"
-      :request="queryPersons"
+      :body-style="{ padding: 0, background: 'transparent' }"
+      :request="requestPage"
       :default-params="defaultQuery"
       :params="params"
-      @request-error="loadFailed = true"
+      @request-error="loadError = true"
     >
       <template #headerLeftRender>
         <div class="department-person__toolbar">
@@ -35,24 +37,24 @@
             :placeholder="t('Department.organization.memberSearch')"
             @change="search"
           />
-          <a-radio-group v-model:value="employment" class="department-person__status" @change="rememberEmployment">
-            <a-radio-button v-for="status in employmentStates" :key="status" :value="status">
-              <span class="department-person__dot" :class="`is-${status}`" aria-hidden="true" />
-              {{ t(`Department.organization.${status}`) }}
-              <span v-if="employmentCounts?.[status] !== undefined" class="department-person__count">{{ employmentCounts[status] }}</span>
-            </a-radio-button>
-          </a-radio-group>
+          <a-segmented v-model:value="employment" :options="employmentOptions" @change="rememberEmployment">
+            <template #label="{ payload }">
+              <span class="department-person__dot" :class="'is-' + payload.status" aria-hidden="true" />
+              {{ payload.label }}
+              <span v-if="payload.count !== undefined" class="department-person__count">{{ payload.count }}</span>
+            </template>
+          </a-segmented>
           </div>
           <div class="department-person__actions">
-          <j-permission-button v-if="canSave" type="primary" :has-permission="personPermissions.save"
+          <j-permission-button type="primary" :has-permission="personPermissions.save"
             @click="newPerson">
             <AIcon type="PlusOutlined" />
             {{ t('Department.person.add') }}
           </j-permission-button>
-          <j-permission-button v-if="!positionId && canSave" :has-permission="personPermissions.save" @click="importOpen = true">
+          <j-permission-button v-if="!positionId" :has-permission="personPermissions.save" @click="importOpen = true">
             <AIcon type="ImportOutlined" /> {{ t('Department.organization.importPeople') }}
           </j-permission-button>
-          <PersonExportButton v-if="canView" :scope="{ orgId, positionId, organizationIds, unassigned, departed: employment === 'departed' }"
+          <PersonExportButton :scope="{ orgId, positionId, organizationIds, unassigned, departed: employment === 'departed' }"
             :query="{ ...defaultQuery, ...params }" :selected-ids="selectedIds" />
           <a-popover trigger="click" placement="bottomRight">
             <a-button :aria-label="t('Department.organization.columns')" :title="t('Department.organization.columns')">
@@ -63,7 +65,7 @@
                 :options="columnOptions" @change="selectColumns" />
             </template>
           </a-popover>
-          <j-permission-button v-if="canSave && positionId" :has-permission="personPermissions.save"
+          <j-permission-button v-if="positionId" :has-permission="personPermissions.save"
             @click="transferOpen = true">{{ t('Department.person.transfer') }}</j-permission-button>
           </div>
         </div>
@@ -83,13 +85,13 @@
       <template #organizations="person">
         <PersonTags v-if="person.organizations?.length" :items="person.organizations" />
         <span v-else>{{ t(person.organizationAssigned ? 'Department.organization.hiddenOrganization' : 'Department.organization.unassigned') }}
-          <a-button v-if="unassigned && canSave" type="link" size="small" @click="editPerson(person)">
+          <j-permission-button v-if="unassigned" :has-permission="personPermissions.save" type="link" size="small" @click="editPerson(person)">
             {{ t('Department.organization.assign') }}
-          </a-button>
+          </j-permission-button>
         </span>
       </template>
       <template #qualificationCount="person">
-        <a-button v-if="person.qualificationCount && personDetailRoute && canView" type="link" size="small" @click="openQualifications(person.id)">
+        <a-button v-if="person.qualificationCount && personDetailRoute" type="link" size="small" @click="openQualifications(person.id)">
           {{ t('Department.organization.certificates', { count: person.qualificationCount }) }}
         </a-button>
         <span v-else>-</span>
@@ -113,8 +115,10 @@
         <span v-else>-</span>
       </template>
       <template #emptyText>
-        <CloudEmpty v-if="!loadFailed" :search="params.terms" :search-name="t('Department.person.tab')"
-          :description="t('Department.person.empty')" />
+        <div>
+          <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="params.terms" :search-name="t('Department.person.tab')"
+            :description="t('Department.person.empty')" />
+        </div>
       </template>
       <template #action="person">
         <TableActions>
@@ -125,28 +129,29 @@
               <template #icon><AIcon type="SafetyCertificateOutlined" /></template>
             </j-permission-button>
           </TableActionsItem>
-          <TableActionsItem v-if="canSave" common>
+          <TableActionsItem common>
             <j-permission-button type="link" size="small" :has-permission="personPermissions.save"
               :tooltip="{ title: t('Department.person.edit') }" :aria-label="t('Department.person.edit')"
               :loading="loadingEditorId === person.id" @click="editPerson(person)">
               <template #icon><AIcon type="EditOutlined" /></template>
             </j-permission-button>
           </TableActionsItem>
-          <TableActionsItem v-if="canViewUsers" common>
+          <TableActionsItem>
             <j-permission-button type="link" size="small" :has-permission="viewUserPermissions"
               :tooltip="{ title: t('Department.person.users') }" :aria-label="t('Department.person.users')"
               @click="userTarget = person">
               <template #icon><AIcon type="LinkOutlined" /></template>
+              {{ t('Department.person.users') }}
             </j-permission-button>
           </TableActionsItem>
-          <TableActionsItem v-if="canSave">
+          <TableActionsItem>
             <j-permission-button type="link" size="small" :has-permission="personPermissions.save"
               :pop-confirm="{ title: t(person.departed ? 'Department.organization.restore' : 'Department.organization.depart'),
                 content: t('Department.organization.employmentImpact'), onConfirm: () => updateEmployment(person, !person.departed) }">
               {{ t(person.departed ? 'Department.organization.restore' : 'Department.organization.depart') }}
             </j-permission-button>
           </TableActionsItem>
-          <TableActionsItem v-if="canDelete && person.departed" common>
+          <TableActionsItem v-if="person.departed" separated :close-on-click="false">
             <j-permission-button type="link" size="small" danger :has-permission="personPermissions.delete"
               :tooltip="{ title: t('Department.person.delete') }" :aria-label="t('Department.person.delete')"
               :loading="deletingId === person.id" :disabled="Boolean(deletingId)"
@@ -157,24 +162,25 @@
                 onConfirm: () => removePerson(person),
               }">
               <template #icon><AIcon type="DeleteOutlined" /></template>
+              {{ t('Department.person.delete') }}
             </j-permission-button>
           </TableActionsItem>
         </TableActions>
       </template>
     </j-pro-table>
-    <PersonForm v-if="editor && canSave" :person="editor.person" :context="{ orgId, positionId, positions }"
+    <PersonForm v-if="editor" :person="editor.person" :context="{ orgId, positionId, positions }"
       :types="personTypes" :types-loading="typesLoading"
       @close="editor = undefined" @saved="handleSaved" @position-created="emit('positionCreated')" />
-    <PersonTransfer v-if="transferOpen && canSave && positionId" :scope="{ orgId, positionId }"
+    <PersonTransfer v-if="transferOpen && positionId" :scope="{ orgId, positionId }"
       @close="transferOpen = false" @saved="onTransferred" />
-    <PersonUsersDrawer v-if="userTarget && canViewUsers" :key="userTarget.id" :person="userTarget"
+    <PersonUsersDrawer v-if="userTarget" :key="userTarget.id" :person="userTarget"
       @close="userTarget = undefined" @changed="refresh" />
-    <DirectoryImportDialog v-if="importOpen && canSave" kind="person" @close="importOpen = false" @saved="handleSaved" />
+    <DirectoryImportDialog v-if="importOpen" kind="person" @close="importOpen = false" @saved="handleSaved" />
   </ContentPanel>
-  <CloudEmpty v-else :description="t(canView ? 'Department.person.chooseOrganization' : 'Department.person.noPermission')" />
 </template>
 
 <script setup lang="ts">
+import { useDepartmentTable } from '../hooks/useDepartmentTable'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { personPositionIds, personPositionName, type PersonRecord } from '@authentication-manager-ui/api/system/person'
 import PersonForm from './PersonForm.vue'
@@ -205,12 +211,20 @@ const personDetailRoute = computed(() => {
 const transferOpen = ref(false)
 const importOpen = ref(false)
 const {
-  t, viewUserPermissions, canView, canSave, canDelete, canViewUsers, editor, userTarget,
+  t, viewUserPermissions, canView, canSave, editor, userTarget,
   deletingId, loadingEditorId, newPerson, editPerson, removePerson,
   table, params, loadFailed, defaultQuery, columns, positions, positionsFailed, queryPersons, search, refresh, onSaved,
   personTypes, typesFailed, typesLoading, loadTypes, employment, updateEmployment,
   hiddenColumns, selectedIds, changeEmployment,
 } = useDepartmentPeople(props, () => emit('changed'), readEmployment(route.query))
+const accessMessage = computed(() => canView.value ? undefined : t('Department.person.noPermission'))
+const employmentOptions = computed(() => employmentStates.map(status => ({
+  value: status,
+  payload: { status, label: t('Department.organization.' + status), count: props.employmentCounts?.[status] },
+})))
+watch(canSave, allowed => {
+  if (!allowed) importOpen.value = transferOpen.value = false
+})
 const columnOptions = computed(() => columns.value.filter(col => col.key !== 'name' && col.key !== 'action')
   .map(col => ({ label: col.title, value: col.key })))
 
@@ -266,9 +280,10 @@ function onTransferred() {
   transferOpen.value = false
   refresh()
 }
+const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(queryPersons, loadFailed)
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .department-person__toolbar,
 .department-person__filters,
 .department-person__actions { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
@@ -286,25 +301,6 @@ function onTransferred() {
   gap: .375rem;
   margin-inline-start: auto;
 }
-.department-person__status {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 1.25rem;
-  background: var(--ant-fill-color-quaternary, #f0f1f3);
-}
-.department-person__status :deep(.ant-radio-button-wrapper) {
-  border: 0;
-  border-radius: 1rem;
-  padding-inline: .625rem;
-  background: transparent;
-}
-.department-person__status :deep(.ant-radio-button-wrapper::before) { display: none; }
-.department-person__status :deep(.ant-radio-button-wrapper-checked) {
-  background: var(--ant-component-background, #fff);
-  color: var(--ant-text-color, #17212b);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
-  font-weight: 600;
-}
 .department-person__dot {
   display: inline-block;
   width: .375rem;
@@ -312,10 +308,10 @@ function onTransferred() {
   margin-inline-end: .125rem;
   border-radius: 50%;
   vertical-align: .12em;
-  background: var(--ant-border-color-base, #bfc4cd);
+  background: var(--line-strong);
 }
-.department-person__dot.is-active { background: var(--ant-success-color, #19a64a); }
-.department-person__count { color: var(--ant-text-color-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.department-person__dot.is-active { background: var(--success); }
+.department-person__count { color: var(--text-color-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
 .department-person__identity,
 .department-person__positions {
   display: flex;
@@ -337,7 +333,7 @@ function onTransferred() {
 }
 small {
   display: block;
-  color: var(--ant-text-color-secondary);
+  color: var(--text-color-secondary);
 }
 .department-person__accounts {
   display: inline-flex;

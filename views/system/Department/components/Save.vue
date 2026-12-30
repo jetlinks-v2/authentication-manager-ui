@@ -55,12 +55,11 @@
 <script setup lang="ts">
 import { cloneDeep } from 'lodash-es'
 import { addDepartment_api, updateDepartment_api } from '@authentication-manager-ui/api/system/department'
-import { onlyMessage } from '@jetlinks-web/utils'
-import { useRequest } from '@jetlinks-web/hooks'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { FormType, TreeType } from '../typings';
 import { filterTree, findItemById } from '../util';
 import { useI18n } from 'vue-i18n';
-import { usePermission } from '@jetlinks-web/hooks'
+import { usePermission } from '@jetlinks-web-core/hooks'
 import OrganizationInformation from '../information/index.vue'
 
 const { t: $t } = useI18n();
@@ -68,7 +67,7 @@ const emits = defineEmits(['save', 'close'])
 const props = withDefaults(defineProps<{ treeData?: TreeType[]; data?: Partial<FormType> }>(), { treeData: () => [], data: () => ({}) })
 const extensionForm = ref<InstanceType<typeof OrganizationInformation>>()
 const { hasPerm: canWrite } = usePermission(computed(() => `system/Department:${props.data.id ? 'update' : 'add'}`))
-async function close() { if (await extensionForm.value?.beforeLeave()) emits('close') }
+async function close() { if (!loading.value && await extensionForm.value?.beforeLeave()) emits('close') }
 // 弹窗相关
 const title = ref<string>('')
 // 表单相关
@@ -79,27 +78,24 @@ const formModel = reactive({
 })
 
 // 保存数据
-const { loading, run } = useRequest(
-  props.data.id ? updateDepartment_api : addDepartment_api,
-  {
-    immediate: false,
-    onSuccess(res) {
-      if (res.success) {
-        onlyMessage($t('components.Save.069696-7'))
-        emits('save', res.result.id)
-      }
-    },
-  },
-)
-// 确认保存
-const confirm = () => {
-  formRef.value
-    ?.validate()
-    .then((_data: any) => {
-      const extensionPatch = extensionForm.value?.collect()
-      if (!extensionPatch) return
-      run(props.data.id ? { id: props.data.id, ..._data, ...extensionPatch } : { ..._data, ...extensionPatch })
-    })
+const loading = ref(false)
+const confirm = async () => {
+  if (loading.value || !canWrite.value || !formRef.value) return
+  loading.value = true
+  try {
+    const fields = await formRef.value.validate().catch(() => undefined)
+    const patch = extensionForm.value?.collect()
+    if (!fields || !patch || !canWrite.value) return
+    const response = props.data.id
+      ? await updateDepartment_api({ id: props.data.id, ...fields, ...patch })
+      : await addDepartment_api({ ...fields, ...patch })
+    if (response?.success) {
+      onlyMessage($t('components.Save.069696-7'))
+      emits('save', response.result.id)
+    }
+  } finally {
+    loading.value = false
+  }
 }
 
 // 顺序选择

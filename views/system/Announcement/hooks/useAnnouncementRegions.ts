@@ -8,18 +8,22 @@ import {
 export function useAnnouncementRegions() {
   const options = ref<AnnouncementRegionOption[]>([])
   const loading = ref(false)
+  const failed = ref(false)
   let loaded = false
 
   const load = async () => {
     if (loaded || loading.value) return
     loading.value = true
+    failed.value = false
     try {
       options.value = await queryAnnouncementRegions()
       loaded = true
+    } catch {
+      failed.value = true
     } finally {
       loading.value = false
     }
   }
 
-  return { options, loading, load }
+  return { options, loading, failed, load }
 }

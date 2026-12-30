@@ -14,7 +14,8 @@ const boundaries = {
     export const request = Object.fromEntries(['get', 'post', 'put'].map(method => [method, (url, data, config) => {
       http.calls.push({ method, url, data, config }); return http.handler(method, url);
     }]));`,
-  '@jetlinks-web/utils': 'export const notices = []; export const onlyMessage = (...args) => notices.push(args);',
+  '@jetlinks-web-core/utils': 'export const notices = []; export const onlyMessage = (...args) => notices.push(args);',
+  '@jetlinks-web/utils': 'export { notices, onlyMessage } from "@jetlinks-web-core/utils";',
   'vue-i18n': 'export const useI18n = () => ({ t: key => key });',
   'vue-router': `import { reactive } from 'vue'; export const route = reactive({ params: { id: 'role-1' } }); export const useRoute = () => route; export const useRouter = () => ({});`,
   '@authentication-manager-ui/components/ApplicationRolePermissions/useApplicationRolePermissions': `import { ref } from 'vue';

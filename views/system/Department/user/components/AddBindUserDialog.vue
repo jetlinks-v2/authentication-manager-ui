@@ -1,5 +1,5 @@
 <template>
-  <a-modal
+  <a-modal :maskClosable="false"
     :title="$t('components.AddBindUserDialog.811389-0')"
     :width="900"
     open
@@ -7,7 +7,7 @@
     @ok="confirm"
     @cancel="emits('close')"
   >
-    <ConditionFilter style="padding: 0" type="simple" :columns="bindUserColumns" target="category" @change="({filter}) => onSearch(filter)" />
+    <ConditionFilter style="padding: 0" type="simple" :columns="bindUserColumns" target="category" @change="onSearch($event.filter)" />
     <div class="table" style="height: 28.125rem">
       <j-pro-table
         ref="tableRef"
@@ -33,8 +33,8 @@
 
 <script setup lang="ts">
 import { bindUser_api } from '@authentication-manager-ui/api/system/department'
-import { useRequest } from '@jetlinks-web/hooks'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { useRequest } from '@jetlinks-web-core/hooks'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { bindUserColumns, requestFun } from '../../util'
 import { useI18n } from 'vue-i18n';
 

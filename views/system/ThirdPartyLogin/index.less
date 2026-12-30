@@ -18,10 +18,10 @@
 
   :deep(.quick-filter-sidebar__title) {
     flex: 0 0 auto;
-    color: var(--jet-theme-text-title);
+    color: var(--text-color);
     font-size: var(--fs-18);
     font-weight: 600;
-    line-height: var(--lh-24);
+    line-height: var(--lh-snug);
   }
 
   :deep(.quick-filter-sidebar__section-header) {
@@ -41,16 +41,26 @@
   min-width: 0;
 }
 
-.method-option :deep(.anticon) { font-size: 1.125rem; }
-.method-option img { width: 1.125rem; height: 1.125rem; object-fit: contain; flex: 0 0 auto; }
-.method-count { flex: 0 0 auto; color: var(--ink-4); }
-.third-party-page .method-icon { width: 1.125rem; height: 1.125rem; margin-inline-end: var(--space-2); object-fit: contain; }
+.method-option :deep(.anticon) {
+    font-size: 1.125rem;
+}
+.method-option img {
+    width: 1.125rem;
+    height: 1.125rem;
+    object-fit: contain;
+    flex: 0 0 auto;
+}
+.method-count {
+    flex: 0 0 auto;
+    color: var(--text-color-secondary);
+}
 
 .config-panel {
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .config-toolbar {
@@ -60,13 +70,33 @@
   margin-bottom: var(--space-4);
 }
 
-.config-search { flex: 0 1 28rem; max-width: 28rem; min-width: 0; }
-.config-actions { flex: 0 1 auto; max-width: 100%; margin-inline-start: auto; }
-.config-table .ant-table { overflow-x: auto; }
-.entry-name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.entry-copy { display: flex; flex-direction: column; min-width: 0; }
-.entry-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry-copy strong { color: var(--ink-1); font-weight: 500; }
-.entry-sync-tag { cursor: pointer; }
-.identifier { display: inline-block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
-.flag-label { margin-left: var(--space-2); color: var(--ink-3); font-size: var(--fs-12); white-space: nowrap; }
+.entry-name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+}
+.entry-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.entry-copy strong {
+    color: var(--text-color);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.entry-sync-tag {
+    cursor: pointer;
+}
+
+.identifier {
+    display: inline-block;
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+}

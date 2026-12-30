@@ -56,23 +56,70 @@ const searchUrl = () => {
     if (props.record.url?.trim()) emit('search', { column: 'url', value: props.record.url });
 };
 </script>
-<style scoped>
-.access-log-cell { min-width: 0; }
-.primary-line { min-height: 1.5rem; color: var(--ink-1); }
-.secondary-line { margin-top: 0.375rem; color: var(--ink-3); font-size: var(--fs-12); }
-.mono { font-family: var(--font-mono, monospace); }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+<style scoped lang="less">
+.access-log-cell {
+    min-width: 0;
+}
+.primary-line {
+    min-height: 1.5rem;
+    color: var(--text-color);
+}
+.secondary-line {
+    margin-top: 0.375rem;
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+}
+.mono {
+    font-family: var(--font-mono, monospace);
+}
+.ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .request-line {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     width: 100%;
 }
-.request-path { min-width: 0; flex: 0 1 auto; user-select: text; }
-.http-method { flex-shrink: 0; margin: 0; font-family: var(--font-mono, monospace); font-weight: 600; }
-.request-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.625rem; }
-.duration { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
-.operation-line { display: flex; align-items: center; gap: 0.5rem; }
-.operation-line > .ellipsis { min-width: 0; }
-.username { flex-shrink: 0; max-width: 8rem; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-path {
+    min-width: 0;
+    flex: 0 1 auto;
+    user-select: text;
+}
+.http-method {
+    flex-shrink: 0;
+    margin: 0;
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+}
+.request-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
+}
+.duration {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+.operation-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.operation-line > .ellipsis {
+    min-width: 0;
+}
+.username {
+    flex-shrink: 0;
+    max-width: 8rem;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 </style>

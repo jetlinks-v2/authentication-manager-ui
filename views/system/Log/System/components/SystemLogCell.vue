@@ -42,14 +42,49 @@ defineEmits<{ (event: 'view', mouseEvent: MouseEvent): void }>();
 const { t: $t } = useI18n();
 const summary = computed(() => getSystemLogSummary(props.record));
 </script>
-<style scoped>
-.system-log-cell { min-width: 0; }
-.primary-line { min-height: 1.5rem; color: var(--ink-1); }
-.secondary-line { margin-top: 0.375rem; color: var(--ink-3); font-size: var(--fs-12); }
-.mono { font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.log-line { display: flex; align-items: flex-start; gap: 0.5rem; }
-.log-message { min-width: 0; flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; user-select: text; }
-.exception-line { display: flex; align-items: center; gap: 0.375rem; }
-.exception-line > .anticon { flex-shrink: 0; }
+<style scoped lang="less">
+.system-log-cell {
+    min-width: 0;
+}
+.primary-line {
+    min-height: 1.5rem;
+    color: var(--text-color);
+}
+.secondary-line {
+    margin-top: 0.375rem;
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+}
+.mono {
+    font-family: var(--font-mono, monospace);
+    font-variant-numeric: tabular-nums;
+}
+.ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.log-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+.log-message {
+    min-width: 0;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+.exception-line {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+.exception-line > .anticon {
+    flex-shrink: 0;
+}
 </style>

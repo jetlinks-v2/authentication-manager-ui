@@ -1,5 +1,5 @@
 <template>
-    <a-modal class="add-device-or-product-dialog-container" :title="$t('components.AddDeviceOrProductDialog.314014-0')" :width="1440" :maskClosable="false" @ok="confirm"
+    <a-modal class="add-device-or-product-dialog-container" :title="$t('components.AddDeviceOrProductDialog.314014-0')" width="min(960px, calc(100vw - 48px))" :maskClosable="false" @ok="confirm"
         :confirmLoading="loading" @cancel="cancel" open>
         <h5 class="row">
             <AIcon type="ExclamationCircleOutlined" style="margin-right: 0.375rem" />
@@ -20,14 +20,14 @@
             type="simple"
             :columns="searchColumns"
             target="category-bind-modal"
-            @change="({filter}) => search(filter)"
+            @change="search($event.filter)"
         /> -->
         <ConditionFilter
             type="simple"
             :columns="searchColumns"
             target="category-bind-modal"
             noMargin
-            @change="({filter}) => search(filter)"
+            @change="search($event.filter)"
         />
         <j-pro-table
             ref="tableRef"
@@ -40,7 +40,7 @@
                 onSelect: table.onSelectChange,
                 onSelectNone: table.cancelSelect,
                 onSelectAll: selectAll,
-                getCheckboxProps: (record) => ({
+                getCheckboxProps: (record: { permissionList?: { value: string }[] }) => ({
                   disabled: !(record.permissionList?.length && record.permissionList.find((item: any) => item.value === 'share'))
                 }),
             }"
@@ -91,8 +91,8 @@
 <!--                                        " :options="slotProps.permissionList" />-->
                                   <CheckboxGroup
                                       :options="slotProps.permissionList"
-                                      :value="table.selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
-                                      @change="(val) => onChange(val, slotProps)"
+                                      :value="table.selectedRows.find((i: { id: string }) => i.id === slotProps.id)?.selectPermissions || []"
+                                      @change="(val) => onChange(val.map(String), slotProps)"
                                   />
                                 </div>
                             </a-col>
@@ -106,8 +106,8 @@
 <!--                    <a-checkbox-group v-model:value="slotProps.selectPermissions" :options="slotProps.permissionList" />-->
                   <CheckboxGroup
                       :options="slotProps.permissionList"
-                      :value="table.selectedRows.find(i => i.id === slotProps.id)?.selectPermissions || []"
-                      @change="(val) => onChange(val, slotProps)"
+                      :value="table.selectedRows.find((i: { id: string }) => i.id === slotProps.id)?.selectPermissions || []"
+                      @change="(val) => onChange(val.map(String), slotProps)"
                   />
                 </div>
             </template>
@@ -343,7 +343,7 @@ const table: any = {
                     resp.result as resultType;
                 const ids = data.map((item) => item.id);
                 // 资产权限排序: 查看/编辑/删除/共享
-                const idxMap = {
+                const idxMap: Record<string, number> = {
                     read: 0,
                     save: 1,
                     delete: 2,
@@ -514,7 +514,7 @@ const search = (query: any) => {
     h5 {
         padding: 0.75rem;
         padding-left: 1.5rem;
-        background-color: #f6f6f6;
+        background-color: var(--bg-hover);
         font-size: var(--fs-14);
     }
 

@@ -9,6 +9,7 @@ export interface WorkbenchSubscribedAppItem {
   desc: string
   href: string
   accent: SubscribedAppAccent
+  logoUrl?: string
   icon?: string
   iconSvg?: SubscribedAppIconSvg
 }
@@ -182,14 +183,21 @@ export interface WorkbenchMarketplaceDeviceItem {
   icon?: string
 }
 
-export interface WorkbenchMarketplaceSceneItem {
+export interface WorkbenchMarketplaceModelItem {
   id: string
   name: string
+  cover?: string
   description?: string
-  algorithms: string[]
+  industryLabels: string[]
+  sceneNames: string[]
 }
 
-export type WorkbenchScenePackage = WorkbenchMarketplaceSceneItem & { installed: boolean }
+export interface WorkbenchModelCatalog {
+  items: WorkbenchMarketplaceModelItem[]
+  total: number
+  /** 场景与绑定快照由 AI 模块提供并消费，工作台仅透传。 */
+  getSnapshot: () => object
+}
 
 export interface WorkbenchTemplateCatalogPage<T> {
   items: T[]
@@ -199,7 +207,7 @@ export interface WorkbenchTemplateCatalogPage<T> {
 
 export interface WorkbenchTemplateCatalogSummary {
   devices: WorkbenchTemplateCatalogPage<WorkbenchMarketplaceDeviceItem>
-  scenes: WorkbenchTemplateCatalogPage<WorkbenchScenePackage>
+  models?: WorkbenchModelCatalog
 }
 
 export interface WorkbenchTemplateExtraLink {

@@ -20,24 +20,27 @@
 
   <a-modal
     v-model:open="detailOpen"
-    :width="1000"
+    width="min(960px, calc(100vw - 48px))"
     :title="detailTitle"
     :footer="null"
   >
-    <a-spin :spinning="detailLoading">
-      <AnnouncementDetail
-        v-if="detailRecord"
-        v-model:locale="detailLocale"
-        :record="detailRecord"
-      />
-    </a-spin>
+    <a-skeleton v-if="detailLoading" active :paragraph="{ rows: 6 }" />
+    <a-alert v-else-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+      <template #action><a-button size="small" @click="retryDetail">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
+    <CloudEmpty v-else-if="unavailable" :description="$t('Announcement.notification.unavailable')" />
+    <AnnouncementDetail
+      v-else-if="detailRecord"
+      v-model:locale="detailLocale"
+      :record="detailRecord"
+    />
   </a-modal>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import AnnouncementDetail from './components/AnnouncementDetail.vue'
 import AnnouncementEditorDialog from './components/AnnouncementEditorDialog.vue'
 import ManagementView from './components/ManagementView.vue'
@@ -45,6 +48,7 @@ import { resolveAnnouncementText } from './announcementI18n'
 import {
   deleteAnnouncement,
   getAnnouncement,
+  isAnnouncementUnavailable,
   publishAnnouncement as publishAnnouncementApi,
   saveAnnouncement as saveAnnouncementApi,
   withdrawAnnouncement as withdrawAnnouncementApi,
@@ -61,6 +65,9 @@ const savingAction = ref<'draft' | 'publish'>()
 const detailOpen = ref(false)
 const detailRecord = ref<AnnouncementRecord>()
 const detailLoading = ref(false)
+const loadError = ref(false)
+const unavailable = ref(false)
+let detailRequestSequence = 0
 const detailLocale = ref('zh')
 
 const detailTitle = computed(() => {
@@ -85,15 +92,27 @@ function openEdit(record: AnnouncementRecord) {
 
 /** 详情重新读取后端，确保展示发布/撤回后的最新正文。 */
 async function openDetail(record: AnnouncementRecord) {
+  const sequence = ++detailRequestSequence
   detailRecord.value = record
   detailLocale.value = currentViewLocale()
   detailOpen.value = true
   detailLoading.value = true
+  loadError.value = false
+  unavailable.value = false
   try {
-    detailRecord.value = await getAnnouncement(record.id)
+    const result = await getAnnouncement(record.id)
+    if (sequence === detailRequestSequence) detailRecord.value = result
+  } catch (error) {
+    if (sequence !== detailRequestSequence) return
+    unavailable.value = isAnnouncementUnavailable(error)
+    loadError.value = !unavailable.value
   } finally {
-    detailLoading.value = false
+    if (sequence === detailRequestSequence) detailLoading.value = false
   }
+}
+
+function retryDetail() {
+  if (detailRecord.value) void openDetail(detailRecord.value)
 }
 
 async function saveAnnouncement(draft: AnnouncementDraft) {

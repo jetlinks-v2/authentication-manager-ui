@@ -1,76 +1,59 @@
 <template>
-  <ContentPanel fill class="announcement-list-filter-panel">
-    <div class="announcement-list-filter">
-      <a-input-search
-        v-model:value="keyword"
-        allow-clear
-        class="announcement-list-filter__keyword"
-        :placeholder="$t('Announcement.search.keywordPlaceholder')"
-        @search="submitFilters"
-      />
-      <a-select
+  <ResponsiveToolbar>
+    <template #leading>
+      <a-segmented
         v-model:value="state"
-        class="announcement-list-filter__state"
         :options="stateOptions"
+        :aria-label="$t('Announcement.column.state')"
         @change="submitFilters"
       />
-      <a-button @click="resetFilters">
-        {{ $t('Announcement.action.reset') }}
-      </a-button>
-    </div>
-  </ContentPanel>
+    </template>
+    <template #search>
+      <ConditionFilter
+        :fields="fields"
+        :common-fields="['keyword']"
+        :placeholder="$t('Announcement.search.keywordPlaceholder')"
+        @change="handleSearch"
+      />
+    </template>
+    <template #actions><slot name="actions" /></template>
+  </ResponsiveToolbar>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ContentPanel } from '@jetlinks-web-core/components'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
+import ConditionFilter, { type ConditionFieldSchema, type ConditionFilterChangePayload } from '@jetlinks-web-core/components/ConditionFilter'
 import type { AnnouncementState } from '../types'
 
+defineOptions({ name: 'AnnouncementListFilters' })
+
 type StateFilter = 'all' | AnnouncementState
-
+type Terms = ConditionFilterChangePayload['filter']['terms']
 const emit = defineEmits<{
-  (event: 'change', filter: { keyword: string; state: StateFilter }): void
+  (event: 'change', filter: { terms: Terms; state: StateFilter }): void
 }>()
-
 const { t: $t } = useI18n()
-const keyword = ref('')
 const state = ref<StateFilter>('all')
+const terms = ref<Terms>([])
+const fields = computed<ConditionFieldSchema[]>(() => [{
+  title: $t('Announcement.search.keywordPlaceholder'),
+  dataIndex: 'keyword',
+  search: { type: 'string', termTypeOptions: ['like'] },
+}])
 const stateOptions = computed(() => [
   { value: 'all', label: $t('Announcement.search.allStatus') },
   { value: 'published', label: $t('Announcement.status.published') },
   { value: 'unpublished', label: $t('Announcement.status.unpublished') },
 ])
 
-function submitFilters() {
-  emit('change', { keyword: keyword.value.trim(), state: state.value })
-}
-
-function resetFilters() {
-  keyword.value = ''
-  state.value = 'all'
+function handleSearch({ filter }: ConditionFilterChangePayload) {
+  terms.value = filter.terms
   submitFilters()
 }
+
+function submitFilters() {
+  emit('change', { terms: terms.value, state: state.value })
+}
 </script>
-
-<style scoped lang="less">
-.announcement-list-filter-panel {
-  overflow: visible;
-  flex: 0 0 auto;
-}
-
-.announcement-list-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.announcement-list-filter__keyword {
-  width: 20rem;
-}
-
-.announcement-list-filter__state {
-  width: 11rem;
-}
-</style>

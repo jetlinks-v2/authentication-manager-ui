@@ -1,6 +1,6 @@
 import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage, randomString } from '@jetlinks-web/utils'
+import { onlyMessage, randomString } from '@jetlinks-web-core/utils'
 import { queryRoleGroup, saveRoleGroup, deleteRoleGroup } from '@authentication-manager-ui/api/system/role'
 import { buildRoleNavigation, roleScopeKey, sortRoleGroups } from '../roleScope'
 import type { RoleGroup, RoleNavigationNode, RoleScope } from '../roleScope'
@@ -9,7 +9,7 @@ import type { RoleGroup, RoleNavigationNode, RoleScope } from '../roleScope'
 export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: RoleScope) => void) {
   const { t } = useI18n()
   const groups = ref<RoleGroup[]>([])
-  const groupLoading = ref(false)
+  const groupLoading = ref(true)
   const groupError = ref(false)
   const searchValue = ref('')
   const expandedKeys = ref<string[]>(['global_role'])
@@ -25,6 +25,7 @@ export function useRoleNavigation(props: { scope: RoleScope }, select: (scope: R
   const canCreateGroup = computed(() => props.scope.kind !== 'application')
   const searchPlaceholder = computed(() => t('RoleLeft.index.507330-0'))
   const treeData = computed(() => {
+    if (groupLoading.value && !groups.value.length) return []
     const nodes = buildRoleNavigation(groups.value, [], searchValue.value, {
       global: t('RoleLeft.index.507330-5'), applications: t('ProjectApplication.role.title'),
     })

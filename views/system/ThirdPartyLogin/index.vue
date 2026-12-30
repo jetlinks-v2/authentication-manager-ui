@@ -1,9 +1,15 @@
 <template>
+  <createAction.define>
+    <j-permission-button :hasPermission="permission + ':save'" type="primary" @click="openCreate">
+      <template #icon><AIcon type="PlusOutlined" /></template>
+      {{ $t('ThirdPartyLogin.add') }}
+    </j-permission-button>
+  </createAction.define>
   <j-page-container>
     <FullPage transparentBackground>
       <div class="third-party-login-page">
-        <EqualHeightColumns class="config-layout" left-width="15rem" right-width="1fr">
-          <template #left>
+        <ResponsiveSplitter class="config-layout" :panel-title="$t('ThirdPartyLogin.loginTypes')" :default-size="240" :min="208" :max="320" :end-min="620">
+          <template #start>
             <QuickFilterSidebar
               class="method-sidebar"
               :title="$t('ThirdPartyLogin.loginTypes')"
@@ -16,40 +22,43 @@
                   <img v-else :src="methodIcons[item.value as LoginMethod]" alt="" />
                   <span>{{ item.label }}</span>
                 </span>
-                <span class="method-count">{{ item.meta }}</span>
+                <SkeletonText v-if="loading && !loaded" :width="18" :height="12" />
+                <span v-else class="method-count">{{ loaded ? item.meta : '—' }}</span>
               </template>
             </QuickFilterSidebar>
           </template>
-          <template #right>
+          <template #end>
             <section class="config-panel">
-              <a-flex class="config-toolbar" :gap="16" align="center" wrap="wrap">
-                <ConditionFilter
-                  v-model="filterTerms"
-                  class="config-search"
-                  :fields="filterFields"
-                  :common-fields="['keyword']"
-                  :placeholder="$t('ThirdPartyLogin.searchPlaceholder')"
-                />
-                <a-space class="config-actions">
-                  <j-permission-button :hasPermission="permission + ':save'" type="primary" @click="openCreate">
-                    <template #icon><AIcon type="PlusOutlined" /></template>
-                    {{ $t('ThirdPartyLogin.add') }}
-                  </j-permission-button>
-                </a-space>
-              </a-flex>
-
-              <a-spin :spinning="loading">
-                <a-result v-if="error" status="error" :title="$t('ThirdPartyLogin.loadFailed')">
-                  <template #extra>
-                    <a-button type="primary" @click="retryLoad">{{ $t('ThirdPartyLogin.retry') }}</a-button>
-                  </template>
-                </a-result>
-
+              <ResponsiveToolbar class="config-toolbar" :stack-below="0">
+                <template #search>
+                  <ConditionFilter
+                    v-model="filterTerms"
+                    :fields="filterFields"
+                    :common-fields="['keyword']"
+                    :placeholder="$t('ThirdPartyLogin.searchPlaceholder')"
+                    @update:model-value="page = 1"
+                  />
+                </template>
+                <template #actions>
+                  <createAction.reuse />
+                  <a-button :loading="loading" :aria-label="$t('ProjectApplication.list.refresh')" @click="retryLoad">
+                    <template #icon><AIcon type="ReloadOutlined" /></template>
+                  </a-button>
+                </template>
+              </ResponsiveToolbar>
+              <a-skeleton v-if="!loaded && loading" active :paragraph="{ rows: 7 }" />
+              <a-alert v-else-if="error" type="error" show-icon :message="$t('ThirdPartyLogin.loadFailed')">
+                <template #action>
+                  <a-button size="small" @click="retryLoad">{{ $t('ThirdPartyLogin.retry') }}</a-button>
+                </template>
+              </a-alert>
+              <template v-else-if="visibleRecords.length">
                 <a-table
-                  v-else-if="visibleRecords.length"
                   :columns="columns"
-                  :data-source="visibleRecords"
-                  :pagination="{ pageSize: 8, hideOnSinglePage: true }"
+                  :data-source="pageRecords"
+                  :loading="loading"
+                  :pagination="false"
+                  :scroll="{ x: 860 }"
                   row-key="id"
                   class="config-table"
                 >
@@ -79,67 +88,68 @@
                       </a-tooltip>
                     </template>
                     <template v-else-if="column.key === 'status'">
-                      <a-popconfirm :disabled="!canSave" :title="$t('ThirdPartyLogin.toggleConfirm')" @confirm="changeEnabled(record.id, !record.enabled)">
-                        <a-switch :checked="record.enabled" :disabled="!canSave" size="small" />
-                      </a-popconfirm>
-                      <span class="flag-label">{{ $t(record.enabled ? 'ThirdPartyLogin.enabled' : 'ThirdPartyLogin.disabled') }}</span>
+                      <j-permission-button
+                        :hasPermission="permission + ':save'"
+                        type="text"
+                        :disabled="!canSave"
+                        :pop-confirm="{ title: $t('ThirdPartyLogin.toggleConfirm'), onConfirm: () => changeEnabled(record.id, !record.enabled) }"
+                      >
+                        <StatusTag :bordered="false" :status="record.enabled ? 'success' : 'disabled'"
+                          :text="$t(record.enabled ? 'ThirdPartyLogin.enabled' : 'ThirdPartyLogin.disabled')" />
+                      </j-permission-button>
                     </template>
                     <template v-else-if="column.key === 'actions'">
-                      <a-space :size="8">
-                        <!-- 后端暂无无副作用的 SSO 测试接口，接口补齐后再开放测试入口。 -->
-                        <j-permission-button
-                          :hasPermission="permission + ':save'"
-                          type="link"
-                          size="small"
-                          :tooltip="{ title: $t('ThirdPartyLogin.edit') }"
-                          @click="openEdit(record as LoginConfig)"
-                        >
-                          <span role="img" :aria-label="$t('ThirdPartyLogin.edit')"><AIcon type="EditOutlined" /></span>
-                        </j-permission-button>
-                        <a-tooltip :title="$t(record.enabled === true ? 'ThirdPartyLogin.copyAuthLink' : 'ThirdPartyLogin.copyAuthLinkDisabled')">
-                          <a-button
+                      <TableActions>
+                        <TableActionsItem common>
+                          <j-permission-button
+                            :hasPermission="permission + ':save'"
                             type="link"
-                            size="small"
-                            :disabled="record.enabled !== true"
-                            :aria-label="$t('ThirdPartyLogin.copyAuthLink')"
-                            @click="copyAuthLink(record as LoginConfig)"
+                            :tooltip="{ title: $t('ThirdPartyLogin.edit') }"
+                            @click="openEdit(record as LoginConfig)"
                           >
-                            <AIcon type="LinkOutlined" />
-                          </a-button>
-                        </a-tooltip>
-                        <a-popconfirm :disabled="!canDelete || record.enabled" :title="$t('ThirdPartyLogin.deleteConfirm')" @confirm="deleteRecord(record as LoginConfig)">
+                            <template #icon><AIcon type="EditOutlined" /></template>
+                          </j-permission-button>
+                        </TableActionsItem>
+                        <TableActionsItem>
+                          <a-tooltip :title="$t(record.enabled === true ? 'ThirdPartyLogin.copyAuthLink' : 'ThirdPartyLogin.copyAuthLinkDisabled')">
+                            <a-button
+                              type="text"
+                              :disabled="record.enabled !== true"
+                              @click="copyAuthLink(record as LoginConfig)"
+                            >
+                              <template #icon><AIcon type="LinkOutlined" /></template>
+                              {{ $t('ThirdPartyLogin.copyAuthLink') }}
+                            </a-button>
+                          </a-tooltip>
+                        </TableActionsItem>
+                        <TableActionsItem separated :close-on-click="false">
                           <j-permission-button
                             :hasPermission="permission + ':delete'"
-                            type="link"
-                            size="small"
+                            type="text"
                             danger
-                            :disabled="record.enabled"
-                            :tooltip="{ title: $t('ThirdPartyLogin.delete') }"
+                            :disabled="!canDelete || record.enabled"
+                            :pop-confirm="{ title: $t('ThirdPartyLogin.deleteConfirm'), onConfirm: () => deleteRecord(record as LoginConfig) }"
                           >
-                            <span role="img" :aria-label="$t('ThirdPartyLogin.delete')"><AIcon type="DeleteOutlined" /></span>
+                            <template #icon><AIcon type="DeleteOutlined" /></template>
+                            {{ $t('ThirdPartyLogin.delete') }}
                           </j-permission-button>
-                        </a-popconfirm>
-                      </a-space>
+                        </TableActionsItem>
+                      </TableActions>
                     </template>
                   </template>
                 </a-table>
-
-                <CloudEmpty
-                  v-else-if="!loading"
-                  type="page"
-                  :description="$t(records.length && (filterTerms.length || selectedMethod !== 'all')
-                    ? 'ThirdPartyLogin.emptyFiltered' : 'ThirdPartyLogin.empty')" :search="filterTerms.length > 0 || selectedMethod !== 'all'" :search-name="$t('ApplicationTemplate.detail.config')">
-                  <a-button v-if="records.length" @click="clearFilters">{{ $t('ThirdPartyLogin.clearSearch') }}</a-button>
-                  <template v-else>
-                    <j-permission-button :hasPermission="permission + ':save'" type="primary" @click="openCreate">
-                      {{ $t('ThirdPartyLogin.addFirst') }}
-                    </j-permission-button>
-                  </template>
-                </CloudEmpty>
-              </a-spin>
+                <CorePagination v-model:current="currentPage" v-model:page-size="pageSize" :total="visibleRecords.length" />
+              </template>
+              <CloudEmpty v-else-if="loaded && !loading" type="page" :search="filterTerms.length > 0 || selectedMethod !== 'all'"
+                :description="$t('ThirdPartyLogin.empty')" :search-name="$t('ApplicationTemplate.detail.config')">
+                <createAction.reuse />
+                <template #search-action>
+                  <a-button @click="clearFilters">{{ $t('ThirdPartyLogin.clearSearch') }}</a-button>
+                </template>
+              </CloudEmpty>
             </section>
           </template>
-        </EqualHeightColumns>
+        </ResponsiveSplitter>
       </div>
     </FullPage>
   </j-page-container>
@@ -147,7 +157,11 @@
 
 <script setup lang="ts">
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText/index.vue'
+import { CorePagination, ResponsiveSplitter, TableActions, TableActionsItem, StatusTag } from '@jetlinks-web-core/components'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import ConditionFilter, { type ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
@@ -162,9 +176,21 @@ defineOptions({ name: 'ThirdPartyLogin' })
 const { t } = useI18n()
 const {
   permission, canSave, canDelete,
-  records, selectedMethod, filterTerms, visibleRecords, loading, error,
+  records, selectedMethod, filterTerms, visibleRecords, loading, loaded, error,
   countFor, loadRecords, openCreate, openEdit, remove, updateEnabled,
 } = useThirdPartyLogin()
+
+const createAction = computed(() => createReusableTemplate())
+const page = ref(1)
+const pageSize = ref(12)
+const currentPage = computed({
+  get: () => Math.min(page.value, Math.max(1, Math.ceil(visibleRecords.value.length / pageSize.value))),
+  set: value => { page.value = value },
+})
+const pageRecords = computed(() => {
+  const offset = (currentPage.value - 1) * pageSize.value
+  return visibleRecords.value.slice(offset, offset + pageSize.value)
+})
 
 const methodSections = computed(() => [{
   key: 'methods',
@@ -188,13 +214,14 @@ const filterFields = computed<ConditionFilterField[]>(() => [{
 const columns = computed(() => [
   { title: t('ThirdPartyLogin.name'), key: 'name', width: 195 },
   { title: t('ThirdPartyLogin.status'), key: 'status', width: 130 },
-  { title: t('ThirdPartyLogin.type'), key: 'method', width: 85 },
+  { title: t('ThirdPartyLogin.type'), key: 'method', width: 110 },
   { title: t('ThirdPartyLogin.identifier'), key: 'identifier', width: 150 },
   { title: t('ThirdPartyLogin.createdAt'), dataIndex: 'createdAt', width: 145 },
-  { title: t('ThirdPartyLogin.actions'), key: 'actions', width: 150, align: 'right' as const },
+  { title: t('ThirdPartyLogin.actions'), key: 'actions', width: 104, fixed: 'right' as const, align: 'right' as const },
 ])
 
 function onSelectMethod(_section: string, item: { value?: string | number | boolean | null }) {
+  page.value = 1
   selectedMethod.value = (item.value || 'all') as MethodFilter
 }
 
@@ -233,6 +260,7 @@ async function retryLoad() {
 }
 
 function clearFilters() {
+  page.value = 1
   filterTerms.value = []
   selectedMethod.value = 'all'
 }

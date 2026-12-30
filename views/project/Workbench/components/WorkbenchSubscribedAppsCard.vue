@@ -47,7 +47,16 @@
             :class="isDockLayout ? 'wb2-sub-dock' : 'wb2-sub-quick'"
             :aria-label="$t('projectWorkbench.subscribedApps.openInNewTab', { name: item.name })"
           >
+            <img
+              v-if="item.logoUrl && !failedLogos.has(item.logoUrl)"
+              class="wb2-sub-icon"
+              :class="{ 'wb2-sub-icon--dock': isDockLayout }"
+              :src="item.logoUrl"
+              alt=""
+              @error="item.logoUrl && failedLogos.add(item.logoUrl)"
+            />
             <span
+              v-else
               class="wb2-sub-icon"
               :class="[`is-${item.accent}`, { 'wb2-sub-icon--dock': isDockLayout }]"
               aria-hidden="true"
@@ -103,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web-core/components'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
@@ -124,6 +133,7 @@ const emit = defineEmits<{
 
 const { t: $t } = useI18n()
 
+const failedLogos = reactive(new Set<string>())
 const items = computed(() => props.section.data)
 const isDockLayout = computed(() => items.value.length >= 3)
 const gridClass = computed(() => {

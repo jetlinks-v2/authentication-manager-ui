@@ -2,7 +2,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RouteRecordRaw } from 'vue-router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { onlyMessage } from '@jetlinks-web/utils'
+import type { onlyMessage } from '@jetlinks-web-core/utils'
 import { notifyDocumentHelpConfigurationChanged } from '@jetlinks-web-core/hooks/useConfiguredDocumentHelp'
 import { getDocumentHelpPoints } from '@jetlinks-web-core/utils/documentHelpRegistry'
 import { hasDocumentHelpContent, resolveDocumentHelpContent } from '@jetlinks-web-core/utils/documentHelpContent'
@@ -11,7 +11,7 @@ import { getDocumentHelpConfigurations, saveDocumentHelpConfiguration, updateDoc
 import { filterHelpPoints, mergeHelpPoints, type DocumentHelpRow } from './model'
 import { buildHelpTree, filterHelpTree, findHelpTreeNode } from './helpTree'
 
-export function useDocumentManagement() {
+export function useDocumentManagement(notify?: typeof onlyMessage) {
   const { t, locale } = useI18n()
   const menuStore = useMenuStore()
   const configurations = ref<DocumentHelpConfiguration[]>([])
@@ -117,7 +117,7 @@ export function useDocumentManagement() {
       configurations.value = [...configurations.value.filter(item => item.code !== configuration.code || item.key !== configuration.key), configuration]
       notifyDocumentHelpConfigurationChanged()
       current.value = undefined
-      onlyMessage(t('DocumentManagement.saved'))
+      notify?.(t('DocumentManagement.saved'))
     } catch { saveFailed.value = true } finally { saving.value = false }
   }
   async function toggleEnabled(row: DocumentHelpRow) {
@@ -130,8 +130,8 @@ export function useDocumentManagement() {
       configurations.value = configurations.value.map(item =>
         item.code === row.code && item.key === row.key ? configuration : item)
       notifyDocumentHelpConfigurationChanged()
-      onlyMessage(t(configuration.enabled ? 'DocumentManagement.enabledSuccess' : 'DocumentManagement.disabledSuccess'))
-    } catch { onlyMessage(t('DocumentManagement.toggleFailed'), 'error') }
+      notify?.(t(configuration.enabled ? 'DocumentManagement.enabledSuccess' : 'DocumentManagement.disabledSuccess'))
+    } catch { notify?.(t('DocumentManagement.toggleFailed'), 'error') }
     finally { updating.value = '' }
   }
   async function batchToggle(enabled: boolean, allConfigured = false) {
@@ -145,8 +145,8 @@ export function useDocumentManagement() {
       selectedKeys.value = []
       revision.value++
       notifyDocumentHelpConfigurationChanged()
-      onlyMessage(t(enabled ? 'DocumentManagement.enabledSuccess' : 'DocumentManagement.disabledSuccess'))
-    } catch { onlyMessage(t('DocumentManagement.toggleFailed'), 'error') }
+      notify?.(t(enabled ? 'DocumentManagement.enabledSuccess' : 'DocumentManagement.disabledSuccess'))
+    } catch { notify?.(t('DocumentManagement.toggleFailed'), 'error') }
     finally { updating.value = '' }
   }
   onMounted(() => load())

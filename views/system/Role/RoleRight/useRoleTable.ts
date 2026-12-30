@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import type { ConditionFilterChangePayload } from '@jetlinks-web-core/components/ConditionFilter'
@@ -34,6 +34,7 @@ export function useRoleTable(props: { scope: RoleScope }) {
   const queryParams = computed(() => buildRoleQuery(props.scope, filter.value))
   const emptyCreateSearch = computed(() => Boolean(filter.value.terms?.length))
   const tableRef = ref<{ reload: () => void; dataSource?: BusinessApplicationRoleEntity[] }>()
+  const loadedSuccessfully = ref(false)
   const tableError = ref(false)
   const dialog = ref<RoleFormContext>()
   const copy = reactive<{ visible: boolean; data?: BusinessApplicationRoleEntity }>({ visible: false })
@@ -67,9 +68,11 @@ export function useRoleTable(props: { scope: RoleScope }) {
   }
 
   const requestRoles = async (params: QueryPayload, config?: { signal?: AbortSignal }) => {
+    loadedSuccessfully.value = false
     tableError.value = false
     const response = await getRoleList_api(params, config)
     if (response.success === false) throw new Error(response.message)
+    if (!config?.signal?.aborted) loadedSuccessfully.value = !!response.success
     return response
   }
   const search = ({ filter: nextFilter }: ConditionFilterChangePayload) => { filter.value = nextFilter }
@@ -123,13 +126,14 @@ export function useRoleTable(props: { scope: RoleScope }) {
   watch(() => roleScopeKey(props.scope), () => {
     dialog.value = undefined
     copy.visible = false
+    loadedSuccessfully.value = false
     tableError.value = false
     // ProTable 失败时保留旧行；跨范围时先清空，避免新请求失败仍展示上一应用的角色。
     tableRef.value?.dataSource?.splice(0)
     void loadTemplate()
   }, { immediate: true, flush: 'sync' })
   if (route.query.save) addRole()
-  return { queryParams, emptyCreateSearch, tableRef, tableError, dialog, copy,
+  return { queryParams, emptyCreateSearch, tableRef, loadedSuccessfully, tableError, dialog, copy,
     templateError, templateLoading, applicationScope, loadTemplate, requestRoles,
     search, addRole, onSave, onCopySave, columns, getActions }
 }

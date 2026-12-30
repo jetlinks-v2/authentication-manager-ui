@@ -235,11 +235,7 @@ test('initialTab opens external directory directly when supported and exposes Sy
   const navs = walk(form.root).filter(item => item.tag === 'nav')
   assert.equal(navs.length, 2)
   assert.deepEqual(navs[1].props.sections[0].items.map(item => item.value), ['connection', 'groups', 'roles', 'members', 'preview'])
-  const groupVarTag = walk(form.root).find(item => item.props.class === 'variable-tag' && textOf(item) === '{groupId}')
-  assert.ok(groupVarTag)
-  groupVarTag.props.onClick()
-  await settle()
-  assert.equal(form.field(sync('usersUrl')).props.value, 'https://scim.test{groupId}')
+  assert.deepEqual(walk(form.root).filter(item => item.props.class === 'variable-tag').map(textOf), ['{page}', '{pageSize}', '{keyword}'])
   await form.set(['userSync', 'mapping', 'usernameField'], 'login')
   assert.equal(form.field(['userSync', 'mapping', 'usernameField']).props.value, 'login')
   const goSync = form.button('ThirdPartyLogin.goSyncUsers')
@@ -294,7 +290,7 @@ test('inspection keeps separate samples, updates options and reuses credentials 
   await inspect('members')
   assert.equal(calls[1][2].usersUrl, 'https://example.com/{org}')
   assert.equal(calls[1][2].hasSecret, true)
-  assert.deepEqual(calls[1][4], { groupId: '0', org: 'ops' })
+  assert.deepEqual(calls[1][4], { org: 'ops' })
   assert.deepEqual(options('usersListPath'), [''])
   assert.deepEqual(options('activeValue'), ['false', 'true'])
   assert.equal(form.field(sync('externalIdField')).props.options[0].label, 'uid')
@@ -303,6 +299,59 @@ test('inspection keeps separate samples, updates options and reuses credentials 
   await form.set(sync('usersUrl'), 'https://example.com/{roleId}')
   await inspect('members')
   assert.equal(calls.length, 2)
+})
+
+test('list inspection ignores unfinished duplicate exports; members, preview and save require valid exports', async t => {
+  const calls = []
+  globalThis.inspectEndpoint = async (...args) => {
+    calls.push(args)
+    return { connected: true, rawSample: [{ id: 0 }], detectedListPaths: [''] }
+  }
+  t.after(() => { delete globalThis.inspectEndpoint })
+  const previews = []
+  const form = await mount(t, oidc({ userSync: {
+    enabled: true, usersUrl: 'https://example.com/', variables: { tenant: 'fixed' },
+    fetchGroups: true, groupsUrl: 'https://example.com/groups/', fetchRoles: true, rolesUrl: 'https://example.com/roles/',
+    mapping: { groupVariables: { tenant: '' } },
+  } }), async (_, config) => {
+    previews.push(config)
+    return { usersConnected: true, samples: [] }
+  }, { initialTab: 'userSync' })
+  const section = target => walk(form.find(item => item.props['data-section'] === target))
+  const tag = (target, name) => section(target).find(item => item.props.class === 'variable-tag' && textOf(item) === `{${name}}`)
+  const inspect = async target => {
+    await section(target).find(item => item.tag === 'button' && textOf(item) === 'ScimConfig.inspect').props.onClick()
+    await settle()
+  }
+  for (const target of ['groups', 'roles']) {
+    assert.equal(tag(target, 'keyword'), undefined)
+    assert.equal(tag(target, 'tenant').props.title, 'fixed')
+    tag(target, 'tenant').props.onClick()
+    await settle()
+    assert.equal(form.field(sync(`${target}Url`)).props.value, `https://example.com/${target}/{tenant}`)
+    await inspect(target)
+  }
+  await inspect('members')
+  await form.button('ScimConfig.test').props.onClick()
+  await form.save()
+  assert.deepEqual(calls.map(call => call[1]), ['groups', 'roles'])
+  assert.equal(previews.length, 0)
+  assert.equal(form.saves.length, 0)
+  section('groups').find(item => item.props.placeholder === 'ScimConfig.variableName').props.setValue('groupId')
+  section('groups').find(item => item.props.placeholder === 'ScimConfig.fieldPath').props.setValue('id')
+  await settle()
+  assert.equal(tag('groups', 'groupId'), undefined)
+  assert.equal(tag('members', 'groupId').props.title, '0')
+  tag('members', 'groupId').props.onClick()
+  await settle()
+  await inspect('members')
+  assert.deepEqual(calls[2][4], { groupId: '0' })
+  await form.button('ScimConfig.test').props.onClick()
+  await form.save()
+  for (const config of [calls[2][2], previews[0], form.saves[0].userSync]) {
+    assert.deepEqual(config.mapping.groupVariables, { groupId: 'id' })
+    assert.equal(config.usersUrl, 'https://example.com/{groupId}')
+  }
 })
 
 test('variable rows reject duplicates within and across sources before saving', async t => {
@@ -333,7 +382,9 @@ test('variable rows reject duplicates within and across sources before saving', 
 
 test('user URL templates require the matching switch and absolute endpoint on save and preview', async t => {
   const previews = []
-  const form = await mount(t, oidc({ userSync: { enabled: true } }), async (_, config) => {
+  const form = await mount(t, oidc({ userSync: {
+    enabled: true, mapping: { groupVariables: { groupId: 'id' }, roleVariables: { roleId: 'id' } },
+  } }), async (_, config) => {
     previews.push(config)
     return { connected: true, samples: [] }
   })

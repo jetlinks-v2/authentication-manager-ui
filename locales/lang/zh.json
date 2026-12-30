@@ -212,7 +212,6 @@
         "alarmList": "告警列表",
         "scene": "场景联动",
         "roles": "角色权限",
-        "overview": "数据概览",
         "messages": "消息中心",
         "account": "个人中心",
         "departments": "组织架构",
@@ -247,14 +246,16 @@
       "expand": "展开",
       "collapse": "收起",
       "deviceLibrary": "设备库",
-      "scenePack": "场景包",
-      "useTemplate": "使用",
-      "configureAlgorithms": "配置算法",
-      "algorithmCount": "含 {count} 个算法",
-      "unnamedAlgorithm": "未命名算法",
+      "models": "算法模型",
+      "viewAllModels": "查看全部 {count} 个",
+      "add": "添加",
+      "addNamedModel": "添加「{name}」",
+      "joined": "已加入 {count} 个场景包",
+      "notJoined": "未加入场景包",
+      "configureAlgorithms": "去配置算法",
       "moreLabel": "模板中心还有",
       "summaryDevice": "设备库 {count}",
-      "summaryScene": "场景包 {count}",
+      "summaryModels": "算法模型 {count}",
       "scrollPrev": "向左滚动",
       "scrollNext": "向右滚动",
       "more": {
@@ -263,8 +264,6 @@
         "alarmRule": "告警规则",
         "algorithmCenter": "算法仓"
       },
-      "useNamedScene": "使用「{name}」",
-      "configureNamedScene": "配置算法「{name}」",
       "loadFailed": "部分模板未能加载"
     }
   },
@@ -4375,5 +4374,9 @@
   "Role.globalPermissions.groupSwitch": "权限归属分组",
   "MenuSetting.appFilter.ariaLabel": "按行业模块筛选应用菜单",
   "MenuSetting.appFilter.all": "全部",
-  "MenuSetting.appFilter.ungrouped": "其他应用"
+  "MenuSetting.appFilter.ungrouped": "其他应用",
+  "SystemList.discardChanges": "放弃未保存的修改？",
+  "Department.organization.deviceAssets": "设备资产",
+  "Department.organization.productAssets": "产品资产",
+  "Department.organization.share": "共享"
 }

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import globalI18n from '@jetlinks-web-core/locales'
 import { useUserStore } from '@jetlinks-web-core/store/user'
-import { useRouterParams } from '@jetlinks-web/hooks'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { useRouterParams } from '@jetlinks-web-core/hooks'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import {
   changeAnnouncementReadState,
   markAllAnnouncementsRead,
   queryAnnouncementInbox,
+  parseSystemBulletinDetail as parseDetail,
   SYSTEM_BULLETIN_PROVIDER,
 } from '../api'
 import NotificationDetail from './NotificationDetail.vue'
@@ -16,7 +18,9 @@ import { subscribeAnnouncementReadChanges } from '../localReadStore'
 import { resolveBulletinTypeIcon } from '../bulletinTypeIcon'
 import { resolveAnnouncementText } from '../announcementI18n'
 
-const columns = [
+defineOptions({ name: 'AnnouncementInbox' })
+
+const columns = computed(() => [
   {
     title: globalI18n.global.t('Announcement.inbox.message'),
     dataIndex: 'title',
@@ -50,27 +54,26 @@ const columns = [
     dataIndex: 'action',
     key: 'action',
     scopedSlots: true,
+    fixed: 'right',
     width: '7rem',
   },
-]
+])
+const loadedSuccessfully = ref(false)
+const loadError = ref(false)
+
+async function loadInbox(params: Parameters<typeof queryAnnouncementInbox>[0], { signal }: { signal: AbortSignal }) {
+  loadError.value = false
+  loadedSuccessfully.value = false
+  const response = await queryAnnouncementInbox(params)
+  if (!signal.aborted) loadedSuccessfully.value = response.success
+  return response
+}
 
 const tableRef = ref()
 const detailVisible = ref(false)
 const detailRecord = ref<Record<string, any>>({})
 const user = useUserStore()
 const routerParams = useRouterParams()
-
-/** 兼容通知列表返回对象或 JSON 字符串两种详情结构。 */
-const parseDetail = (record: Record<string, any>) => {
-  if (record.detail && typeof record.detail === 'object') return record.detail
-  if (typeof record.detailJson !== 'string') return undefined
-  try {
-    const detail = JSON.parse(record.detailJson)
-    return detail && typeof detail === 'object' ? detail : undefined
-  } catch {
-    return undefined
-  }
-}
 
 /** 公告标题优先使用发布快照，旧通知缺少快照时再回退通用通知字段。 */
 const getNotificationTitle = (record: Record<string, any>) => {
@@ -101,7 +104,7 @@ onUnmounted(subscribeAnnouncementReadChanges(reload))
 const markRead = async (record: Record<string, any>) => {
   const response = await changeAnnouncementReadState('_read', [record.id])
   if (response.status === 200) {
-    onlyMessage(globalI18n.global.t('Service.index.success'))
+    onlyMessage(globalI18n.global.t('Permission.index.473829-18'))
     reload()
     user.updateAlarm()
   }
@@ -115,7 +118,7 @@ const readPage = async () => {
 
   const response = await changeAnnouncementReadState('_read', ids)
   if (response.status === 200) {
-    onlyMessage(globalI18n.global.t('Service.index.success'))
+    onlyMessage(globalI18n.global.t('Permission.index.473829-18'))
     reload()
     user.updateAlarm()
   }
@@ -124,7 +127,7 @@ const readPage = async () => {
 const readAll = async () => {
   const response = await markAllAnnouncementsRead()
   if (response.status === 200) {
-    onlyMessage(globalI18n.global.t('Service.index.success'))
+    onlyMessage(globalI18n.global.t('Permission.index.473829-18'))
     reload()
     user.updateAlarm()
   }
@@ -157,24 +160,34 @@ onUnmounted(() => {
 
 <template>
   <div class="announcement-inbox">
-    <div class="announcement-inbox__toolbar">
-      <a-button @click="readPage">
-        {{ $t('Announcement.inbox.readPage') }}
-      </a-button>
-      <a-button @click="readAll">
-        {{ $t('Announcement.inbox.readAll') }}
-      </a-button>
-    </div>
+    <ResponsiveToolbar>
+      <template #actions>
+        <a-button @click="readPage">
+          {{ $t('Announcement.inbox.readPage') }}
+        </a-button>
+        <a-button @click="readAll">
+          {{ $t('Announcement.inbox.readAll') }}
+        </a-button>
+      </template>
+    </ResponsiveToolbar>
 
+    <a-alert v-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+      <template #action><a-button size="small" @click="reload">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
     <j-pro-table
       ref="tableRef"
       :columns="columns"
-      :request="queryAnnouncementInbox"
+      :request="loadInbox"
+      :scroll="{ x: 840 }"
+      @request-error="loadError = true"
       :default-params="{ sorts: [{ name: 'notifyTime', order: 'desc' }] }"
-      :body-style="{ padding: 0 }"
+      :body-style="{ padding: 0, background: 'transparent' }"
       mode="TABLE"
       style="flex: 1; min-height: 0"
     >
+      <template #emptyText>
+        <div><CloudEmpty v-if="loadedSuccessfully && !loadError" :search-name="$t('Announcement.inbox.title')" /></div>
+      </template>
       <template #announcementTitle="record">
         <div class="announcement-title-cell">
           <AIcon :type="resolveBulletinTypeIcon(parseDetail(record)?.type)" />
@@ -191,42 +204,36 @@ onUnmounted(() => {
         </j-ellipsis>
       </template>
       <template #notifyTime="record">
-        {{ record.notifyTime ? dayjs(record.notifyTime).format('YYYY-MM-DD HH:mm:ss') : $t('comm.table.empty-2') }}
+        <time class="announcement-time">{{ record.notifyTime != null ? dayjs(record.notifyTime).format('YYYY-MM-DD HH:mm:ss') : $t('comm.table.empty-2') }}</time>
       </template>
       <template #state="record">
-        <j-badge-status
-          :status="record.state?.value"
+        <StatusTag
+          :bordered="false"
+          :status="record.state?.value === 'unread' ? 'processing' : 'default'"
           :text="record.state?.text"
-          :status-names="{ read: 'success', unread: 'error' }"
         />
       </template>
       <template #action="record">
-        <a-space :size="16">
-          <j-permission-button
-            v-if="record.state?.value === 'unread'"
-            type="link"
-            style="padding: 0"
-            :tooltip="{ title: $t('Announcement.inbox.markRead') }"
-            @click="markRead(record)"
-          >
-            <AIcon type="CheckCircleOutlined" />
-          </j-permission-button>
-          <j-permission-button
-            type="link"
-            style="padding: 0"
-            :tooltip="{ title: $t('Announcement.inbox.view') }"
-            @click="view(record)"
-          >
-            <AIcon type="EyeOutlined" />
-          </j-permission-button>
-        </a-space>
+        <TableActions>
+          <TableActionsItem common>
+            <a-button type="link" :aria-label="$t('Announcement.inbox.view')" :title="$t('Announcement.inbox.view')" @click="view(record)">
+              <template #icon><AIcon type="EyeOutlined" /></template>
+            </a-button>
+          </TableActionsItem>
+          <TableActionsItem v-if="record.state?.value === 'unread'">
+            <a-button type="text" @click="markRead(record)">
+              <template #icon><AIcon type="CheckCircleOutlined" /></template>
+              {{ $t('Announcement.inbox.markRead') }}
+            </a-button>
+          </TableActionsItem>
+        </TableActions>
       </template>
     </j-pro-table>
 
     <a-modal
       v-model:open="detailVisible"
       :title="getNotificationTitle(detailRecord) || $t('Announcement.inbox.detailTitle')"
-      :width="820"
+      width="min(820px, calc(100vw - 48px))"
       :footer="null"
       destroy-on-close
     >
@@ -239,31 +246,31 @@ onUnmounted(() => {
 .announcement-inbox {
   display: flex;
   height: 100%;
-  min-height: 25rem;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-4);
-
-  &__toolbar {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
 }
 
 .announcement-summary-cell {
   width: 100%;
   min-width: 0;
   white-space: normal;
-  color: var(--jet-theme-text-secondary);
+  color: var(--text-color-secondary);
 }
+.announcement-time {
+  font-variant-numeric: tabular-nums;
+}
+
 .announcement-title-cell {
+  font-size: var(--fs-14);
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: var(--space-2);
 
   :deep(.anticon) {
     flex: none;
-    color: var(--jet-theme-text-secondary);
+    color: var(--text-color-secondary);
     font-size: var(--fs-14);
   }
 }

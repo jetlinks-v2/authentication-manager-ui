@@ -88,6 +88,8 @@ import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LoginConfigDraft } from '../model'
 
+defineOptions({ name: 'ThirdPartyLoginProviderFields' })
+
 const { t } = useI18n()
 const props = defineProps({
   draft: { type: Object as PropType<LoginConfigDraft>, required: true },

@@ -26,6 +26,7 @@ export interface WorkbenchAccess {
   canConfigAlarm: boolean
   canCreateSpace: boolean
   canAddDevice: boolean
+  canAddAlgorithm: boolean
   canAddVisualScene: boolean
   canViewSpaces: boolean
   canViewDevices: boolean
@@ -131,6 +132,7 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
   const canConfigAlarm = granted(WORKBENCH_TARGETS.alarmConfig)
   const canCreateSpace = granted(WORKBENCH_TARGETS.createSpace)
   const canAddDevice = granted(WORKBENCH_TARGETS.addDevice)
+  const canAddAlgorithm = granted(WORKBENCH_TARGETS.algorithmCenter) && context.hasPermission('algorithm-center:add-algorithm')
   const canAddVisualScene = granted(WORKBENCH_TARGETS.addVisualScene)
   const canViewSpaces = granted(WORKBENCH_TARGETS.space)
   const canViewDevices = granted(WORKBENCH_TARGETS.devices)
@@ -150,7 +152,7 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
     && context.isProjectRuntime
     && !context.isApplicationRuntime
 
-  const canViewTemplateCatalog = context.hasMarketplaceService && (canAddDevice || canAddVisualScene)
+  const canViewTemplateCatalog = context.hasMarketplaceService && (canAddDevice || canAddAlgorithm)
   const canViewTemplateMore = WORKBENCH_TEMPLATE_EXTRA_LINKS.some(link => granted(link.target))
   const canViewTemplateStart = canViewTemplateCatalog || canViewTemplateMore
   const setupSteps = getAccessibleSetupSteps(context.isPrivate, granted)
@@ -161,6 +163,7 @@ export const resolveWorkbenchAccess = (context: WorkbenchAccessContext): Workben
     canViewVisualAlarm,
     canConfigAlarm,
     canAddDevice,
+    canAddAlgorithm,
     canCreateSpace,
     canAddVisualScene,
     canViewSpaces,

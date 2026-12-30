@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { FormInstance } from 'ant-design-vue'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import {
   createPerson, isPersonUserConflict, personPositionIds, personPositionName, queryEligiblePersonPositions,

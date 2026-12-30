@@ -11,15 +11,16 @@
     </j-permission-button>
   </DefineEmptyCreate>
   <div class="role-user-container">
-    <a-alert v-if="loadError" type="error" show-icon :message="$t('Role.users.loadFailed')">
+    <a-alert v-if="tableError" type="error" show-icon :message="$t('Role.users.loadFailed')">
       <template #action><a-button size="small" @click="refresh">{{ $t('ProjectApplication.list.retry') }}</a-button></template>
     </a-alert>
 
     <div style="min-height: 0; flex: 1">
-      <j-pro-table
+      <j-pro-table :body-style="{ padding: 0, background: 'transparent' }"
           ref="tableRef"
+          @request-error="tableError = true"
           :columns="columns"
-          style="padding: 0"
+
           :request="requestUsers"
           mode="TABLE"
           :params="queryParams"
@@ -29,33 +30,38 @@
                     }"
       >
         <template #emptyText>
-          <CloudEmpty :search="Boolean(queryParams.terms?.length)" :search-name="$t('Department.index.945805-2')">
-            <EmptyCreateButton v-if="!loadError" />
-          </CloudEmpty>
-        </template>
-        <template #status="slotProps">
-          <j-badge-status
-              :status="isEnabled(slotProps.status) ? 1 : 0"
-              :text="isEnabled(slotProps.status) ? $t('User.index.667995-3') : $t('User.index.667995-4')"
-              :statusNames="{
-            1: 'success',
-            0: 'error',
-          }"
-          ></j-badge-status>
-        </template>
-        <template #headerRightRender>
-          <a-space>
-            <ConditionFilter
-                class="authentication-system-list-page__filter"
-                :columns="columns"
-                target="system-role-user"
-                @change="search"
-            />
+          <div>
+            <CloudEmpty v-if="loadedSuccessfully && !tableError" :search="Boolean(queryParams.terms?.length)" :search-name="$t('Department.index.945805-2')">
+                <EmptyCreateButton />
+              </CloudEmpty>
+            </div>
+          </template>
+          <template #status="slotProps">
+            <j-badge-status
+                :status="isEnabled(slotProps.status) ? 1 : 0"
+                :text="isEnabled(slotProps.status) ? $t('User.index.667995-3') : $t('User.index.667995-4')"
+                :statusNames="{
+              1: 'success',
+              0: 'error',
+            }"
+            ></j-badge-status>
+          </template>
+          <template #headerLeftRender>
+            <ResponsiveToolbar>
+              <template #search>
+                <ConditionFilter
+                    no-margin
+                    :columns="columns"
+                    target="system-role-user"
+                    @change="search"
+                />
+            </template>
+            <template #actions>
             <EmptyCreateButton />
             <j-permission-button
                 has-permission="system/Role:update"
                 :loading="saving"
-                :disabled="!selectedRowKeys.length || loadError"
+                :disabled="!selectedRowKeys.length || tableError"
                 :popConfirm="{
               title: $t('User.index.667995-1'),
               onConfirm: () => save(),
@@ -63,7 +69,8 @@
             >
               <AIcon type="DisconnectOutlined" />{{ $t('User.index.667995-2') }}
             </j-permission-button>
-          </a-space>
+            </template>
+          </ResponsiveToolbar>
         </template>
         <template #createTime="slotProps">
           {{ formatTime(slotProps.createTime) }}
@@ -71,7 +78,7 @@
         <template #action="slotProps">
           <j-permission-button
               has-permission="system/Role:update"
-              :disabled="saving || loadError"
+              :disabled="saving || tableError"
               type="link"
               :tooltip="{ title: $t('User.index.667995-5') }"
               :pop-confirm="{
@@ -95,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import { ref } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import AddUserDialog from '../components/AddUserDialog.vue'
@@ -102,7 +110,7 @@ import { useRoleUsers } from './useRoleUsers'
 
 defineOptions({ name: 'RoleUser' })
 const props = defineProps<{ roleId: string; applicationId?: string }>()
-const { columns, queryParams, tableRef, rowSelection, selectedRowKeys, saving, loadError,
+const { columns, queryParams, tableRef, rowSelection, selectedRowKeys, saving, loadedSuccessfully, loadError: tableError,
   requestUsers, search, refresh, save, formatTime, isEnabled } = useRoleUsers(() => props)
 const dialogVisible = ref(false)
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()

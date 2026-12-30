@@ -65,6 +65,6 @@ function toggle(id: string) {
 }
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .picker-search { margin-bottom: .5rem; }
 </style>

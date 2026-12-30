@@ -109,13 +109,13 @@ export function useResourcePage(width: Readonly<Ref<number>>) {
       migrateResourceDistributionLayout(localStorage, key, legacyKey, widgets.value, mapOnlyLegacyKey)
     } catch { /* 禁用浏览器存储时使用默认排布。 */ }
   }, { immediate: true, flush: 'sync' })
-  // 无资源且有概览权限时返回概览，缓存页面停用时不触发跳转。
-  const overviewGranted = computed(() => hasGrantedResourceMenu(menu.menuResultCache, 'project/Overview')
-    && !!menu.getMenu('project/Overview'))
-  watch([active, () => menu.initialized, () => menu.loading, hasContent, overviewGranted, capabilities.loading, capabilities.errors], ([visible, initialized, loading, content, overview, checking, errors]) => {
+  // 无资源且有工作台权限时返回工作台，缓存页面停用时不触发跳转。
+  const workbenchGranted = computed(() => hasGrantedResourceMenu(menu.menuResultCache, 'project/Workbench')
+    && !!menu.getMenu('project/Workbench'))
+  watch([active, () => menu.initialized, () => menu.loading, hasContent, workbenchGranted, capabilities.loading, capabilities.errors], ([visible, initialized, loading, content, workbench, checking, errors]) => {
     if (visible && initialized && !loading && !checking && !errors.length && !content
-      && overview) {
-      void menu.jumpPage('project/Overview')
+      && workbench) {
+      void menu.jumpPage('project/Workbench')
     }
   }, { immediate: true })
   return { capabilities, hasContent, catalog, dashboard, storageKey, ready: computed(() => layoutWidth.value > 0), fewNodes,

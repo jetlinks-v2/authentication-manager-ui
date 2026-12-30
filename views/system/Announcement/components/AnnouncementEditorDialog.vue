@@ -2,12 +2,12 @@
   <a-modal
     :open="open"
     :title="dialogTitle"
-    :width="1000"
+    width="min(960px, calc(100vw - 48px))"
     :mask-closable="false"
-    :body-style="{ maxHeight: 'calc(100vh - 16rem)', overflowY: 'auto' }"
+    :body-style="{ maxHeight: 'calc(100vh - 16rem)', overflowY: 'auto', overscrollBehavior: 'contain' }"
     destroy-on-close
     class="edit-dialog-container"
-    @cancel="$emit('update:open', false)"
+    @cancel="!loadingAction && $emit('update:open', false)"
   >
     <a-form layout="vertical">
       <a-row :gutter="16">
@@ -70,6 +70,11 @@
               <a-checkbox v-model:checked="form.saas">
                 {{ $t('Announcement.editor.saas') }}
               </a-checkbox>
+              <a-alert v-if="regionFailed" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+                <template #action>
+                  <a-button size="small" @click="loadRegions">{{ $t('AccountCenter.retry') }}</a-button>
+                </template>
+              </a-alert>
               <a-select
                 v-model:value="form.regionIds"
                 mode="multiple"
@@ -108,7 +113,7 @@
         {{ $t('Announcement.action.saveDraft') }}
       </j-permission-button>
       <j-permission-button
-        :has-permission="record ? 'system/Announcement:edit' : 'system/Announcement:add'"
+        :has-permission="canPublish && (record ? 'system/Announcement:edit' : 'system/Announcement:add')"
         type="primary"
         :loading="loadingAction === 'publish'"
         :disabled="!canSubmit || Boolean(loadingAction)"
@@ -132,6 +137,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AnnouncementDraft, AnnouncementRecord } from '../types'
@@ -164,6 +170,7 @@ const emit = defineEmits<{
 
 const { t: $t, locale } = useI18n()
 const saasManagement = computed(isSaasAnnouncementManagement)
+const canPublish = computed(() => useAuthStore().hasPermission('system/Announcement:publish'))
 const form = reactive({
   title: '',
   summary: '',
@@ -176,6 +183,7 @@ const form = reactive({
 const {
   options: regionOptions,
   loading: regionLoading,
+  failed: regionFailed,
   load: loadRegions,
 } = useAnnouncementRegions()
 const i18nDialogVisible = ref(false)
@@ -248,7 +256,7 @@ function saveTextI18n(messages: Record<string, string>) {
 }
 
 function submit(publish: boolean) {
-  if (!canSubmit.value) return
+  if (props.loadingAction || !canSubmit.value) return
   let i18n = normalizeAnnouncementI18n(form.i18nMessages)
   if (form.title.trim() !== initialTitle) {
     i18n = updateAnnouncementLocaleText(i18n, 'title', currentLanguage.value, form.title)
@@ -277,7 +285,7 @@ function submit(publish: boolean) {
 
 <style scoped lang="less">
 .announcement-form-hint {
-  color: var(--jet-theme-text-secondary);
+  color: var(--text-color-secondary);
 }
 
 .announcement-delivery-scope {

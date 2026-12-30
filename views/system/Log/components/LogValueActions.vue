@@ -12,11 +12,22 @@
 defineProps<{ copyText?: string; searchLabel?: string }>();
 defineEmits<{ (event: 'search'): void }>();
 </script>
-<style scoped>
-.log-value-actions { display: inline-flex; align-items: center; gap: 0.25rem; flex-shrink: 0; vertical-align: middle; opacity: 0; pointer-events: none; }
+<style scoped lang="less">
+.log-value-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    vertical-align: middle;
+    opacity: 0;
+    pointer-events: none;
+}
 :global(.log-value:hover > .log-value-actions),
 :global(.log-value:focus-within > .log-value-actions),
-.log-value-actions:focus-within { opacity: 1; pointer-events: auto; }
+.log-value-actions:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+}
 @media (hover: none) {
     .log-value-actions { opacity: 1; pointer-events: auto; }
 }

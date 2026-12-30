@@ -18,6 +18,8 @@
 
 `groupId`、`roleId` 不再自动提供，已有模板需显式声明。例如 Gitee 组织地址填 `https://gitee.com/api/v5/user/orgs`，组织标识映射为 `login`，另添加导出变量 `groupId`，字段路径填 `login`。成员地址填 `https://gitee.com/api/v5/orgs/{groupId}/members?page={page}&per_page={pageSize}`，用户名映射为 `login`、姓名映射为 `name`。列表路径留空时使用 SCIM `Resources` 或根数组，也可填写 `data.list` 等点分路径。用户唯一标识需与登录返回值一致。「测试连接并预览」不保存配置。
 
+**变量验证**：第三方登录与用户同步七个定向 Node 测试文件 148/148 通过，覆盖列表独立探测、成员样本、预览、保存与三语文案。`CHROME_CHANNEL=chrome node --test --test-name-pattern='user sync variable insertion' tests/thirdPartyPreProvision.browser.mjs` 通过 1/1，验证三个地址的标签点选、回车插入与开关联动。浏览器使用模拟接口，未验证真实身份源。
+
 ### 同步用户与平台授权
 
 `api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道和快照使用 `/user/third-party/user-sync` 下的 `GET /channels`、`POST /users/_query` 和 `POST /_refresh`。渠道返回 `userSync`，预创建仍调用 `POST /user/third-party/{appId}/_pre-provision`。
@@ -102,6 +104,7 @@
 - 岗位新建、编辑弹窗与详情基本信息通过 `positions/PositionTreeField.vue` 复用 `person/PersonSelectionField.vue` 的标签和添加按钮。组织树单选必填，角色多选，保留角色分组及不可编辑的已绑定角色。详情编辑原本没有编码的岗位无需补填编码。未换组织仍走 `_save`；换组织时 `api/system/positions.ts` 调用 `PATCH /position/{原组织ID}/_move`，目标组织使用请求体的 `orgId`。依赖认证服务同步更新。人员页签以已保存组织为准。
 - 岗位选择验证：59 项定向测试及 `pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 通过。用已安装的 Chrome 设置 `CHROME_CHANNEL=chrome` 后执行 `node --test tests/positionEditor.browser.mjs`，真实弹窗配模拟接口验证了组织默认值、必填、换组、角色搜索与移除、保存请求、冲突保留和重试。模块没有独立 lint 脚本。`pnpm exec vue-tsc --noEmit --pretty false` 仍有 455 条其他文件诊断，改动文件无诊断。真实登录环境的详情页、列表刷新及权限联调待验。
 - 数据归属：`property/index.vue` 将空间、设备、产品分段切换与当前分类的筛选同排，分配和批量操作放右侧。设备、产品用现有 `dim-assets` 查询区分已分配与未分配：已分配限制在当前组织或可见组织集合；未分配指没有组织绑定的可读资产，不把其他组织的已分配资产算进去。设备、产品在「全部组织」下先选目标组织，再打开原有分配弹窗；批量解绑或编辑权限须能确定共同的现有归属。设备的空间路径、所属组织和产品的设备数分别使用可读关系与产品详情数据；关系不可读时不推断归属。未新增会先绑定再解除原归属的非原子迁移操作。
+- 设备详情跳转：`views/system/Department/device/index.vue` 点击设备名称时，按 `iot-user-device-list/Detail` → `iot-user/device/list/Detail` → `device/Instance/Detail` 顺序探测可用菜单，并通过 `menuStore.jumpPage` 以 `params.id` 传递当前行设备 ID（均不可用时仍以默认 `iot-user-device-list/Detail` 走宿主拦截）。已验证新默认菜单、旧菜单回退和缺少菜单时的拦截，认证与设备模块联合构建通过。实际项目仍需用有权账号从「组织架构 → 数据归属 → 设备」点击名称，核对详情中的设备 ID。
 - 边界与验证：只改运行端认证模块，不调整全局导航、运营端、后端接口或登录授权。45 项专项测试和模块生产构建通过；模块类型检查仍有其他文件的诊断，本节涉及的组织管理文件没有诊断。已登录运行端验证组织树高度、三页签计数、更多菜单、资料入口和人员弹窗初始状态；后续运行端连接中断，最终的数据归属、岗位工具栏及跨组织多选需在服务恢复后做页面复验，不提交真实数据。
 
 #### 分配空间

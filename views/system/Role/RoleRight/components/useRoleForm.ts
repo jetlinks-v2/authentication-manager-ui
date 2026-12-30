@@ -1,6 +1,6 @@
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { queryRoleGroup, saveRole_api, updateRole_api } from '@authentication-manager-ui/api/system/role'
 import { createBusinessApplicationRole, updateBusinessApplicationRole } from '@authentication-manager-ui/api/application-center/businessApplication'
 import type { BusinessApplicationRoleEntity } from '@authentication-manager-ui/api/application-center/businessApplication'

@@ -30,4 +30,4 @@ const cancel = () => {
 
 </script>
 
-<style scoped></style>
+<style lang="less" scoped></style>

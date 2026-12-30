@@ -5,25 +5,28 @@
       style="width: 18.75rem"
       allowClear
       :placeholder="$t('components.PermissionChoose.947802-0')"
-      @input="onSearch"
       :disabled="disabled"
     />
 
-    <div class="permission-table">
-      <a-row :gutter="24" class="table-head">
-        <a-col :span="firstWidth">{{ $t('components.PermissionChoose.947802-1') }}</a-col
-        ><a-col :span="24 - firstWidth">{{ $t('components.PermissionChoose.947802-2') }}</a-col>
+    <a-skeleton v-if="loading" active :paragraph="{ rows: 5 }" />
+    <a-alert v-else-if="failed" type="error" show-icon :message="$t('Permission.index.071527-3')">
+      <template #action><a-button size="small" @click="handleSearch">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
+    <CloudEmpty v-else-if="!list.length" :search="searchValue" :search-name="$t('BasicInfo.Permission.040830-8')" />
+    <div v-else class="permission-table">
+      <a-row class="table-head">
+        <a-col :span="firstWidth">{{ $t('components.PermissionChoose.947802-1') }}</a-col>
+        <a-col :span="24 - firstWidth">{{ $t('components.PermissionChoose.947802-2') }}</a-col>
       </a-row>
       <div class="table-body" :style="{ 'max-height': maxHeight }">
         <a-row
-          :gutter="24"
           class="row"
           v-for="rowItem in list"
           :key="rowItem.id"
         >
           <a-col :span="firstWidth" class="item-name">
             <a-checkbox
-              v-model:checked="rowItem.checkAll"
+              :checked="rowItem.checkAll"
               :indeterminate="rowItem.indeterminate"
               @change="(e) => selectAllOptions(e, rowItem)"
               :disabled="disabled"
@@ -35,7 +38,7 @@
           </a-col>
           <a-col :span="24 - firstWidth">
             <a-checkbox-group
-              v-model:value="rowItem.checkedList"
+              :value="rowItem.checkedList"
               :options="rowItem.options"
               @change="((val:string[])=> selectOption(rowItem, val))"
               :disabled="disabled"
@@ -48,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { exportPermission_api } from '@authentication-manager-ui/api/system/permission'
 
 type PermissionType = {
@@ -59,11 +63,9 @@ type PermissionType = {
   options: any[]
 }
 
+defineOptions({ name: 'MenuPermissionChoose' })
+
 const props = defineProps({
-  key: {
-    type: String,
-    default: '',
-  },
   value: {
     type: Array,
     default: () => [],
@@ -84,19 +86,12 @@ const props = defineProps({
 const emits = defineEmits(['update:value'])
 
 const searchValue = ref<string>('')
-const list = ref<PermissionType[]>([])
+const loading = ref(true)
+const failed = ref(false)
 const sourceList = ref<any[]>([])
-const searchTimer = ref<null | NodeJS.Timeout>(null)
-
-const onSearch = () => {
-  if (searchTimer.value) {
-    clearTimeout(searchTimer.value)
-  }
-  searchTimer.value = setTimeout(() => {
-    handleSearch()
-    searchTimer.value = null
-  }, 1000)
-}
+const list = computed(() => handleData(sourceList.value, props.value))
+let generation = 0
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 // 全选/取消全选
 const selectAllOptions = (e: any, _row: PermissionType) => {
@@ -114,16 +109,8 @@ const selectAllOptions = (e: any, _row: PermissionType) => {
 
 const selectOption = (_row: any, newValue: string[]) => {
   const newProp = props.value.filter((item: any) => item.permission !== _row.id)
-  if (newValue.length === _row.options.length) {
-    newProp.push({
-      permission: _row.id,
-      actions: newValue,
-    })
-  } else if (newValue.length > 0) {
-    newProp.push({
-      permission: _row.id,
-      actions: newValue,
-    })
+  if (newValue.length) {
+    newProp.push({ permission: _row.id, actions: newValue })
   }
   emits('update:value', newProp)
 }
@@ -160,68 +147,73 @@ const handleData = (_arr: any[], checkedValue: any[]) => {
   }) as PermissionType[]
 }
 
-const handleSearch = () => {
-  const params: any = {
-    paging: false,
+async function handleSearch() {
+  clearTimeout(searchTimer)
+  const current = ++generation
+  loading.value = true
+  failed.value = false
+  const keyword = searchValue.value.trim()
+  try {
+    const response = await exportPermission_api({
+      paging: false,
+      terms: keyword ? [{ column: 'name$like', value: `%${keyword}%` }] : [],
+    })
+    if (current !== generation) return
+    if (!response.success || !Array.isArray(response.result)) throw response
+    sourceList.value = response.result
+  } catch {
+    if (current === generation) failed.value = true
+  } finally {
+    if (current === generation) loading.value = false
   }
-  if (searchValue.value) {
-    params.terms = [{ column: 'name$like', value: `%${searchValue.value}%` }]
-  }
-  exportPermission_api(params).then((resp) => {
-    if (resp.success) {
-      sourceList.value = resp.result || []
-    }
-  })
 }
 
-onMounted(() => {
-  handleSearch()
+watch(searchValue, () => {
+  generation++
+  clearTimeout(searchTimer)
+  loading.value = true
+  searchTimer = setTimeout(handleSearch, 300)
 })
-
-watch(
-  () => [props.value, sourceList.value],
-  ([val1, val2]) => {
-    list.value = handleData(val2, val1)
-  },
-  {
-    deep: true,
-    immediate: true
-  }
-)
+onUnmounted(() => {
+  generation++
+  clearTimeout(searchTimer)
+})
+void handleSearch()
 </script>
 
-<style lang="less" scoped>
+<style scoped lang="less">
 .permission-choose-container {
-  .ant-input-affix-wrapper {
-    border-color: #d9d9d9 !important;
-  }
-  .permission-table {
-    margin-top: 0.75rem;
-    font-size: var(--fs-14);
-    border: 1px solid #d9d9d9;
-    color: rgba(0, 0, 0, 0.85);
-    .table-head {
-      padding: 0.75rem;
-      background-color: #d9d9d9;
-      margin: 0 !important;
-    }
-    .table-body {
-      overflow: auto;
-      .row {
-        margin: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
 
-        border-bottom: 1px solid #d9d9d9;
+.permission-table {
+  color: var(--text-color);
+  font-size: var(--fs-14);
+}
 
-        > div {
-          padding: 0.5rem 0.75rem;
-        }
-        .item-name {
-          display: flex;
-          align-items: center;
-          border-right: 1px solid #d9d9d9;
-        }
-      }
-    }
-  }
+.table-head {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
+}
+
+.table-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.row {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.table-head > div,
+.row > div {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
 }
 </style>

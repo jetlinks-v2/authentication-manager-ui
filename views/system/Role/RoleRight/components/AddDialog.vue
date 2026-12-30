@@ -1,5 +1,5 @@
 <template>
-    <a-modal
+    <a-modal :maskClosable="false"
         open
         :title="context.mode === 'add' ? $t('components.AddDialog.956922-0') : $t('components.AddDialog.956922-1')"
         :width="670"

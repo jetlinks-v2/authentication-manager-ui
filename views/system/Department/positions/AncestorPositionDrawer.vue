@@ -1,11 +1,11 @@
 <template>
-  <a-drawer open placement="right" width="min(560px, 100vw)" @close="emit('close')">
-    <template #title>
+  <JlDrawerShell open :width="560" @update:open="!$event && emit('close')">
+    <template #head>
       <div class="position-title">{{ position.name }}</div>
       <small>{{ t('Department.position.createdAt', { time: createdAt == null ? '—' : dayjs(createdAt).format('YYYY-MM-DD HH:mm') }) }}</small>
     </template>
-    <template #extra>
-      <a-button v-if="editable" type="link" @click="editing = true">{{ t('Department.organization.editPosition') }}</a-button>
+    <template #head-extra>
+      <j-permission-button :disabled="!editable" has-permission="system/Department:update-position" type="link" @click="editing = true">{{ t('Department.organization.editPosition') }}</j-permission-button>
     </template>
     <div class="position-info">
       <section>
@@ -19,19 +19,19 @@
       <section>
         <header>
           <strong>{{ t('Department.organization.boundRoles') }}</strong>
-          <a-button v-if="editable" size="small" type="link" @click="editing = true">
+          <j-permission-button :disabled="!editable" has-permission="system/Department:update-position" size="small" type="link" @click="editing = true">
             <AIcon type="PlusOutlined" />{{ t('Department.position.addRole') }}
-          </a-button>
+          </j-permission-button>
         </header>
         <a-space v-if="position.roles?.length" wrap>
           <a-tag v-for="role in position.roles" :key="role.id" color="blue">{{ role.name }}</a-tag>
         </a-space>
         <span v-else>—</span>
       </section>
-      <section v-if="canRead">
+      <section v-if="peopleVisible">
         <header><strong>{{ t('Department.position.people') }} {{ total ?? '—' }}</strong></header>
-        <a-spin :spinning="loading">
-          <div v-if="failed">{{ t('Department.person.loadFailed') }}
+        <a-skeleton v-if="loading" active :paragraph="{ rows: 5 }" />
+          <div v-else-if="failed">{{ t('Department.person.loadFailed') }}
             <a-button type="link" @click="retry">{{ t('Department.position.retry') }}</a-button>
           </div>
           <ul v-else-if="people.length">
@@ -44,14 +44,13 @@
             </li>
           </ul>
           <a-empty v-else-if="!loading" />
-        </a-spin>
-        <a-pagination v-if="total && total > pageSize" v-model:current="page" size="small"
+        <a-pagination v-if="total && total > pageSize" v-model:current="page"
           :page-size="pageSize" :total="total" :show-size-changer="false" />
       </section>
     </div>
-    <PositionEditor v-if="editable && editing" :record="position" :organizations="organizations"
+    <PositionEditor v-if="editing" :record="position" :organizations="organizations"
       @close="editing = false" @saved="editing = false; emit('saved')" />
-  </a-drawer>
+  </JlDrawerShell>
 </template>
 
 <script setup lang="ts">
@@ -69,10 +68,10 @@ const emit = defineEmits<{ close: []; saved: [] }>()
 const { t } = useI18n()
 const auth = useAuthStore()
 const editing = ref(false)
-const canRead = computed(() => auth.hasPermission(personPermissions.view))
+const peopleVisible = computed(() => auth.hasPermission(personPermissions.view))
 const canReadAccounts = computed(() => auth.hasPermission([personPermissions.viewUsers, personPermissions.bindUser]))
 const { createdAt, people, total, page, pageSize, failed, loading, retry } =
-  usePositionPeople(props.position.id, () => canRead.value)
+  usePositionPeople(props.position.id, () => peopleVisible.value)
 
 function status(person: PersonRecord) {
   if (person.departed) return t('Department.organization.departed')
@@ -85,14 +84,14 @@ function status(person: PersonRecord) {
 
 <style scoped lang="less">
 .position-title, .position-info { overflow-wrap: anywhere; }
-small { color: var(--ant-text-color-secondary); font-size: 13px; font-weight: normal; }
+small { color: var(--text-color-secondary); font-size: 13px; font-weight: normal; }
 .position-info { display: grid; gap: 24px; }
 .description { white-space: pre-wrap; }
 header, li { display: flex; align-items: center; gap: 10px; }
 header { justify-content: space-between; margin-bottom: 10px; }
-ul { padding: 0; border: 1px solid var(--ant-border-color-split, #eee); border-radius: 8px; }
+ul { padding: 0; border: 1px solid var(--line); border-radius: 8px; }
 li { padding: 12px; }
-li + li { border-top: 1px solid var(--ant-border-color-split, #eee); }
-.ant-avatar { flex: none; background: #e6f4ff; color: var(--ant-primary-color); }
+li + li { border-top: 1px solid var(--line); }
+.ant-avatar { flex: none; background: var(--shell-status-info-bg); color: var(--primary-color); }
 .org { flex: 1; min-width: 0; }
 </style>

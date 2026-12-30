@@ -13,13 +13,72 @@
     </j-permission-button>
   </DefineEmptyCreate>
   <j-page-container>
-    <FullPage hasPadding transparentBackground>
+    <FullPage flex transparentBackground>
+      <div class="user-page__toolbar">
+        <ResponsiveToolbar>
+          <template #search>
+            <ConditionFilter
+              no-margin
+              :columns="visibleColumns"
+              target="system-user"
+              @change="handleParams"
+            />
+          </template>
+          <template #actions>
+            <RegistryComponent code="addTool" is="a-space">
+              <EmptyCreateButton />
+              <a-dropdown key="batch">
+                <a-button>
+                  {{ $t('User.index.673867-19') }}
+                </a-button>
+                <template #overlay>
+                  <a-menu>
+                    <a-menu-item key="import">
+                      <j-permission-button
+                        :hasPermission="`${permission}:import`"
+                        @click="onImport"
+                      >
+                        {{ $t('User.index.673867-20') }}
+                      </j-permission-button>
+                    </a-menu-item>
+                    <a-menu-item key="export">
+                      <j-permission-button
+                        :hasPermission="`${permission}:export`"
+                        @click="onExport"
+                      >
+                        {{ $t('User.index.673867-21') }}
+                      </j-permission-button>
+                    </a-menu-item>
+                    <a-menu-divider />
+                    <a-menu-item key="sync">
+                      <j-permission-button :hasPermission="`${permission}:add`" @click="onSyncUsers">
+                        {{ $t('PreProvision.title') }}
+                      </j-permission-button>
+                    </a-menu-item>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+            </RegistryComponent>
+            <a-tooltip :title="$t('ProjectApplication.list.refresh')">
+              <a-button type="text" shape="circle" :aria-label="$t('ProjectApplication.list.refresh')" @click="table.refresh">
+                <template #icon><AIcon type="ReloadOutlined" /></template>
+              </a-button>
+            </a-tooltip>
+          </template>
+        </ResponsiveToolbar>
+      </div>
 
-        <j-pro-table
+      <a-alert v-if="loadFailed" class="user-page__alert" type="error" show-icon :message="$t('Department.person.usersLoadFailed')">
+        <template #action><a-button @click="table.refresh">{{ $t('Department.person.retry') }}</a-button></template>
+      </a-alert>
+
+      <div class="user-page__results">
+        <j-pro-table :body-style="{ padding: 0, background: 'transparent' }"
             ref="tableRef"
             class="pro-table__no-padding"
             :columns="visibleColumns"
-            :request="getUserList_api"
+            :request="requestUsers"
+            @request-error="loadFailed = true"
             mode="TABLE"
             :params="queryParams"
             :defaultParams="{
@@ -30,65 +89,17 @@
                     }"
         >
           <template #emptyText>
-            <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.index.945805-2')">
-              <EmptyCreateButton />
-            </CloudEmpty>
-          </template>
-          <template #headerLeftRender>
-              <div class="user-list-toolbar">
-                <h2 class="user-list-title">{{ $t('SystemList.userManagement') }}</h2>
-              </div>
-          </template>
-          <template #headerRightRender>
-              <a-flex :gap="16">
-                  <ConditionFilter
-                      class="authentication-system-list-page__filter"
-                      :columns="visibleColumns"
-                      target="system-user"
-                      @change="handleParams"
-                  />
-              <RegistryComponent code="addTool" is="a-space">
-                  <EmptyCreateButton />
-                <a-dropdown key="batch">
-                  <a-button>
-                    {{ $t('User.index.673867-19') }}
-                  </a-button>
-                  <template #overlay>
-                    <a-menu>
-                      <a-menu-item key="import">
-                        <j-permission-button
-                            :hasPermission="`${permission}:import`"
-                            @click="onImport"
-                        >
-                          {{ $t('User.index.673867-20') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                      <a-menu-item key="export">
-                        <j-permission-button
-                            :hasPermission="`${permission}:export`"
-                            @click="onExport"
-                        >
-                          {{ $t('User.index.673867-21') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                      <a-menu-divider />
-                      <a-menu-item key="sync">
-                        <j-permission-button :hasPermission="`${permission}:add`" @click="onSyncUsers">
-                          {{ $t('PreProvision.title') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
-              </RegistryComponent>
-              </a-flex>
+            <div>
+              <CloudEmpty v-if="loadedSuccessfully && !loadFailed" :search="queryParams?.terms" :search-name="$t('Department.index.945805-2')">
+                <EmptyCreateButton />
+              </CloudEmpty>
+            </div>
           </template>
           <template #type="slotProps">
             {{ typeOptions.find(i => i.value === slotProps?.typeId)?.label || slotProps.typeId }}
           </template>
           <template #roleList="slotProps">
             <j-ellipsis>
-              <!-- The user management API returns direct role bindings only. -->
               {{
                 slotProps?.roleList
                     ?.map(formatRoleName)
@@ -113,14 +124,9 @@
           </template>
           -->
           <template #status="slotProps">
-            <j-badge-status
-                :status="slotProps.status"
-                :text="slotProps.status ? $t('User.index.673867-1') : $t('User.index.673867-2')"
-                :statusNames="{
-                                1: 'success',
-                                0: 'error',
-                            }"
-            ></j-badge-status>
+            <StatusTag :bordered="false" :status="isEnabled(slotProps.status) ? 'success' : 'disabled'">
+              {{ slotProps.status?.text ?? $t(isEnabled(slotProps.status) ? 'User.index.673867-1' : 'User.index.673867-2') }}
+            </StatusTag>
           </template>
           <template #action="slotProps">
             <TableActions>
@@ -143,11 +149,11 @@
                     type="link"
                     :tooltip="{
                                       title: `${
-                                          slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')
+                                          isEnabled(slotProps.status) ? $t('User.index.673867-2') : $t('User.index.673867-4')
                                       }`,
                                   }"
                     :popConfirm="{
-                                      title: $t('User.index.673867-5', [slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4')]),
+                                      title: $t('User.index.673867-5', [isEnabled(slotProps.status) ? $t('User.index.673867-2') : $t('User.index.673867-4')]),
                                       onConfirm: () =>
                                           table.changeStatus(slotProps),
                                   }"
@@ -159,7 +165,7 @@
                                               : 'PlayCircleOutlined'
                                       "
                   />
-                  {{ slotProps.status ? $t('User.index.673867-2') : $t('User.index.673867-4') }}
+                  {{ isEnabled(slotProps.status) ? $t('User.index.673867-2') : $t('User.index.673867-4') }}
                 </j-permission-button>
               </TableActionsItem>
               <TableActionsItem common>
@@ -180,7 +186,7 @@
                     :hasPermission="`${permission}:delete`"
                     danger
                     :tooltip="{
-                                      title: slotProps.status
+                                      title: isEnabled(slotProps.status)
                                           ? $t('User.index.673867-7')
                                           : $t('User.index.673867-8'),
                                   }"
@@ -189,7 +195,7 @@
                                       onConfirm: () =>
                                           table.clickDel(slotProps.id),
                                   }"
-                    :disabled="!!slotProps.status"
+                    :disabled="isEnabled(slotProps.status)"
                 >
                   <AIcon type="DeleteOutlined"/>
 	                {{$t('User.index.673867-8')}}
@@ -198,7 +204,7 @@
             </TableActions>
           </template>
         </j-pro-table>
-      
+      </div>
     </FullPage>
   </j-page-container>
   <EditUserDialog
@@ -220,6 +226,7 @@
 </template>
 
 <script setup lang="ts">
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
 
 import { createReusableTemplate } from '@vueuse/core'
@@ -236,7 +243,8 @@ import {
   importUser_api,
   exportUser_api,
 } from '@authentication-manager-ui/api/system/user';
-import {downloadFileByUrl, onlyMessage} from '@jetlinks-web/utils';
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { downloadFileByUrl } from '@jetlinks-web-core/utils/shared/document'
 import {useI18n} from 'vue-i18n';
 // 职位列已屏蔽，保留原查询依赖。
 // import i18n from "@jetlinks-web-core/locales";
@@ -263,7 +271,18 @@ const refreshRoleOptions = () => {
   });
 };
 
-const typeOptions = ref<{ label: string; value: string }[]>([])
+const isEnabled = (status: number | { value: number }) =>
+  Number(typeof status === 'object' ? status?.value : status) === 1
+const loadedSuccessfully = ref(false)
+const loadFailed = ref(false)
+async function requestUsers(params: Record<string, unknown>, { signal }: { signal: AbortSignal }) {
+  loadedSuccessfully.value = false
+  loadFailed.value = false
+  const response = await getUserList_api(params)
+  if (!signal.aborted) loadedSuccessfully.value = !!response?.success
+  return response
+}
+const typeOptions = ref<{ value: string; label: string }[]>([])
 const importData = reactive({
   visible: false
 })
@@ -416,17 +435,19 @@ const table = {
   },
   changeStatus: ({id, status}: any) => {
     const params = {
-      status: status === 0 ? 1 : 0,
+      status: isEnabled(status) ? 0 : 1,
       id,
     };
-    changeUserStatus_api(params).then(() => {
+    changeUserStatus_api(params).then((response: { success?: boolean; status?: number }) => {
+      if (!(response?.success ?? response?.status === 200)) return
       onlyMessage($t('User.index.673867-18'));
       table.refresh();
     });
   },
   // 删除
   clickDel: (id: string) => {
-    deleteUser_api(id).then(() => {
+    deleteUser_api(id).then((response: { success?: boolean; status?: number }) => {
+      if (!(response?.success ?? response?.status === 200)) return
       onlyMessage($t('User.index.673867-18'));
       table.refresh();
     });
@@ -542,40 +563,33 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
 <style lang="less" scoped>
-.user-container {
-  :deep(.ant-table-tbody) {
-    .ant-table-cell {
-      .ant-space-item {
-        .ant-btn-link {
-          padding: 0;
-        }
-      }
-    }
-  }
+.user-page__toolbar {
+  flex: none;
+  padding: var(--space-4) var(--space-6) var(--space-3);
 }
 
-.user-list-toolbar {
-  display: flex;
-  flex: 1;
-  align-items: center;
+.user-page__alert {
+  flex: none;
+  margin: 0 var(--space-6) var(--space-3);
 }
 
-.user-list-title {
-  margin: 0;
-  color: rgba(0, 0, 0, 0.85);
-  font-size: var(--fs-18);
-  font-weight: 600;
-  line-height: 32px;
-  white-space: nowrap;
+.user-page__results {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 var(--space-6) var(--space-4);
 }
 
 .user-tag {
-  border: 1px solid var(--info-line, var(--ant-color-info-border, #91CAFF));
-  color: var(--info, var(--ant-color-info, #1677FF));
-  background-color: var(--info-bg, var(--ant-color-info-bg, #E6F4FF));
-  border-radius: 0.125rem;
-  padding: 0 0.4375rem;
+  max-width: 100%;
+  color: var(--shell-status-info-text);
+  background: var(--shell-status-info-bg);
+  border-radius: var(--r-2);
+  padding: 0.125rem 0.5rem;
+  font-family: var(--font-mono);
   font-size: var(--fs-12);
+  line-height: 1.4;
   display: inline-block;
 }
 </style>

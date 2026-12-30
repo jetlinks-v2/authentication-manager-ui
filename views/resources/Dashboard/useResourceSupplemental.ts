@@ -9,6 +9,7 @@ import type { ResourceDeviceScope } from './services/resourceDeviceScope'
 import { buildDistributionBars } from './services/resourceDistribution'
 import { HOME_TARGETS } from '../../../visDashboard/Base/shared/navigation'
 import { hasGrantedResourceMenu } from './services/resourcePageAccess'
+import { useResourceChartTheme } from './useResourceChartTheme'
 
 const prefix = 'resourceDashboard.supplemental'
 
@@ -17,6 +18,7 @@ export function useResourceSupplemental(kind: Ref<ResourceSupplementalKind>, ena
   deviceScope: Readonly<Ref<ResourceDeviceScope | undefined>> = ref()) {
   const { t } = useI18n()
   const { token } = theme.useToken()
+  const chartTheme = useResourceChartTheme()
   const menu = useMenuStore()
   const active = ref(true)
   const range = ref<ResourceSupplementalRange>('today')
@@ -91,29 +93,56 @@ export function useResourceSupplemental(kind: Ref<ResourceSupplementalKind>, ena
       : kind.value === 'protocols' ? t(`${prefix}.channelTotal`, { count: number(data.value.total) })
         : kind.value === 'offline' ? t(`${prefix}.offlineTotal`, { count: number(data.value.total) }) : '')
   const chartOption = computed(() => {
+    const tone = chartTheme.value
     const traffic = kind.value === 'traffic'
     const divisor = traffic && range.value !== 'today' ? 1024 : 1
     const unit = traffic ? (divisor === 1 ? 'MB' : 'GB') : '%'
     return {
-      tooltip: { trigger: 'axis', appendToBody: true, valueFormatter: (value: number) => `${number(value)} ${unit}` },
+      textStyle: tone.textStyle,
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: tone.axisPointer,
+        renderMode: 'html',
+        appendTo: 'body',
+        ...tone.tooltip,
+        valueFormatter: (value: number) => `${number(value)} ${unit}`,
+      },
       grid: { top: 28, left: 10, right: 18, bottom: 12, containLabel: true },
       xAxis: {
         type: 'category', boundaryGap: traffic, data: data.value.series.map(row => row.time),
-        axisTick: { show: false }, axisLine: { lineStyle: { color: token.value.colorBorderSecondary } },
+        axisTick: { show: false }, axisLine: { lineStyle: { color: tone.axisLineColor } },
         // 流量时间轴最多显示约 8 个标签，完整数据仍保留在图表与提示中。
-        axisLabel: { color: token.value.colorTextSecondary, hideOverlap: true,
+        axisLabel: {
+          ...tone.textStyle,
+          hideOverlap: true,
           ...(traffic ? { interval: Math.max(0, Math.ceil(data.value.series.length / 8) - 1) } : {}),
-          formatter: (value: string) => dayjs(value).isValid() ? dayjs(value).format(range.value === 'today' ? 'HH:mm' : 'MM-DD') : value },
+          formatter: (value: string) => dayjs(value).isValid() ? dayjs(value).format(range.value === 'today' ? 'HH:mm' : 'MM-DD') : value,
+        },
       },
       // 流量图使用较少的刻度，GB 下允许小数，避免小流量被强制放大到整 GB。
-      yAxis: { type: 'value', name: unit, min: 0,
+      yAxis: {
+        type: 'value', name: unit, min: 0,
         ...(traffic ? { splitNumber: 2, minInterval: divisor === 1 ? 1 : 0.01 } : { max: 100 }),
-        axisLabel: { color: token.value.colorTextSecondary },
-        splitLine: { lineStyle: { color: token.value.colorBorderSecondary, type: 'dashed' } } },
-      series: [{ name: title.value, type: traffic ? 'bar' : 'line', barMaxWidth: 24,
-        showSymbol: false, connectNulls: false,
-        itemStyle: { color: token.value.colorPrimary },
-        data: data.value.series.map(row => Number((row.value / divisor).toFixed(2))) }],
+        axisLabel: { ...tone.textStyle },
+        splitLine: tone.splitLine,
+      },
+      series: [{
+        name: title.value,
+        type: traffic ? 'bar' : 'line',
+        z: 2,
+        barMaxWidth: 16,
+        showSymbol: false,
+        connectNulls: false,
+        ...(traffic
+          ? { itemStyle: { color: tone.colors.bar, borderRadius: [4, 4, 0, 0] } }
+          : {
+              smooth: 0.25,
+              smoothMonotone: 'x' as const,
+              lineStyle: { width: 2, color: tone.colors.line },
+              itemStyle: { color: tone.colors.line },
+            }),
+        data: data.value.series.map(row => Number((row.value / divisor).toFixed(2))),
+      }],
     }
   })
 

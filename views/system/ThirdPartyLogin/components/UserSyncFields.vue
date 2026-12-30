@@ -77,21 +77,21 @@
                 @click="inspect(section.target)">{{ $t('ScimConfig.inspect') }}</j-permission-button>
             </div>
             <div v-for="source in variableSources(section.target)" :key="source.label" class="variable-bar">
-                <span class="form-help">{{ $t(`ScimConfig.${source.label}`) }}</span>
-                <span class="variable-tags">
-                  <a-tag
-                    v-for="name in source.names"
-                    :key="name"
-                    class="variable-tag"
-                    role="button"
-                    tabindex="0"
-                    :title="examples.get(name) || undefined"
-                    @click="insertUrlVariable(section.url, name)"
-                    @keydown.enter.prevent="insertUrlVariable(section.url, name)"
-                  >
-                    {{ '{' + name + '}' }}
-                  </a-tag>
-                </span>
+              <span class="form-help">{{ $t(`ScimConfig.${source.label}`) }}</span>
+              <span class="variable-tags">
+                <a-tag
+                  v-for="name in source.names"
+                  :key="name"
+                  class="variable-tag"
+                  role="button"
+                  tabindex="0"
+                  :title="examples.get(name) || undefined"
+                  @click="insertUrlVariable(section.url, name)"
+                  @keydown.enter.prevent="insertUrlVariable(section.url, name)"
+                >
+                  {{ '{' + name + '}' }}
+                </a-tag>
+              </span>
             </div>
           </a-form-item>
         </div>

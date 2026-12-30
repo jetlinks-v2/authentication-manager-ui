@@ -12,26 +12,38 @@
   </DefineEmptyCreate>
 
   <FullPage v-bind="$attrs" :flex="true" class="announcement-list-page">
-    <AnnouncementListFilters @change="applyFilters" />
-
-    <ContentPanel fill class="announcement-list-page__table-panel">
+    <AnnouncementListFilters @change="applyFilters">
+      <template #actions>
+        <EmptyCreateButton />
+        <a-tooltip :title="$t('ProjectApplication.list.refresh')">
+          <a-button type="text" shape="circle" :aria-label="$t('ProjectApplication.list.refresh')" @click="reload">
+            <template #icon><AIcon type="ReloadOutlined" /></template>
+          </a-button>
+        </a-tooltip>
+      </template>
+    </AnnouncementListFilters>
+    <a-alert v-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+      <template #action><a-button size="small" @click="reload">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
+    <div class="announcement-list-page__table-panel">
       <j-pro-table
         ref="tableRef"
         class="pro-table__no-padding announcement-list-page__table"
         :columns="columns"
-        :request="queryAnnouncements"
+        :request="loadAnnouncements"
         :params="queryParams"
         mode="TABLE"
         :default-params="{ sorts: [{ name: 'createTime', order: 'desc' }] }"
-        :scroll="{ y: 'calc(100% - 3.75rem)' }"
+        :body-style="{ padding: 0, background: 'transparent' }"
+        :scroll="{ x: 1182, y: 'calc(100% - 3.75rem)' }"
+        @request-error="onRequestError"
       >
         <template #emptyText>
-          <CloudEmpty :search="queryParams.terms" :search-name="$t('Announcement.inbox.title')">
-            <EmptyCreateButton />
-          </CloudEmpty>
-        </template>
-        <template #headerLeftRender>
-          <EmptyCreateButton />
+          <div>
+            <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="queryParams.terms" :search-name="$t('Announcement.inbox.title')">
+              <EmptyCreateButton v-if="!queryParams.terms.length" />
+            </CloudEmpty>
+          </div>
         </template>
 
         <template #announcementTitle="record">
@@ -52,10 +64,10 @@
           </div>
         </template>
         <template #state="record">
-          <j-badge-status
-            :status="record?.state"
+          <StatusTag
+            :bordered="false"
+            :status="record?.state === 'published' ? 'success' : 'disabled'"
             :text="resolveStateLabel(record)"
-            :status-names="statusNames"
           />
         </template>
         <template #type="record">
@@ -65,74 +77,80 @@
           {{ $t(record.popup ? 'Announcement.value.yes' : 'Announcement.value.no') }}
         </template>
         <template #createTime="record">
-          {{ record.createTime || $t('comm.table.empty-2') }}
+          <span class="announcement-time">{{ record.createTime || $t('comm.table.empty-2') }}</span>
         </template>
         <template #deployTime="record">
-          {{ record.deployTime || $t('comm.table.empty-2') }}
+          <span class="announcement-time">{{ record.deployTime || $t('comm.table.empty-2') }}</span>
         </template>
         <template #action="record">
           <!-- 后端只允许修改和删除未发布公告，行内动作按公告生命周期收口。 -->
-          <a-space :size="16" class="announcement-action-cell">
-            <j-permission-button
-              v-if="record.state === 'published'"
-              has-permission="system/Announcement:view"
-              type="link"
-              class="announcement-action"
-              @click="$emit('inspect', record)"
-            >
-              {{ $t('Announcement.action.view') }}
-            </j-permission-button>
-            <j-permission-button
-              v-if="record.state === 'unpublished'"
-              has-permission="system/Announcement:edit"
-              type="link"
-              class="announcement-action"
-              @click="$emit('edit', record)"
-            >
-              {{ $t('Announcement.action.edit') }}
-            </j-permission-button>
-            <j-permission-button
-              v-if="record.state === 'unpublished'"
-              has-permission="system/Announcement:publish"
-              type="link"
-              class="announcement-action"
-              :pop-confirm="{
-                title: $t('Announcement.confirm.publish'),
-                onConfirm: () => $emit('publish', record),
-              }"
-            >
-              {{ $t('Announcement.action.publish') }}
-            </j-permission-button>
-            <j-permission-button
-              v-if="record.state === 'published'"
-              has-permission="system/Announcement:withdraw"
-              type="link"
-              danger
-              class="announcement-action"
-              :pop-confirm="{
-                title: $t('Announcement.confirm.withdraw'),
-                onConfirm: () => $emit('withdraw', record),
-              }"
-            >
-              {{ $t('Announcement.action.withdraw') }}
-            </j-permission-button>
-            <j-permission-button
-              v-if="record.state === 'unpublished'"
-              has-permission="system/Announcement:delete"
-              type="link"
-              danger
-              class="announcement-action"
-              :pop-confirm="{
-                title: $t('Announcement.confirm.delete'),
-                onConfirm: () => $emit('remove', record),
-              }"
-            >
-              {{ $t('Announcement.action.delete') }}
-            </j-permission-button>
-          </a-space>
+          <TableActions>
+            <TableActionsItem v-if="record.state === 'published'" common>
+              <j-permission-button
+                has-permission="system/Announcement:view"
+                type="link"
+                :tooltip="{ title: $t('Announcement.action.view') }"
+                :aria-label="$t('Announcement.action.view')"
+                @click="$emit('inspect', record)"
+              >
+                <template #icon><AIcon type="EyeOutlined" /></template>
+              </j-permission-button>
+            </TableActionsItem>
+            <TableActionsItem v-if="record.state === 'unpublished'" common>
+              <j-permission-button
+                has-permission="system/Announcement:edit"
+                type="link"
+                :tooltip="{ title: $t('Announcement.action.edit') }"
+                :aria-label="$t('Announcement.action.edit')"
+                @click="$emit('edit', record)"
+              >
+                <template #icon><AIcon type="EditOutlined" /></template>
+              </j-permission-button>
+            </TableActionsItem>
+            <TableActionsItem v-if="record.state === 'unpublished'" :close-on-click="false">
+              <j-permission-button
+                has-permission="system/Announcement:publish"
+                type="text"
+                :pop-confirm="{
+                  title: $t('Announcement.confirm.publish'),
+                  onConfirm: () => $emit('publish', record),
+                }"
+              >
+                <template #icon><AIcon type="SendOutlined" /></template>
+                {{ $t('Announcement.action.publish') }}
+              </j-permission-button>
+            </TableActionsItem>
+            <TableActionsItem v-if="record.state === 'published'" :close-on-click="false">
+              <j-permission-button
+                has-permission="system/Announcement:withdraw"
+                type="text"
+                :pop-confirm="{
+                  title: $t('Announcement.confirm.withdraw'),
+                  onConfirm: () => $emit('withdraw', record),
+                }"
+              >
+                <template #icon><AIcon type="RollbackOutlined" /></template>
+                {{ $t('Announcement.action.withdraw') }}
+              </j-permission-button>
+            </TableActionsItem>
+            <TableActionsItem v-if="record.state === 'unpublished'" separated :close-on-click="false">
+              <j-permission-button
+                has-permission="system/Announcement:delete"
+                type="text"
+                danger
+                :pop-confirm="{
+                  title: $t('Announcement.confirm.delete'),
+                  onConfirm: () => $emit('remove', record),
+                }"
+              >
+                <template #icon><AIcon type="DeleteOutlined" /></template>
+                {{ $t('Announcement.action.delete') }}
+              </j-permission-button>
+            </TableActionsItem>
+          </TableActions>
         </template>
       </j-pro-table>
-    </ContentPanel>
+    </div>
   </FullPage>
 </template>
 
@@ -140,7 +158,7 @@
 import { computed, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { ContentPanel } from '@jetlinks-web-core/components'
+import type { ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { FullPage } from '@jetlinks-web-core/layout'
 import { queryAnnouncements } from '../api'
 import type { AnnouncementRecord, AnnouncementState } from '../types'
@@ -158,21 +176,41 @@ defineEmits<{
 
 const { t: $t, locale } = useI18n()
 const tableRef = ref<{ reload: () => void }>()
-const filters = ref<{ keyword: string; state: 'all' | AnnouncementState }>({ keyword: '', state: 'all' })
-const statusNames = { published: 'success', unpublished: 'default' }
-const queryParams = computed(() => {
-  const terms: Record<string, unknown>[] = []
-  const value = filters.value.keyword
-  if (value) {
-    const likeValue = `%${value}%`
-    terms.push({
-      type: 'and',
-      terms: [
-        { column: 'title', termType: 'like', value: likeValue },
-        { column: 'summary', termType: 'like', value: likeValue, type: 'or' },
-      ],
-    })
+type Filters = { terms: ConditionTerm[]; state: 'all' | AnnouncementState }
+const filters = ref<Filters>({ terms: [], state: 'all' })
+const loadedSuccessfully = ref(false)
+const loadError = ref(false)
+async function loadAnnouncements(params: Parameters<typeof queryAnnouncements>[0], { signal }: { signal: AbortSignal }) {
+  loadError.value = false
+  loadedSuccessfully.value = false
+  const response = await queryAnnouncements(params)
+  if (!signal.aborted) loadedSuccessfully.value = response.success
+  return response
+}
+
+function onRequestError() {
+  loadError.value = true
+}
+
+function reload() {
+  tableRef.value?.reload()
+}
+
+// 每个关键字同时匹配标题或摘要，保留复合筛选的分组关系。
+function expandKeyword(term: ConditionTerm): ConditionTerm {
+  if (term.terms) return { type: term.type, terms: term.terms.map(expandKeyword) }
+  const value = `%${String(term.value ?? '').trim().replace(/^%|%$/g, '')}%`
+  return {
+    type: term.type,
+    terms: [
+      { column: 'title', termType: 'like', value },
+      { column: 'summary', termType: 'like', value, type: 'or' },
+    ],
   }
+}
+
+const queryParams = computed(() => {
+  const terms = filters.value.terms.map(expandKeyword)
   if (filters.value.state !== 'all') {
     terms.push({ column: 'state', termType: 'eq', value: filters.value.state })
   }
@@ -180,13 +218,14 @@ const queryParams = computed(() => {
 })
 
 const resolveStateLabel = (record?: AnnouncementRecord) =>
-  resolveAnnouncementStateLabel(record?.state) || record?.stateText || ''
+  record?.stateText || resolveAnnouncementStateLabel(record?.state) || ''
 
 const columns = computed(() => [
   {
     title: $t('Announcement.column.title'),
     dataIndex: 'title',
     key: 'announcementTitle',
+    fixed: 'left',
     width: 360,
     scopedSlots: true,
   },
@@ -231,17 +270,16 @@ const columns = computed(() => [
     fixed: 'right',
     align: 'right',
     className: 'announcement-action-column',
-    width: 220,
+    width: 112,
     scopedSlots: true,
   },
 ])
 
-function applyFilters(value: { keyword: string; state: 'all' | AnnouncementState }) {
+function applyFilters(value: Filters) {
   filters.value = value
-  tableRef.value?.reload()
 }
-watch(locale, () => tableRef.value?.reload())
-defineExpose({ reload: () => tableRef.value?.reload() })
+watch(locale, reload)
+defineExpose({ reload })
 
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
@@ -253,6 +291,10 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 }
 
 .announcement-list-page__table-panel {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -269,8 +311,8 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   width: fit-content;
   max-width: 100%;
   color: var(--text-color);
-  font-size: var(--fs-20);
-  font-weight: 700;
+  font-size: var(--fs-14);
+  font-weight: 500;
   line-height: var(--lh-snug);
 }
 
@@ -280,18 +322,8 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   font-weight: 400;
 }
 
-:deep(.ant-badge-status-text) {
-  white-space: nowrap;
-}
-
-.announcement-action {
-  padding: 0;
-}
-
-.announcement-action-cell {
-  display: flex;
-  width: 100%;
-  justify-content: flex-end;
+.announcement-time {
+  font-variant-numeric: tabular-nums;
 }
 
 :deep(.announcement-action-column) {

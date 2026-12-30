@@ -18,8 +18,17 @@
 defineProps<{ entries: { key?: string; name?: string; label: string; value: string }[]; copyable?: boolean }>();
 const columns = [{ key: 'label', dataIndex: 'label', width: 140 }, { key: 'value', dataIndex: 'value' }];
 </script>
-<style scoped>
-.log-fields-table :deep(.ant-table-cell) { font-size: var(--fs-12); vertical-align: top; overflow-wrap: anywhere; }
-.log-fields-table :deep(.ant-table-tbody > tr:last-child > td) { border-bottom: 0; }
-.field-value { font-family: var(--font-mono, monospace); white-space: pre-wrap; }
+<style scoped lang="less">
+.log-fields-table :deep(.ant-table-cell) {
+    font-size: var(--fs-12);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+.log-fields-table :deep(.ant-table-tbody > tr:last-child > td) {
+    border-bottom: 0;
+}
+.field-value {
+    font-family: var(--font-mono, monospace);
+    white-space: pre-wrap;
+}
 </style>

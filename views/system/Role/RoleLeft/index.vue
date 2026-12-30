@@ -12,8 +12,8 @@
       </template>
     </a-alert>
     <div class="listBox">
-      <a-spin :spinning="groupLoading">
-        <a-tree v-if="treeData.length" v-model:expandedKeys="expandedKeys" :selected-keys="selectedKeys"
+      <a-skeleton v-if="groupLoading && !treeData.length" active :paragraph="{ rows: 7 }" />
+      <a-tree v-else-if="treeData.length" v-model:expandedKeys="expandedKeys" :selected-keys="selectedKeys"
           :tree-data="treeData" :field-names="{ title: 'name', key: 'key', children: 'children' }"
           :show-line="{ showLeafIcon: false }" block-node @select="onSelect">
           <template #title="node">
@@ -41,11 +41,10 @@
               </div>
             </div>
           </template>
-        </a-tree>
-        <CloudEmpty v-else />
-      </a-spin>
+      </a-tree>
+      <CloudEmpty v-else-if="!groupLoading && !groupError" />
     </div>
-    <j-permission-button v-if="canCreateGroup" class="left-contain__create" block
+    <j-permission-button v-if="scope.kind !== 'application'" class="left-contain__create" block
       has-permission="system/Role:add"
       :disabled="Boolean(editingId) || groupLoading || groupError" @click="addGroup">
       <template #icon><AIcon type="PlusOutlined" /></template>{{ $t('RoleLeft.index.507330-1') }}
@@ -61,7 +60,7 @@ import { useRoleNavigation } from './useRoleNavigation'
 defineOptions({ name: 'RoleLeft' })
 const props = defineProps({ scope: { type: Object as PropType<RoleScope>, required: true } })
 const emit = defineEmits<{ select: [scope: RoleScope] }>()
-const { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading,
+const { treeData, selectedKeys, expandedKeys, groupLoading,
   groupError, searchValue, searchPlaceholder, editingId, editName, saving, inputRef,
   loadGroups, onSelect, addGroup, editGroup, cancelEdit, saveGroup, removeGroup,
   expandSearchResults } = useRoleNavigation(props, scope => emit('select', scope))
@@ -81,10 +80,10 @@ const { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading,
 		min-height: 0;
 
 		strong {
-			color: var(--jet-theme-text-title);
+			color: var(--text-color);
 			font-size: var(--fs-18);
 			font-weight: 600;
-			line-height: var(--lh-24);
+			line-height: 1.5;
 		}
 	}
 
@@ -139,5 +138,6 @@ const { treeData, selectedKeys, expandedKeys, canCreateGroup, groupLoading,
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
+	overscroll-behavior: contain;
 }
 </style>

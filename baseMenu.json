@@ -68,49 +68,6 @@
             "permissions": [],
             "buttons": [],
             "showPage": ["menu"]
-          },
-          {
-            "code": "project/Overview",
-            "name": "数据概览",
-            "owner": "iot",
-            "i18nMessages": {
-              "name": {
-                "zh_CN": "数据概览",
-                "en_US": "Data Overview",
-                "en": "Data Overview",
-                "ja": "データ概要",
-                "ja_JP": "データ概要"
-              }
-            },
-            "id": "project-overview",
-            "url": "/overview",
-            "icon": "icon-gailan",
-            "sortIndex": 1,
-            "meta": {
-              "componentCode": "project/Overview"
-            },
-            "options": {
-              "componentCode": "project/Overview",
-              "meta": {
-                "componentCode": "project/Overview"
-              }
-            },
-            "permissions": [
-              {
-                "permission": "rule-scene",
-                "actions": [
-                  "query"
-                ]
-              },
-              {
-                "permission": "ai-edge-task-operation-execution",
-                "actions": [
-                  "query"
-                ]
-              }
-            ],
-            "buttons": [],
-            "showPage": ["menu"]
           }
         ]
       }
@@ -446,7 +403,7 @@
     "id": "3962ec0835f3b4a68c1f63b955625046",
     "sortIndex": 90,
     "url": "/system/ou/department",
-    "icon": "icon-yuandian",
+    "icon": "icon-zuzhi",
     "showPage": [
       "organization"
     ],

@@ -32,13 +32,14 @@ const { outputFiles } = await build({
       const compiled = compileScript(descriptor, { id: args.path, inlineTemplate: true })
       return { contents: compiled.content, loader: 'ts' }
     })
-    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web\/utils|vue-i18n|vue-router|@jetlinks-web-core\/(hooks|store|store\/menu|api\/system\/menu))$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web\/utils|@jetlinks-web-core\/utils|vue-i18n|vue-router|@jetlinks-web-core\/(hooks|store|store\/menu|api\/system\/menu))$/ }, args => ({ path: args.path, namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: {
       '@jetlinks-web/core': `export const http = { calls: [], handler: null }; export const request = Object.fromEntries(
         ['get','post','patch','remove','put'].map(method => [method, (url, data, config) => {
           http.calls.push({ method, url, data: structuredClone(data), config }); return http.handler(method, url, data, config);
         }]));`,
       '@jetlinks-web/utils': `export const onlyMessage = () => {}; export const randomString = () => 'new-group';`,
+      '@jetlinks-web-core/utils': `export const onlyMessage = () => {}; export const randomString = () => 'new-group';`,
       'vue-i18n': `export const useI18n = () => ({ t: key => key });`,
       'vue-router': `import { reactive } from 'vue'; export const route = reactive({ name: 'system/Role/Detail', query: {}, params: {} }); export const useRoute = () => route;`,
       '@jetlinks-web-core/hooks': `export const useTabSaveSuccessBack = () => ({ onBack: () => {} });`,

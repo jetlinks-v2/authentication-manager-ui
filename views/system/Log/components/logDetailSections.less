@@ -2,29 +2,30 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .detail-sections :deep(.ant-collapse-item) {
   margin-bottom: var(--space-4);
-  border-radius: var(--r-2) !important;
+  border-radius: var(--r-2);
 }
 
 .detail-sections :deep(.ant-collapse-header) {
   align-items: center;
-  background: #F3F5FA;
-  border-radius: var(--r-2) !important;
+  background: var(--bg-hover);
+  border-radius: var(--r-2);
 }
 
 .section-title {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  color: var(--ink-1);
+  color: var(--text-color);
   font-weight: 600;
 }
 
 .count, .empty-text {
-  color: var(--ink-3);
+  color: var(--text-color-secondary);
   font-size: var(--fs-12);
   font-weight: 400;
 }

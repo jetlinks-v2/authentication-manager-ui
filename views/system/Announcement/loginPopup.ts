@@ -30,7 +30,7 @@ const showLoginPopup = (
   }
   const modal = Modal.info({
     class: 'announcement-notification-modal',
-    content: h(NotificationDetail, { data: notification }),
+    content: h(NotificationDetail, { data: notification, showTitle: true }),
     width: 900,
     icon: null,
     okText: i18n.global.t('Announcement.action.confirm'),

@@ -1,4 +1,5 @@
 <script setup>
+import { useDepartmentTable } from '../hooks/useDepartmentTable'
 import { createReusableTemplate } from '@vueuse/core'
 import { isAxiosError } from 'axios'
 import {useI18n} from 'vue-i18n';
@@ -7,7 +8,7 @@ import {useMenuStore} from '@jetlinks-web-core/store';
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { queryPositionPersonCounts } from '@authentication-manager-ui/api/system/person'
 import { personPermissions } from '../person/permissions'
-import {onlyMessage} from '@jetlinks-web/utils';
+import {onlyMessage} from '@jetlinks-web-core/utils';
 import {queryRole_api} from "@authentication-manager-ui/api/system/user";
 import {clearPositionTreeCache, getPositionTree, getSelectedPositionOptions} from "./data";
 import AncestorPositions from './AncestorPositions.vue'
@@ -62,7 +63,6 @@ const columns = [
 ]
 const queryParams = ref({})
 const tableRef = ref()
-const searchRef = ref()
 const refresh = () => tableRef.value?.reload()
 const handleQuery = async (params) => {
   const orgId = props.parentId
@@ -180,14 +180,8 @@ const handleSaved = () => {
   refresh()
   emits('changed')
 }
-watch(
-    () => props.parentId,
-    () => {
-      refresh()
-      searchRef.value?.reset?.()
-    },
-)
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
+const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(handleQuery)
 </script>
 <template>
   <DefineEmptyCreate>
@@ -201,23 +195,28 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
       {{ $t('Department.organization.newPosition') }}
     </j-permission-button>
   </DefineEmptyCreate>
-  <div class="authentication-system-list-page" style="overflow-y: auto;" :key="parentId">
-    <j-pro-table
+  <div class="authentication-system-list-page" :key="parentId">
+    <a-alert v-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+      <template #action><a-button @click="tableRef?.reload()">{{ $t('Department.person.retry') }}</a-button></template>
+    </a-alert>
+    <j-pro-table @request-error="loadError = true"
       ref="tableRef"
       class="pro-table__no-padding position-table"
       :columns="columns.filter(column => column.key !== 'parentId' && column.key !== 'description')"
-      :request="handleQuery"
+      :body-style="{ padding: 0, background: 'transparent' }"
+      :request="requestPage"
       :params="queryParams"
       :defaultParams="{
           sorts: [{ name: 'createTime', order: 'desc' }],
         }"
       mode="TABLE"
-      :scroll="{y: 'calc(100vh - 28.125rem)'}"
     >
       <template #emptyText>
-        <CloudEmpty :search="queryParams?.terms" :search-name="$t('Department.util.780026-9')">
-          <EmptyCreateButton />
-        </CloudEmpty>
+        <div>
+          <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="queryParams?.terms" :search-name="$t('Department.util.780026-9')">
+            <EmptyCreateButton />
+          </CloudEmpty>
+        </div>
       </template>
       <template #headerLeftRender>
         <DepartmentToolbar>
@@ -228,7 +227,6 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
             noMargin
             target="category-position"
             @change="({filter}) => handleParams(filter)"
-            ref="searchRef"
           />
           <template #actions><EmptyCreateButton /></template>
         </DepartmentToolbar>
@@ -242,30 +240,37 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
         {{ slotProps.roles?.map(item => item.name).join(',') }}
       </template>
       <template #personCount="slotProps">
-        <a v-if="canReadPeople" @click="onJumpPage(slotProps)">{{ slotProps.personCount ?? '—' }}</a>
-        <span v-else>—</span>
+        <j-permission-button type="link" :has-permission="personPermissions.view" @click="onJumpPage(slotProps)">
+          {{ slotProps.personCount ?? '—' }}
+        </j-permission-button>
       </template>
       <template #action="slotProps">
-        <j-permission-button
-          type="link"
-          :hasPermission="`${permission}:update-position`"
-          :tooltip="{ title: $t('Tags.index.675027-1') }"
-          @click="editor = { record: slotProps }"
-        >
-          <AIcon type="EditOutlined"/>
-        </j-permission-button>
-        <j-permission-button
-          type="link"
-          danger
-          :hasPermission="`${permission}:delete-position`"
-          :tooltip="{ title: $t('Tags.index.675027-2') }"
-          :popConfirm="{
-              title: $t('Tags.index.675027-3'),
-              onConfirm: () => deletePosition(slotProps.id)
-            }"
-        >
-          <AIcon type="DeleteOutlined"/>
-        </j-permission-button>
+        <TableActions>
+          <TableActionsItem common>
+            <j-permission-button
+              type="link"
+              :hasPermission="`${permission}:update-position`"
+              :tooltip="{ title: $t('Tags.index.675027-1') }"
+              @click="editor = { record: slotProps }"
+            >
+              <AIcon type="EditOutlined"/>
+            </j-permission-button>
+          </TableActionsItem>
+          <TableActionsItem separated :close-on-click="false">
+            <j-permission-button
+              type="link"
+              danger
+              :hasPermission="`${permission}:delete-position`"
+              :tooltip="{ title: $t('Tags.index.675027-2') }"
+              :popConfirm="{
+                  title: $t('Tags.index.675027-3'),
+                  onConfirm: () => deletePosition(slotProps.id)
+                }"
+            >
+              <AIcon type="DeleteOutlined"/> {{ $t('Tags.index.675027-2') }}
+            </j-permission-button>
+          </TableActionsItem>
+        </TableActions>
       </template>
     </j-pro-table>
     <AncestorPositions v-if="parentId" :key="parentId" :org-id="parentId" :organizations="organizations"
@@ -276,8 +281,8 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </template>
 <style scoped lang="less">
 .position-table {
-  flex: 0 1 auto;
-  height: auto;
+  flex: 1 1 0;
+  min-height: 0;
 }
 .position-name {
   display: block;
@@ -293,5 +298,5 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.position-description { max-width: 100%; color: var(--ant-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.position-description { max-width: 100%; color: var(--text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

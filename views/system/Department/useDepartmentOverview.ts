@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
-import { usePermission } from '@jetlinks-web/hooks'
+import { usePermission } from '@jetlinks-web-core/hooks'
 import { useMenuStore } from '@jetlinks-web-core/store'
 import { queryPersons, type PersonOrganization } from '@authentication-manager-ui/api/system/person'
 import { queryPage } from '@authentication-manager-ui/api/system/positions'

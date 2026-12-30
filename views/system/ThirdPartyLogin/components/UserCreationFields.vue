@@ -35,6 +35,8 @@ type UserCreationDraft = Pick<LoginConfigDraft, 'autoCreateUser' | 'defaultPassw
 defineProps({
   draft: { type: Object as PropType<UserCreationDraft>, required: true },
 })
+defineOptions({ name: 'ThirdPartyLoginUserCreationFields' })
+
 const { t } = useI18n()
 const usernamePrefixRules = computed(() => [{
   pattern: /^[^\u4e00-\u9fa5]*$/,

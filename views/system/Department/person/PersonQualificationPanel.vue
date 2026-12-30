@@ -3,7 +3,7 @@
     <a-flex vertical gap="middle">
       <a-typography-text strong>{{ text('records') }}</a-typography-text>
       <a-alert v-if="writeError" type="error" show-icon :message="text(writeError)" />
-      <PersonQualificationForm v-if="editor && canSave" :record="editor.record" :names="names" :saving="writing"
+      <PersonQualificationForm v-if="editor" :record="editor.record" :names="names" :saving="writing"
         @cancel="closeEditor" @save="save" />
       <template v-else>
         <a-alert v-if="loadError" type="error" show-icon :message="text(loadError)">
@@ -11,7 +11,8 @@
             <a-button size="small" @click="retry">{{ text('retry') }}</a-button>
           </template>
         </a-alert>
-        <a-list v-else-if="records.length || loading" :data-source="records" :loading="loading" row-key="id">
+        <a-skeleton v-else-if="loading" active :paragraph="{ rows: 5 }" />
+        <a-list v-else-if="records.length" :data-source="records" row-key="id">
           <template #renderItem="{ item: record }">
             <a-list-item>
               <a-flex vertical gap="small" class="qualification-record">
@@ -27,14 +28,14 @@
                       {{ text('details', { count: record.attachments?.length ?? 0 }) }}
                     </a-button>
                   </a-flex>
-                  <TableActions v-if="canSave || canDelete">
-                    <TableActionsItem v-if="canSave" common>
+                  <TableActions v-if="!readOnly">
+                    <TableActionsItem common>
                       <j-permission-button type="link" size="small" :has-permission="personPermissions.save"
                         :disabled="writing || loading" @click="openEditor(record)">
                         {{ text('edit') }}
                       </j-permission-button>
                     </TableActionsItem>
-                    <TableActionsItem v-if="canSave && record.state !== 'void'" :close-on-click="false">
+                    <TableActionsItem v-if="record.state !== 'void'" :close-on-click="false">
                       <j-permission-button type="link" size="small" :has-permission="personPermissions.save"
                         :disabled="writing || loading" :pop-confirm="{
                           title: text('voidConfirm', { name: record.name }),
@@ -43,7 +44,7 @@
                         {{ text('voidAction') }}
                       </j-permission-button>
                     </TableActionsItem>
-                    <TableActionsItem v-if="canDelete" :close-on-click="false">
+                    <TableActionsItem separated :close-on-click="false">
                       <j-permission-button type="link" size="small" danger :has-permission="personPermissions.delete"
                         :disabled="writing || loading" :pop-confirm="{
                           title: text('deleteConfirm', { name: record.name }),
@@ -59,15 +60,15 @@
           </template>
         </a-list>
         <a-typography-text v-else type="secondary">{{ text('empty') }}</a-typography-text>
-        <a-pagination v-if="!loadError && total > pageSize" size="small" :current="page" :page-size="pageSize"
+        <a-pagination v-if="!loadError && total > pageSize" :current="page" :page-size="pageSize"
           :total="total" :show-size-changer="false" :disabled="writing || loading" @change="changePage" />
-        <j-permission-button v-if="canSave && !loadError" type="dashed" block class="add-certificate"
+        <j-permission-button v-if="!readOnly && !loadError && !loading" type="dashed" block class="add-certificate"
           :has-permission="personPermissions.save" :disabled="writing || loading" @click="openEditor()">
           <AIcon type="PlusOutlined" /> {{ text('add') }}
         </j-permission-button>
       </template>
     </a-flex>
-    <a-modal v-if="details" open centered :title="details.name" :width="720" :footer="null"
+    <a-modal :maskClosable="false" v-if="details" open centered :title="details.name" :width="720" :footer="null"
       @cancel="details = undefined">
       <a-flex vertical gap="middle">
         <a-flex v-if="attachment" vertical align="center" gap="small" class="qualification-preview">
@@ -75,7 +76,7 @@
             :message="text('previewFailed', { name: attachment.name })" />
           <a-image v-else-if="imageUrl" :key="imageUrl" :src="imageUrl" :alt="attachment.name"
             width="100%" @error="previewFailed = true" />
-          <a-spin v-else />
+          <a-skeleton v-else active :paragraph="{ rows: 4 }" />
           <a-pagination v-if="details.attachments && details.attachments.length > 1"
             v-model:current="attachmentPage" simple :page-size="1" :total="details.attachments.length" />
         </a-flex>
@@ -109,7 +110,7 @@ import { usePersonQualifications } from './usePersonQualifications'
 const emit = defineEmits<{ totalChange: [total: number] }>()
 const props = defineProps<{ personId: string; readOnly?: boolean }>()
 const {
-  text, canSave, canDelete, names, records, page, pageSize, total, loading, loadError, writeError,
+  text, names, records, page, pageSize, total, loading, loadError, writeError,
   editor, writing, retry, changePage, openEditor, closeEditor, save, changeRecord, status, validity,
   openDetails, details, attachmentPage, attachment, imageUrl, previewFailed,
 } = usePersonQualifications(props.personId, () => props.readOnly === true)
@@ -119,14 +120,11 @@ watch([total, loading], () => {
 defineExpose({ writing })
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .certificate-panel {
   padding: 1rem;
-  border: 1px solid var(--ant-border-color-split, #e5e7eb);
-  border-radius: .5rem;
-  background: var(--ant-component-background, #fff);
 }
-.add-certificate { color: var(--jet-theme-primary); border-color: currentColor; width: 100%; }
+.add-certificate { color: var(--primary-color); border-color: currentColor; width: 100%; }
 .qualification-record {
   min-width: 0;
   width: 100%;

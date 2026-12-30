@@ -1,25 +1,28 @@
 <template>
   <j-page-container>
-    <FullPage transparentBackground>
-      <div class="department-container">
-        <aside class="department-tree">
+    <FullPage flex transparent-background :padding="0">
+      <ResponsiveSplitter :min="230" :end-min="500" :default-size="300" :max="460"
+        :panel-title="$t('Department.organization.organization')">
+        <template #start="{ close, compact }">
           <LeftTree ref="treeRef" @change="scope = $event" @tree="organizations = $event"
-            @view="informationTarget = $event" @selected="rememberOrganization" />
-        </aside>
-        <section class="department-content">
-          <header class="department-summary">
-            <ObjectTypeIcon type-id="org" class="department-summary__icon" />
-            <div>
-              <h2>{{ scope.title || $t('Department.organization.all') }}</h2>
-              <span v-if="!scope.unassigned">{{ $t('Department.organization.unitCount', { count: scope.size }) }}</span>
-            </div>
-          </header>
-          <a-tabs v-model:active-key="activeKey" class="department-tabs" :tab-bar-gutter="0" destroyInactiveTabPane>
-            <a-tab-pane v-for="tab in visibleTabs" :key="tab.key">
-              <template #tab>
-                {{ $t(tab.label) }} <span v-if="tabCounts[tab.key] !== undefined" class="department-tabs__count">{{ tabCounts[tab.key] }}</span>
-              </template>
-              <Position v-if="tab.key === 'position'" :parent-id="scope.id" :organizations="organizations" @changed="refreshPositions" />
+            @view="informationTarget = $event" @selected="rememberOrganization($event); compact && close()" />
+        </template>
+        <template #end>
+          <SplitterPane :scroll="false">
+            <template #header>
+              <header class="department-summary">
+                <ObjectTypeIcon type-id="org" class="department-summary__icon" />
+                <div>
+                  <h2>{{ scope.title || $t('Department.organization.all') }}</h2>
+                  <span v-if="!scope.unassigned">{{ $t('Department.organization.unitCount', { count: scope.size }) }}</span>
+                </div>
+              </header>
+            </template>
+            <template #toolbar>
+              <SlantedTabs size="auto" flush :active-key="activeKey" :options="tabOptions" @change="activeKey = String($event)" />
+            </template>
+            <template v-for="tab in activeTabs" :key="tab.key">
+              <Position v-if="tab.key === 'position'" :parent-id="scope.id" :key="scope.id" :organizations="organizations" @changed="refreshPositions" />
               <Person v-else-if="tab.key === 'person'" :key="scope.unassigned ? 'unassigned' : scope.id" :org-id="scope.id"
                 :organization-ids="scope.ids" :unassigned="scope.unassigned" :employment-counts="employmentCounts"
                 @changed="onPeopleChanged" @position-created="refreshPositions" />
@@ -28,12 +31,12 @@
                 @refresh="refreshAssets" @refresh-spaces="refreshSpaces" />
               <component v-else-if="tab.component" :is="tab.component" :organization-id="scope.id"
                 :organization-name="scope.id ? scope.title : ''" v-bind="tab.props" />
-            </a-tab-pane>
-          </a-tabs>
-        </section>
-      </div>
+            </template>
+          </SplitterPane>
+        </template>
+      </ResponsiveSplitter>
     </FullPage>
-    <a-modal v-if="informationTarget" open :title="`${$t('Department.information')} · ${informationTarget.name}`"
+    <a-modal :maskClosable="false" v-if="informationTarget" open :title="`${$t('Department.information')} · ${informationTarget.name}`"
       :width="760" :footer="null" @cancel="closeInformation">
       <Information ref="information" :id="informationTarget.id" :writable="canUpdate" />
     </a-modal>
@@ -41,12 +44,14 @@
 </template>
 
 <script setup lang="ts">
+import { ResponsiveSplitter, SplitterPane, SlantedTabs } from '@jetlinks-web-core/components'
+import { useI18n } from 'vue-i18n'
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
 import type { Component } from 'vue'
 import { isNoCommunity } from '@jetlinks-web-core/utils'
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
-import { usePermission } from '@jetlinks-web/hooks'
+import { usePermission } from '@jetlinks-web-core/hooks'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import LeftTree from './components/LeftTree.vue'
 import { useDepartmentOverview, type DepartmentScope } from './useDepartmentOverview'
@@ -98,6 +103,12 @@ const visibleTabs = computed(() => scope.value.unassigned ? departmentTabs.value
 const { tabCounts, employmentCounts, ownershipCounts, ownershipKinds, spaceDirectory,
   refreshPeople, refreshPositions, refreshAssets, refreshSpaces } = useDepartmentOverview(scope, organizations, departmentTabs)
 
+const { t } = useI18n()
+const tabOptions = computed(() => visibleTabs.value.map(tab => ({
+  key: tab.key, label: t(tab.label), count: tabCounts.value[tab.key],
+})))
+const activeTabs = computed(() => visibleTabs.value.filter(tab => tab.key === activeKey.value))
+
 const beforeLeave = () => information.value?.beforeLeave() ?? Promise.resolve(true)
 onBeforeRouteLeave(beforeLeave)
 async function closeInformation() {
@@ -119,74 +130,25 @@ watch(visibleTabs, (tabs) => {
 }, { immediate: true })
 </script>
 
-<style lang="less" scoped>
-.department-container {
-  display: grid;
-  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
-  gap: .75rem;
-  height: 100%;
-  min-height: 24rem;
-  grid-template-rows: minmax(0, 1fr);
-}
-.department-tree,
-.department-content {
-  min-width: 0;
-  background: var(--ant-component-background, #fff);
-  border: 1px solid var(--ant-border-color-split, #e8eaed);
-  border-radius: 8px;
-}
-.department-content {
-  padding: 1rem;
-  overflow: auto;
-}
+<style scoped lang="less">
 .department-summary {
   display: flex;
   align-items: center;
-  gap: .75rem;
-  padding-bottom: .875rem;
-}
-.department-summary h2 {
-  margin: 0;
-  font-size: 1.25rem;
-  overflow-wrap: anywhere;
+  gap: var(--space-3);
+  min-width: 0;
+
+  h2 {
+    margin: 0;
+    font-size: var(--fs-16);
+    overflow-wrap: anywhere;
+  }
+  span {
+    color: var(--text-color-secondary);
+  }
 }
 .department-summary__icon {
-  color: var(--ant-primary-color);
-  font-size: 1.5rem;
-  display: grid;
-  place-items: center;
-  flex: 0 0 2.75rem;
-  height: 2.75rem;
-  border-radius: 8px;
-  background: var(--ant-primary-1, #e6f4ff);
-}
-.department-summary span, .department-tabs__count { color: var(--ant-text-color-secondary); }
-.department-tabs__count { margin-inline-start: .25rem; font-weight: 400; font-variant-numeric: tabular-nums; }
-.department-tabs {
-  :deep(> .ant-tabs-nav) { margin-bottom: .75rem; }
-  :deep(> .ant-tabs-nav::before), :deep(> .ant-tabs-nav .ant-tabs-ink-bar) { display: none; }
-  :deep(> .ant-tabs-nav .ant-tabs-nav-list) {
-    align-items: center;
-    padding: 3px;
-    border-radius: 1.25rem;
-    background: var(--ant-fill-color-quaternary, #f0f1f3);
-  }
-  :deep(> .ant-tabs-nav .ant-tabs-tab) { padding: .25rem .625rem; border-radius: 1rem; }
-  :deep(> .ant-tabs-nav .ant-tabs-tab-active) {
-    background: var(--ant-component-background, #fff);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
-  }
-  :deep(> .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn) { color: var(--ant-text-color, #17212b); font-weight: 600; }
-}
-.department-content :deep(.ant-table-thead > tr > th) {
-  background: var(--ant-component-background, #fff);
-  color: var(--ant-text-color-secondary);
-  font-weight: 500;
-  border-bottom: 1px solid var(--ant-border-color-split, #e8eaed);
-}
-.department-content :deep(.ant-table-thead > tr > th::before) { display: none; }
-@media (max-width: 820px) {
-  .department-container { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; }
-  .department-tree { height: clamp(15rem, 48dvh, 25rem); }
+  flex: none;
+  font-size: var(--fs-20);
+  color: var(--shell-status-info-text);
 }
 </style>

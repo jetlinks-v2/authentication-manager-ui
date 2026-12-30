@@ -1,9 +1,9 @@
 <script setup>
-import { useRequest } from '@jetlinks-web/hooks';
+import { useRequest } from '@jetlinks-web-core/hooks';
 import { useI18n } from "vue-i18n";
 import { bindUserColumns } from '../util'
 import { getUser, bindUser } from '@authentication-manager-ui/api/system/positions';
-import {onlyMessage} from "@jetlinks-web/utils";
+import {onlyMessage} from "@jetlinks-web-core/utils";
 
 defineOptions({ name: 'PositionsBind' })
 
@@ -80,7 +80,7 @@ const onConfirm = () => {
 </script>
 
 <template>
-  <a-modal
+  <a-modal :maskClosable="false"
     :title="$t('components.AddBindUserDialog.811389-0')"
     :width="900"
     open

@@ -1,5 +1,5 @@
 <template>
-  <a-modal open :title="$t('components.AddUserDialog.659587-0')" :width="1000"
+  <a-modal :maskClosable="false" open :title="$t('components.AddUserDialog.659587-0')" width="min(960px, calc(100vw - 48px))"
     :confirm-loading="saving" :ok-button-props="{ disabled: !selectedRowKeys.length || loadError }"
     @ok="save()" @cancel="emits('update:visible', false)">
     <a-alert v-if="loadError" type="error" show-icon :message="$t('Role.users.loadFailed')">

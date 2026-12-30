@@ -11,20 +11,18 @@
     </a-button>
   </div>
   <AncestorPositionDrawer v-if="selected" :key="selected.id" :position="selected" :organizations="organizations"
-    :editable="visibleOwner && auth.hasPermission('system/Department:update-position')"
+    :editable="visibleOwner"
     @close="selectedId = undefined" @saved="onSaved" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useAncestorPositions, type OrganizationScope } from './useAncestorPositions'
 import AncestorPositionDrawer from './AncestorPositionDrawer.vue'
 
 const props = defineProps<OrganizationScope>()
 const emit = defineEmits<{ saved: [] }>()
-const auth = useAuthStore()
 const { t } = useI18n()
 const { positions, selected, selectedId, visibleOwner, failed, reload } = useAncestorPositions(props)
 const duplicates = computed(() => {
@@ -50,8 +48,8 @@ function onSaved() {
   flex-wrap: wrap;
   gap: 4px 10px;
   padding: 12px 16px;
-  color: var(--ant-text-color-secondary);
-  border-top: 1px solid var(--ant-border-color-split, #eee);
+  color: var(--text-color-secondary);
+  border-top: 1px solid var(--line);
   button { height: auto; padding: 0; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 }
 </style>

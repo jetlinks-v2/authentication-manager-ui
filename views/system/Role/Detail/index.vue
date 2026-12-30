@@ -1,59 +1,40 @@
 <template>
-    <!-- 斜边页签充当面板顶栏：flush 让它与布局面板贴合。 -->
-    <j-page-container>
-	    <PageChrome flush>
-		    <SlantedTabs
-			    class="role-detail__types"
-			    :activeKey="activeKey"
-			    :options="tabs"
-			    @change="activeKey = String($event)"
-		    />
-	    </PageChrome>
-	    <FullPage flex transparent-background class="role-detail">
-		    <div class="role-detail__content">
-            <a-alert v-if="error" type="error" show-icon :message="$t('Permission.index.071527-3')">
-              <template #action><a-button @click="load">{{ $t('ProjectApplication.list.retry') }}</a-button></template>
-            </a-alert>
-            <a-spin v-else-if="loading" />
-            <template v-else-if="detail">
-              <User v-if="activeKey === 'user'" :key="detail.kind === 'global' ? detail.role.id : detail.context.role.id"
-                :role-id="detail.kind === 'global' ? detail.role.id : detail.context.role.id" :application-id="application?.scope.applicationId" />
-              <Permission v-else :key="detail.kind === 'global' ? detail.role.id : detail.context.role.id" :application="application" />
-            </template>
-		    </div>
-	    </FullPage>
-    </j-page-container>
+  <j-page-container>
+    <DetailWorkspace
+      :status="status"
+      :entity-id="roleId"
+      :tabs="tabs"
+      :active-tab="activeKey"
+      :back-label="$t('Api.index.558884-1')"
+      skeleton-preset="table" :skeleton-tab-count="2"
+      :body-scroll="activeKey === 'user' ? 'none' : 'auto'"
+      @tab-change="switchTab"
+      @back="router.replace({ name: 'system/Role' })"
+      @retry="load"
+    >
+      <User v-if="detail && activeKey === 'user'" :key="roleId"
+        :role-id="roleId" :application-id="application?.scope.applicationId" />
+      <Permission v-else-if="detail" :key="roleId" :application="application" />
+    </DetailWorkspace>
+  </j-page-container>
 </template>
 
 <script setup lang="ts">
-import Permission from './Permission/index.vue';
-import User from './User/index.vue';
-import FullPage from "@jetlinks-web-core/layout/FullPage.vue";
-import PageChrome from "@jetlinks-web-core/components/PageChrome/index.vue";
-import SlantedTabs from "@jetlinks-web-core/components/SlantedTabs";
+import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { DetailWorkspace } from '@jetlinks-web-core/components'
+import Permission from './Permission/index.vue'
+import User from './User/index.vue'
 import { useRoleDetail } from './useRoleDetail'
 
 defineOptions({ name: 'RoleDetail' })
 
-const { detail, application, loading, error, activeKey, tabs, load } = useRoleDetail()
-</script>
-
-<style lang="less" scoped>
-.role-detail {
-  min-width: 0;
-  min-height: 0;
-  /*
-   * 作为布局面板的 flex 项：收缩到面板内容高度，
-   * 页内滚动交给各页签内容自身，避免出现第二条滚动条。
-   */
-  flex: 0 1 auto;
-  overflow: hidden;
-
-  &__content {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-  }
+const { t: $t } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const roleId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const { detail, application, status, activeKey, tabs, load } = useRoleDetail()
+function switchTab(key: string) {
+  void router.replace({ query: { ...route.query, tab: key === 'user' ? key : undefined } })
 }
-</style>
+</script>

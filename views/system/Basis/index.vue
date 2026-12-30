@@ -1,13 +1,9 @@
 <template>
-  <j-page-container>
-    <FullPage transparent-background show-scroll>
-      <main class="basis-page">
-        <RegistryComponent page-code="system/basis" code="basic">
-          <BasicForm key="basic" />
-        </RegistryComponent>
-      </main>
-    </FullPage>
-  </j-page-container>
+  <main class="basis-page">
+    <RegistryComponent page-code="system/basis" code="basic">
+      <BasicForm key="basic" />
+    </RegistryComponent>
+  </main>
 </template>
 
 <script setup lang="ts">

@@ -13,9 +13,12 @@
         :cancelText="$t('components.EditUserDialog.939453-0')"
         :okText="$t('components.EditUserDialog.939453-1')"
     >
-        <a-alert v-if="detailState === 'failed'" type="error" show-icon
-            :message="$t('components.EditUserDialog.detailLoadFailed')" />
-        <a-form ref="formRef" :model="form.data" :disabled="detailState !== 'ready'" layout="vertical">
+        <a-skeleton v-if="detailState === 'loading'" active :paragraph="{ rows: 7 }" />
+        <a-alert v-else-if="detailState === 'failed'" type="error" show-icon
+            :message="$t('components.EditUserDialog.detailLoadFailed')">
+            <template #action><a-button @click="form.getUserInfo">{{ $t('Department.person.retry') }}</a-button></template>
+        </a-alert>
+        <a-form v-else ref="formRef" :model="form.data" :disabled="detailState !== 'ready'" layout="vertical">
             <div class="formName" v-if="form.IsShow('add', 'edit')">{{ $t('components.EditUserDialog.939453-2') }}</div>
             <a-row :gutter="24" v-if="form.IsShow('add', 'edit')">
                 <a-col :span="24">
@@ -86,19 +89,19 @@
                       <form-item-role :extraData="detail.roleList" :extraProps="{multiple: true}" :disabledData="disabledData.roles" v-model:value="form.data.roleIdList" :disabled="isRoleReadonly" />
                       <div v-if="isNoCommunity" class="tip"><AIcon style="margin-right: 0.25rem" type="ExclamationCircleOutlined" />{{$t('components.EditUserDialog.939453-33')}}</div>
                       -->
-                      <a-spin :spinning="applicationRoleSelectionLoading">
-                        <ApplicationRoleSelector
+                      <a-skeleton v-if="applicationRoleSelectionLoading" active :title="false" :paragraph="{ rows: 1 }" />
+                        <ApplicationRoleSelector v-else
                           :extraData="selectedRoleItems"
                           :roles="roles"
                           :roleGroups="roleGroups"
                           :applications="applications"
                           v-model:value="form.data.roleIdList"
                           :disabled="isRoleReadonly || applicationRoleSelectionLoading || applicationRoleSelectionUnavailable"
-                          @created="loadApplicationRoleSelection"
+                          @created="retryRoles"
                         />
-                      </a-spin>
                       <div v-if="applicationRoleSelectionUnavailable" class="tip tip-error">
                         {{ $t('components.EditUserDialog.939453-39') }}
+                        <a-button type="link" @click="retryRoles">{{ $t('Department.person.retry') }}</a-button>
                       </div>
                     </a-form-item>
                 </a-col>
@@ -260,6 +263,11 @@ const dialogTitle = computed(() => {
     else if (props.type === 'reset') return $t('components.EditUserDialog.939453-25');
     else return '';
 });
+const retryRoles = () => loadApplicationRoleSelection().catch(() => undefined)
+async function submitUser() {
+    const resp = await form.submit()
+    return { success: Boolean(resp?.success ?? resp?.status === 200), isSelf: false }
+}
 const confirm = async () => {
     if (loading.value || detailState.value !== 'ready' || !formRef.value) return;
     loading.value = true;
@@ -267,7 +275,7 @@ const confirm = async () => {
         await formRef.value.validate();
         const result = props.type === 'reset'
             ? await resetPassword({ id: form.data.id || '', password: form.data.password })
-            : { success: (await form.submit()).status === 200, isSelf: false };
+            : await submitUser();
         if (!result.success) return;
 
         onlyMessage($t('components.EditUserDialog.939453-26'));
@@ -499,7 +507,7 @@ type optionType = {
     font-size: var(--fs-16);
     &::before{
         width: 0.125rem;
-        background-color: rgb(184, 184, 184);
+        background-color: var(--line-strong);
         display: inline-block;
         height: 0.8125rem;
         margin-right: 0.1875rem;
@@ -508,11 +516,11 @@ type optionType = {
 }
 
 .tip {
-  color: rgba(0,0,0,.65);
+  color: var(--text-color-secondary);
   margin-top: 0.25rem;
 }
 
 .tip-error {
-  color: var(--danger, #ff4d4f);
+  color: var(--danger);
 }
 </style>

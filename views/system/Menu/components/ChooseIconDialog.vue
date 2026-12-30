@@ -2,7 +2,8 @@
     <a-modal
         open
         :title="$t('components.ChooseIconDialog.390527-0')"
-        :width="800"
+        width="min(800px, calc(100vw - 48px))"
+        :mask-closable="false"
         @cancel="emits('close')"
         @ok="confirm"
     >
@@ -22,6 +23,8 @@
 <script setup lang="ts">
 import iconKeys from './fields';
 
+defineOptions({ name: 'MenuChooseIconDialog' })
+
 const emits = defineEmits(['save', 'close']);
 
 const confirm = () => {
@@ -36,7 +39,8 @@ const selected = ref<string>('');
     display: grid;
     grid-gap: 1.25rem;
     grid-template-columns: repeat(6, 1fr);
-    max-height: 31.25rem;
+    max-height: min(31.25rem, calc(100dvh - 16rem));
+    overscroll-behavior: contain;
     overflow-y: auto;
 
     .ant-radio-button-wrapper {
@@ -45,13 +49,13 @@ const selected = ref<string>('');
         justify-content: center;
         height: 6.25rem;
         font-size: var(--fs-40);
-        border: 0.125rem solid #efefef;
+        border: 0.125rem solid var(--line);
         border-radius: 0.125rem;
         cursor: pointer;
 
         &.active {
-            color: #415ed1;
-            border-color: #415ed1;
+            color: var(--primary-color);
+            border-color: var(--primary-color);
         }
     }
 }

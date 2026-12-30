@@ -23,7 +23,21 @@ test('the organization menu mounts the hidden detail even when scan results omit
     'vue-router': routing,
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web-core/store': { useMenuStore: () => ({}) },
-    '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: vue.ref(false) }) },
+    '@jetlinks-web-core/api/comm': { getFileReadUrl: url => url },
+    '@jetlinks-web-core/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/hooks': { usePermission: () => ({ hasPerm: vue.ref(false) }) },
+    '@jetlinks-web-core/components': {
+      DetailWorkspace: {
+        props: ['status', 'errorMessage'],
+        render() {
+          return vue.h('div', { class: 'person-detail' }, [
+            this.status === 'error' ? vue.h('div', this.errorMessage) : null,
+            this.$slots.header?.(),
+            this.$slots.default?.(),
+          ])
+        },
+      },
+    },
     '@authentication-manager-ui/api/system/person': {
       getPersonDetail: () => assert.fail('No detail request should be made without view permission'),
     },
@@ -37,6 +51,7 @@ test('the organization menu mounts the hidden detail even when scan results omit
   new Function('require', 'module', 'exports', code)(id => {
     if (id === 'vue') return vue
     if (id === '@jetlinks-web-core/locales') return { global: { t: key => key } }
+    if (id.startsWith('@jetlinks-web-core/')) return { __esModule: true, default: () => null }
     if (id.endsWith('.vue')) return load(fileURLToPath(rootFile(id)))
     return {}
   }, registration, registration.exports)
@@ -137,7 +152,7 @@ test('the read-only qualifications tab previews only the selected attachment and
   ] }
   const load = createDashboardLoader({
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/utils': { onlyMessage: () => {} },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
     '@authentication-manager-ui/api/system/person': {
       queryPersonQualifications: async () => ({ success: true, result: { data: [record], total: 1 } }),
@@ -207,7 +222,7 @@ test('person details and editing keep separate entry points and localized states
     assert.deepEqual(compileTemplate({ source: content, id: path, filename }).errors, [])
     if (path === 'index.vue') {
       assert.match(content, /<RouterLink v-if="personDetailRoute"/)
-      assert.match(content, /<TableActionsItem v-if="canSave" common>\s*<j-permission-button[^>]*@click="editPerson\(person\)">\s*<template #icon><AIcon type="EditOutlined"/)
+      assert.match(content, /<TableActionsItem common>\s*<j-permission-button[^>]*@click="editPerson\(person\)">\s*<template #icon><AIcon type="EditOutlined"/)
     }
     if (path === 'Detail/index.vue' || path === 'PersonDetailOverview.vue') {
       assert.match(readFileSync(filename, 'utf8'), /person.organizationAssigned \? 'Department.organization.hiddenOrganization' : 'Department.organization.unassigned'/)

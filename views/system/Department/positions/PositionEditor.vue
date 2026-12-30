@@ -1,6 +1,6 @@
 <template>
   <a-modal open :title="t(record ? 'Department.organization.editPosition' : 'Department.organization.newPosition')"
-    :confirm-loading="saving" :mask-closable="!saving" @ok="submit" @cancel="!saving && emit('close')">
+    :ok-button-props="{ disabled: !hasPerm }" :confirm-loading="saving" :maskClosable="false" @ok="submit" @cancel="!saving && emit('close')">
     <a-alert v-if="errorKey" type="error" show-icon :message="t(errorKey)" />
     <a-form ref="form" :model="draft" layout="vertical" :disabled="saving">
       <a-form-item name="name" :label="t('Department.organization.positionName')" :rules="[{ required: true, whitespace: true }]">
@@ -23,7 +23,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { usePermission } from '@jetlinks-web-core/hooks'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
 import type { FormInstance } from 'ant-design-vue'
@@ -35,6 +36,7 @@ import PositionTreeField from './PositionTreeField.vue'
 const props = defineProps<{ record?: PositionRecord; parentId?: string; organizations: PersonOrganization[] }>()
 const emit = defineEmits<{ close: []; saved: [id?: string] }>()
 const { t } = useI18n()
+const { hasPerm } = usePermission(computed(() => props.record ? 'system/Department:update-position' : 'system/Department:bind-position'))
 const form = ref<FormInstance>()
 const saving = ref(false)
 const errorKey = ref('')
@@ -46,11 +48,11 @@ const draft = reactive({
 })
 
 async function submit() {
-  if (!form.value || saving.value) return
-  if (!(await form.value.validate().then(() => true, () => false)) || !draft.orgId) return
+  if (!form.value || saving.value || !hasPerm.value) return
   saving.value = true
   errorKey.value = ''
   try {
+    if (!(await form.value.validate().then(() => true, () => false)) || !draft.orgId || !hasPerm.value) return
     const data = {
       name: draft.name.trim(), description: draft.description.trim(),
       roles: draft.roles.map(id => ({ id })),
@@ -59,8 +61,8 @@ async function submit() {
     const result = props.record
       ? await updatePosition(props.record.orgId, { ...data, id: props.record.id, orgId: draft.orgId })
       : await save(draft.orgId, data)
-    if (result && !result.success) {
-      showError(result.status)
+    if (!(result?.success ?? result?.status === 200)) {
+      showError(result?.status)
       return
     }
     emit('saved', props.record?.id ?? result?.result?.id)

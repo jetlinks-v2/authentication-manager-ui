@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import type { ConditionFilterChangePayload } from '@jetlinks-web-core/components/ConditionFilter'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import {

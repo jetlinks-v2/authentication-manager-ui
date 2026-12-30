@@ -141,6 +141,8 @@ import { validMenuCode } from '@authentication-manager-ui/api/system/menu'
 import {OWNER_KEY} from "@jetlinks-web-core/utils/consts";
 import { useI18n } from 'vue-i18n';
 
+defineOptions({ name: 'MenuBasicInfoForm' })
+
 const { t: $t } = useI18n();
 const route = useRoute()
 const formRef = ref<any>()
@@ -148,26 +150,24 @@ const formRef = ref<any>()
 const props = defineProps({
   value: {
     type: Object,
-    default: () => {},
+    default: () => ({}),
   },
 })
 
-const routeParams = {
-  id: route.params.id === ':id' ? undefined : (route.params.id as string),
-  ...route.query,
-  sortIndex: route.query.sortIndex,
-  url: route.query.basePath,
-  parentId: route.query.pid,
-}
+const menuId = computed(() => route.params.id === ':id' ? undefined : String(route.params.id || ''))
+const routeParams = computed(() => ({
+  id: menuId.value,
+  sortIndex: route.query.sortIndex == null ? undefined : Number(route.query.sortIndex),
+  url: String(route.query.basePath ?? ''),
+  parentId: props.value.parentId ?? route.query.pid,
+}))
 
 const formModel = reactive({
-  id: routeParams.id,
+  ...routeParams.value,
   name: '',
   code: '',
-  sortIndex: routeParams?.sortIndex || undefined,
   icon: '',
   describe: '',
-  url: routeParams?.url || '',
 })
 
 const dialogVisible = ref<boolean>(false)
@@ -215,9 +215,9 @@ const checkUrl = async (_rule: any, value: string): Promise<any> => {
 }
 
 watch(
-  () => props.value,
+  [menuId, () => props.value],
   () => {
-    Object.assign(formModel, props.value)
+    Object.assign(formModel, routeParams.value, { name: '', code: '', icon: '', describe: '' }, props.value)
   },
   {
     deep: true,
@@ -225,20 +225,11 @@ watch(
   },
 )
 
-const onSave = () =>
-  new Promise((resolve, reject) => {
-    formRef.value
-      .validate()
-      .then((_data) => {
-        resolve({
-          ...routeParams,
-          ..._data,
-        })
-      })
-      .catch(() => {
-        reject(false)
-      })
-  })
+const onSave = async () => {
+  const params = routeParams.value
+  const fields = await formRef.value.validate()
+  return { ...params, ...fields }
+}
 
 defineExpose({ onSave })
 </script>
@@ -247,16 +238,16 @@ defineExpose({ onSave })
 .icon-upload {
   width: 10rem;
   height: 9.375rem;
-  border: 1px dashed #d9d9d9;
+  border: 1px dashed var(--line-strong);
   font-size: var(--fs-14);
   display: flex;
   justify-content: center;
   align-items: center;
   text-align: center;
   cursor: pointer;
-  transition: 0.5s;
+  transition: border-color var(--duration-fast) var(--ease-out);
   &:hover {
-    border-color: #415ed1;
+    border-color: var(--primary-color);
   }
 }
 .has-icon {
@@ -268,8 +259,8 @@ defineExpose({ onSave })
     left: 0;
     top: 0;
     display: none;
-    background-color: rgba(0, 0, 0, 0.35);
-    color: #fff;
+    background-color: color-mix(in srgb, var(--text-color) 65%, transparent);
+    color: var(--bg);
     width: 100%;
     height: 100%;
     font-size: var(--fs-16);
@@ -281,6 +272,6 @@ defineExpose({ onSave })
   }
 }
 .no-icon {
-  background-color: rgba(0, 0, 0, 0.06);
+  background-color: var(--canvas);
 }
 </style>

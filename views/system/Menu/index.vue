@@ -1,4 +1,4 @@
- <template>
+<template>
 
   <DefineEmptyCreate>
     <j-permission-button
@@ -10,101 +10,91 @@
       <AIcon type="PlusOutlined" />{{ $t('Menu.index.599742-0') }}
     </j-permission-button>
   </DefineEmptyCreate>
-  <j-page-container v-bind="$attrs">
-    <div class="menu-container">
-      <FullPage :fixed="false" transparentBackground>
-        
-          <a-alert v-if="failed" type="error" show-icon :message="$t('MenuSetting.loadFailed')">
-            <template #action><a-button size="small" @click="reload">{{ $t('AccountCenter.retry') }}</a-button></template>
-          </a-alert>
-          <!-- rows 已按一级菜单切页；使用原生 children 展开，避免 TREE 模式再次分页。 -->
-          <j-pro-table
-            class="pro-table__no-padding"
-            :columns="columns"
-            :data-source="rows"
-            :loading="loading"
-            :scroll="false"
-            mode="TABLE"
-            noPagination
-            v-model:expandedRowKeys="expandedRowKeys"
-          >
-            <template #emptyText>
-              <CloudEmpty :search="queryParams.terms" :search-name="$t('ProjectApplication.role.menu')">
-                <EmptyCreateButton />
-              </CloudEmpty>
-            </template>
-            <template #headerLeftRender>
-              <div class="menu-list-toolbar">
-                <h2 class="menu-list-title">{{ $t('SystemList.menuManagement') }}</h2>
-              </div>
-            </template>
-            <template #headerRightRender>
-              <a-flex :gap="16">
-                <ConditionFilter
-                  class="authentication-system-list-page__filter"
-                  :labelWidth="56"
-                  :columns="columns"
-                  target="category"
-                  @change="handleSearch"
-                />
-                <EmptyCreateButton />
-                <a-button
-                  v-if="isSuperAdmin"
-                  @click="menuStore.jumpPage('system/Menu/Setting')"
-                >{{ $t('Menu.index.599742-17') }}</a-button>
-              </a-flex>
-            </template>
-            <template #createTime="slotProps">
-            <span v-time-format="'YYYY-MM-DD HH:mm:ss'">
-              {{ slotProps.createTime }}
-            </span>
-            </template>
-            <template #name="slotProps">
-              {{ slotProps?.i18nName || slotProps?.name }}
-            </template>
-            <template #action="slotProps">
-              <a-space :size="16">
-                <j-permission-button
-                  type="link"
-                  :hasPermission="`${permission}:add`"
-                  @click="toDetails(slotProps)"
-                  style="padding: 0"
-                  :tooltip="{ title: $t('Menu.index.599742-1') }"
-                >
-                  <AIcon type="EditOutlined" />
-                </j-permission-button>
-
-                <j-permission-button
-                  type="link"
-                  :hasPermission="`${permission}:add`"
-                  :tooltip="{ title: slotProps.level >= 3 ? $t('Setting.index.113436-9') : $t('Menu.index.599742-2') }"
-                  style="padding: 0"
-                  @click="addChildren(slotProps)"
-                  :disabled="slotProps.level >= 3"
-                >
-                  <AIcon type="PlusCircleOutlined" />
-                </j-permission-button>
-                <j-permission-button
-                  type="link"
-                  :hasPermission="`${permission}:delete`"
-                  :tooltip="{ title: $t('Menu.index.599742-3') }"
-                  danger
-                  style="padding: 0"
-                  :popConfirm="{
-                  title: $t('Menu.index.599742-4'),
-                  onConfirm: () => clickDel(slotProps),
-                }"
-                >
-                  <AIcon type="DeleteOutlined" />
-                </j-permission-button>
-              </a-space>
-            </template>
-          </j-pro-table>
-          <CorePagination :current="current" :page-size="pageSize" :total="total" @change="changePage" />
-        
-      </FullPage>
-    </div>
-  </j-page-container>
+  <FullPage flex transparentBackground class="menu-list">
+    <ResponsiveToolbar>
+      <template #search>
+        <ConditionFilter :columns="columns" @change="handleSearch" />
+      </template>
+      <template #actions>
+        <EmptyCreateButton />
+        <j-permission-button
+          has-permission="system/Menu:update"
+          :disabled="!isSuperAdmin"
+          @click="menuStore.jumpPage('system/Menu/Setting')"
+        >
+          {{ $t('Menu.index.599742-17') }}
+        </j-permission-button>
+      </template>
+    </ResponsiveToolbar>
+    <a-alert v-if="failed" type="error" show-icon :message="$t('MenuSetting.loadFailed')">
+      <template #action><a-button size="small" @click="reload">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
+    <!-- 仅按一级菜单分页，子菜单交给表格原生展开。 -->
+    <j-pro-table
+      v-model:expandedRowKeys="expandedRowKeys"
+      class="menu-list__table"
+      :columns="columns"
+      :data-source="rows"
+      :loading="loading"
+      :body-style="{ padding: 0, background: 'transparent' }"
+      :scroll="{ x: 1160 }"
+      mode="TABLE"
+      no-pagination
+    >
+      <template #emptyText>
+        <div>
+          <CloudEmpty v-if="!loading && !failed" :search="queryParams.terms" :search-name="$t('ProjectApplication.role.menu')">
+            <EmptyCreateButton v-if="!queryParams.terms.length" />
+          </CloudEmpty>
+        </div>
+      </template>
+      <template #createTime="row">
+        <span class="menu-number" v-time-format="'YYYY-MM-DD HH:mm:ss'">{{ row.createTime }}</span>
+      </template>
+      <template #sortIndex="row">
+        <span class="menu-number">{{ row.sortIndex ?? $t('comm.table.empty') }}</span>
+      </template>
+      <template #name="row">{{ row.i18nName || row.name }}</template>
+      <template #action="row">
+        <TableActions>
+          <TableActionsItem common>
+            <j-permission-button
+              type="link"
+              :has-permission="`${permission}:update`"
+              :tooltip="{ title: $t('Menu.index.599742-1') }"
+              @click="toDetails(row)"
+            >
+              <AIcon type="EditOutlined" />
+            </j-permission-button>
+          </TableActionsItem>
+          <TableActionsItem>
+            <j-permission-button
+              type="text"
+              :has-permission="`${permission}:add`"
+              :tooltip="{ title: row.level >= 3 ? $t('Setting.index.113436-9') : $t('Menu.index.599742-2') }"
+              :disabled="row.level >= 3"
+              @click="addChildren(row)"
+            >
+              <template #icon><AIcon type="PlusCircleOutlined" /></template>
+              {{ $t('Menu.index.599742-2') }}
+            </j-permission-button>
+          </TableActionsItem>
+          <TableActionsItem separated :close-on-click="false">
+            <j-permission-button
+              type="text"
+              :has-permission="`${permission}:delete`"
+              danger
+              :pop-confirm="{ title: $t('Menu.index.599742-4'), onConfirm: () => clickDel(row) }"
+            >
+              <template #icon><AIcon type="DeleteOutlined" /></template>
+              {{ $t('Menu.index.599742-3') }}
+            </j-permission-button>
+          </TableActionsItem>
+        </TableActions>
+      </template>
+    </j-pro-table>
+    <CorePagination v-if="total" :current="current" :page-size="pageSize" :total="total" @change="changePage" />
+  </FullPage>
 </template>
 
 <script setup lang="ts">
@@ -112,7 +102,9 @@ import { createReusableTemplate } from '@vueuse/core'
 
 import { delMenu } from '@authentication-manager-ui/api/system/menu'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
+import { FullPage } from '@jetlinks-web-core/layout'
 import CorePagination from '@jetlinks-web-core/components/CorePagination'
 import { useMenuRootPage } from './useMenuRootPage'
 import { useI18n } from 'vue-i18n';
@@ -129,7 +121,7 @@ const menuStore = useMenuStore()
 
 const { isSuperAdmin } = storeToRefs(useUserStore());
 
-const columns = [
+const columns = computed(() => [
   {
     title: $t('Menu.index.599742-5'),
     dataIndex: 'code',
@@ -173,6 +165,7 @@ const columns = [
     title: $t('Menu.index.599742-11'),
     dataIndex: 'sortIndex',
     key: 'sortIndex',
+    scopedSlots: true,
     ellipsis: true,
     search: {
       type: 'number',
@@ -208,7 +201,7 @@ const columns = [
     scopedSlots: true,
     width: 140,
   },
-]
+])
 const queryParams = ref<ConditionFilterChangePayload['filter']>({ terms: [] })
 const { rows, total, current, pageSize, changePage, nextSortIndex, loading, failed, reload } = useMenuRootPage(queryParams)
 const expandedRowKeys = ref<string[]>([])
@@ -220,10 +213,8 @@ const handleSearch = ({filter}: ConditionFilterChangePayload) => {
 }
 
 const addChildren = (row: any) => {
-  let sortIndex = 0
-  if (row && row.children) {
-    sortIndex = row.children.filter(a => a.sortIndex !== 9999).sort((a, b) => a.sortIndex - b.sortIndex).pop().sortIndex
-  }
+  const sortIndex = Math.max(0, ...(row.children ?? []).map((child: { sortIndex?: number }) =>
+    child.sortIndex === 9999 ? 0 : child.sortIndex ?? 0))
   menuStore.jumpPage('system/Menu/Detail', {
     params: {
       id: ':id',
@@ -262,18 +253,18 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>
 
 <style scoped lang="less">
-.menu-list-toolbar {
-  display: flex;
-  flex: 1;
-  align-items: center;
+.menu-list {
+  gap: var(--space-4);
+
+  &__table {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
 }
 
-.menu-list-title {
-  margin: 0;
-  color: rgba(0, 0, 0, 0.85);
-  font-size: var(--fs-18);
-  font-weight: 600;
-  line-height: 32px;
-  white-space: nowrap;
+.menu-number {
+  font-variant-numeric: tabular-nums;
 }
 </style>
