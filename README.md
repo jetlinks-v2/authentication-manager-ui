@@ -22,9 +22,13 @@
 
 ### 同步用户与平台授权
 
-`api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道和快照使用 `/user/third-party/user-sync` 下的 `GET /channels`、`POST /users/_query` 和 `POST /_refresh`。渠道返回 `userSync`，预创建仍调用 `POST /user/third-party/{appId}/_pre-provision`。
+`api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道、快照和管理员解绑使用 `/user/third-party/user-sync` 下的 `GET /channels`、`POST /users/_query`、`POST /_refresh` 和 `POST /{appId}/_unbind`。绑定映射与手工导入使用 `/user/third-party/{appId}` 下的 `GET /bindings`、`GET /pre-provision/template.{format}`、`POST /pre-provision/_parse` 及 `POST /_pre-provision`。
 
-`system/User/Sync`（`views/system/User/Sync/index.vue`）要求 `system/User:add`，不授予应用管理权限。快照按需拉取，可按状态、来源渠道、外部部门、外部角色和关键词筛选，每页默认 12 条。刷新按本次 `channelStatuses` 展示失败渠道和原因，不以旧快照覆盖失败状态。可单渠道重试，有 `system/ThirdPartyLogin:save` 权限时可「去检查配置」。支持单人或跨页、跨渠道选择；停用、缺少外部标识或已绑定但缺少 `boundUserId` 的用户不可选。未开启外部通讯录或仅支持精准查询的渠道走「手工录入 / 精准查找」。
+「第三方登录」首次加载和返回列表时并行读取渠道 `health`。保存后服务端异步探测，`unknown` 时列表限次重查；缺少状态或渠道查询失败不影响主列表。已启用外部通讯录且状态为 `failed` 时，悬停标签旁红色图标可查看脱敏原因，有 `system/ThirdPartyLogin:save` 权限时点击图标或标签直达「外部通讯录」。测试连接和探测返回结构失败时就地显示服务端返回的 `error`。
+
+**渠道健康验证**：第三方登录与同步用户七个定向 Node 测试文件 150/150 通过。`CHROME_CHANNEL=chrome node --test --test-name-pattern='directory health|snapshot refresh' tests/thirdPartyPreProvision.browser.mjs` 对应的 3 个模拟用例通过，覆盖状态重查、详情悬停、修复跳转和 960px、1440px 同步页刷新，未连接真实身份源。
+
+`system/User/Sync`（`views/system/User/Sync/index.vue`）要求 `system/User:add`，不授予应用管理权限。快照按需拉取，可按状态、来源渠道、外部部门、外部角色和关键词筛选，每页默认 12 条。刷新不再展示单个渠道的失败横幅或弹窗，页面数据加载失败仍可重试。支持单人或跨页、跨渠道选择；停用、缺少外部标识或已绑定但缺少 `boundUserId` 的用户不可选。未开启外部通讯录或仅支持精准查询的渠道走「手工录入 / 精准查找」；其中未开启外部通讯录的渠道在 `ManualOrExactSyncDrawer.vue` 内一步完成提交与结果重试，默认列出平台已有账号直填外部唯一标识（`ManualBindAccountsPanel.vue`），可切换「新建并绑定账号」（仅保留外部唯一标识、姓名、用户名，移除邮箱和手机号），两种模式均支持 `.xlsx`/`.csv` 模板下载（绑定模板预填未绑定账号）与上传解析回填。
 
 `SyncConfirmDrawer.vue` 按渠道预填账号前缀、平台组织和角色，可改为绑定已有账号。`preProvisionExternalUsers` 分渠道提交，失败项可单独重试。`orgIdList`、`roleIdList` 指已有平台组织与角色，均选填。`syncExternalOrganizations`、`syncExternalRoles` 默认均为 `false`；勾选后服务端校验相应权限，并按所选成员的快照归属创建或复用组织和角色，与手选授权合并。新角色不自动获得平台权限。
 

@@ -102,9 +102,10 @@ test('protocol and authentication enums accept backend value objects and reject 
   assert.equal(fromApplication(current).authenticationMethod, 'client_secret_basic')
 })
 
-function loginHooks(applications, jumps = []) {
+function loginHooks(applications, jumps = [], lifecycle = {}) {
   const imports = {
-    vue: { computed, ref, onMounted() {}, onActivated() {}, onDeactivated() {} },
+    vue: { computed, ref, onMounted() {}, onActivated() {}, onDeactivated() {}, ...lifecycle },
+    '@authentication-manager-ui/api/system/thirdPartyUserSync': { listPreProvisionChannels: applications.listPreProvisionChannels ?? (async () => []) },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage: (...args) => jumps.push(args) }) },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
     '@authentication-manager-ui/api/system/thirdPartyLogin': { getSystemPaths: async () => ({ result: {} }), ...applications },
@@ -118,6 +119,36 @@ function loginHooks(applications, jumps = []) {
   new Function('require', 'exports', outputText)(id => imports[id], exported)
   return exported
 }
+
+test('directory health never blocks the list, ignores stale results and reloads after activation', async () => {
+  const stale = Promise.withResolvers()
+  const current = Promise.withResolvers()
+  const requests = [stale, current]
+  const lifecycle = {}
+  const page = loginHooks({
+    queryThirdPartyApplications: async () => ({ result: { data: [oidcApplication({})] } }),
+    listPreProvisionChannels: options => {
+      assert.deepEqual(options, { hiddenError: true })
+      return requests.shift()?.promise ?? Promise.reject(Error('offline'))
+    },
+  }, [], {
+    onActivated(callback) { lifecycle.activate = callback },
+    onDeactivated(callback) { lifecycle.deactivate = callback },
+  }).useThirdPartyLogin()
+  await page.loadRecords()
+  assert.equal(page.records.value.length, 1)
+  assert.equal(page.loading.value, false)
+  lifecycle.deactivate()
+  lifecycle.activate()
+  const health = { status: 'failed', error: 'HTTP 403 Forbidden' }
+  current.resolve([{ id: 'oidc-1', health }])
+  stale.resolve([{ id: 'oidc-1', health: { status: 'healthy' } }])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(page.health.value.get('oidc-1'), health)
+  await page.loadRecords()
+  assert.equal(page.health.value.size, 0)
+  assert.equal(page.error.value, false)
+})
 
 test('the login list counts supported protocols separately and searches OIDC by client ID', async () => {
   const jumps = []

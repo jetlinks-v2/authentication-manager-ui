@@ -1,14 +1,15 @@
 <template>
-  <div class="batch-panel">
-    <div class="batch-header">
-      <strong>{{ t('PreProvision.batch') }}</strong>
+  <div class="batch-bar">
+    <div class="batch-bar__head">
+      <span class="batch-bar__title">{{ t('PreProvision.batch') }}</span>
+      <a-segmented v-model:value="mergeMode" size="small" :options="mergeModes" />
       <span class="secondary">{{ t(mergeMode === 'replace' ? 'PreProvision.replaceHint' : 'PreProvision.appendHint') }}</span>
       <template v-if="pending">
         <span class="pending" role="status">{{ t('PreProvision.pending') }}</span>
-        <a-button type="link" size="small" @click="clearDraft">{{ t('PreProvision.discard') }}</a-button>
+        <a-button size="small" @click="clearDraft">{{ t('PreProvision.discard') }}</a-button>
       </template>
     </div>
-    <div class="batch">
+    <div class="batch-bar__controls">
       <div class="batch-field">
         <span class="field-label">{{ t('PreProvision.platformOrg') }}</span>
         <form-item-org v-model:value="draft.orgIdList" :extra-props="multiple" :show-add="false" />
@@ -17,47 +18,74 @@
         <span class="field-label">{{ t('PreProvision.platformRole') }}</span>
         <form-item-role v-model:value="draft.roleIdList" :extra-props="multiple" :show-add="false" />
       </div>
-      <a-segmented v-model:value="mergeMode" :options="mergeModes" />
-      <a-button type="primary" ghost :disabled="!pending || !targetKeys.size" @click="applyBatch">
+      <a-button :disabled="!pending || !targetKeys.size" @click="applyBatch">
         {{ t(applyLabel, { count: targetKeys.size }) }}
       </a-button>
     </div>
   </div>
-  <div class="provision-toolbar">
+  <div v-if="rows.length > 3 || filtered" class="provision-toolbar">
     <ConditionFilter
       v-model="filterTerms"
+      no-margin
       class="provision-filter"
       :fields="filterFields"
       :placeholder="t('PreProvision.filterKeyword')"
       @change="handleFilter"
     />
   </div>
-  <a-table class="provision-table" size="small" row-key="key" table-layout="fixed" :columns="columns"
-    :data-source="visibleRows" :pagination="false" :scroll="{ x: 1040, y: 'max(15rem, 100vh - 28rem)' }">
+  <a-table
+    class="provision-table"
+    size="small"
+    row-key="key"
+    table-layout="fixed"
+    :columns="columns"
+    :data-source="visibleRows"
+    :pagination="false"
+    :scroll="{ x: 1040, y: 'max(16rem, 100vh - 24rem)' }"
+  >
     <template #emptyText><CloudEmpty :search="filtered" :search-name="t('PreProvision.externalUser')" /></template>
     <template #bodyCell="{ column, record }">
       <template v-if="column.key === 'user'">
-        <div class="identity">
-          <j-ellipsis class="name">{{ record.user.displayName || record.item.externalUserId }}</j-ellipsis>
-          <a-tag v-if="groups.length > 1" class="source"
-            :title="`${record.user.channelName} · ${t(`ThirdPartyLogin.${record.user.channelMethod}`)}`">
-            {{ record.user.channelName }}
-          </a-tag>
-          <j-badge-status v-if="!canSubmit(record.item)" status="warning" :text="t('PreProvision.incomplete')" />
+        <div class="user-cell">
+          <div class="identity">
+            <j-ellipsis class="name">{{ record.user.displayName || record.item.externalUserId }}</j-ellipsis>
+            <a-tag v-if="groups.length > 1" class="source"
+              :title="`${record.user.channelName} · ${t(`ThirdPartyLogin.${record.user.channelMethod}`)}`">
+              {{ record.user.channelName }}
+            </a-tag>
+            <j-badge-status v-if="!canSubmit(record.item)" status="warning" :text="t('PreProvision.incomplete')" />
+          </div>
+          <div class="user-cell__meta">
+            <span class="user-cell__label">ID</span>
+            <j-ellipsis class="user-cell__id">{{ record.user.externalUserId }}</j-ellipsis>
+          </div>
+          <div v-if="userAffiliation(record.user)" class="user-cell__meta">
+            <span class="user-cell__label">{{ t('PreProvision.department') }}</span>
+            <j-ellipsis class="user-cell__org">{{ userAffiliation(record.user) }}</j-ellipsis>
+          </div>
+          <div v-if="record.error" class="error">{{ record.error }}</div>
         </div>
-        <j-ellipsis class="secondary" :line-clamp="2">{{ reference(record.user) }}</j-ellipsis>
-        <div v-if="record.error" class="error">{{ record.error }}</div>
       </template>
-      <div v-else-if="column.key === 'account'" class="account">
+      <div v-else-if="column.key === 'account'" class="account-cell">
         <template v-if="record.item.mode === 'update_grants'">
-          <a-tag color="processing">{{ t('PreProvision.bound') }}</a-tag>
-          <j-ellipsis class="username">{{ record.user.boundUsername || record.item.targetUserId }}</j-ellipsis>
+          <div class="account-cell__head">
+            <StatusTag :bordered="false" status="success" :text="t('PreProvision.bound')" />
+          </div>
+          <j-ellipsis class="account-cell__bound">{{ record.user.boundUsername || record.item.targetUserId }}</j-ellipsis>
         </template>
         <template v-else>
-          <a-segmented v-model:value="record.item.mode" size="small" :options="accountModes" />
-          <template v-if="record.item.mode === 'create'">
-            <a-input v-model:value="record.item.username" class="username" :maxlength="64" required
-              :status="!record.item.username?.trim() ? 'error' : undefined" :placeholder="t('User.index.673867-11')" />
+          <div class="account-cell__head">
+            <a-segmented v-model:value="record.item.mode" size="small" :options="accountModes" />
+          </div>
+          <div v-if="record.item.mode === 'create'" class="account-cell__input">
+            <a-input
+              v-model:value="record.item.username"
+              class="username"
+              :maxlength="64"
+              required
+              :status="!record.item.username?.trim() ? 'error' : undefined"
+              :placeholder="t('User.index.673867-11')"
+            />
             <a-popover trigger="click" :title="t('PreProvision.editProfile')">
               <template #content>
                 <a-form layout="vertical" class="profile">
@@ -68,16 +96,27 @@
                   <a-form-item :label="t('User.index.673867-16')"><a-input v-model:value="record.item.email" /></a-form-item>
                 </a-form>
               </template>
-              <a-button type="text" size="small" :danger="!record.item.name?.trim()" :aria-label="t('PreProvision.editProfile')">
-                <template #icon><AIcon type="EditOutlined" /></template>
-              </a-button>
+              <a-tooltip :title="t('PreProvision.editProfile')">
+                <a-button type="text" size="small" :danger="!record.item.name?.trim()" :aria-label="t('PreProvision.editProfile')">
+                  <template #icon><AIcon type="EditOutlined" /></template>
+                </a-button>
+              </a-tooltip>
             </a-popover>
-          </template>
-          <a-select v-else v-model:value="record.item.targetUserId" class="account-select" show-search allow-clear
-            option-filter-prop="label" :options="accountOptions" :loading="loading" :placeholder="t('PreProvision.searchAccount')"
-            :status="!record.item.targetUserId ? 'error' : undefined">
+          </div>
+          <a-select
+            v-else
+            v-model:value="record.item.targetUserId"
+            class="account-select"
+            show-search
+            allow-clear
+            option-filter-prop="label"
+            :options="accountOptions"
+            :loading="loading"
+            :placeholder="t('PreProvision.searchAccount')"
+            :status="!record.item.targetUserId ? 'error' : undefined"
+          >
             <template v-if="failed" #notFoundContent>
-              <a-button type="link" @click="loadAccounts">{{ t('ThirdPartyLogin.retry') }}</a-button>
+              <a-button size="small" @click="loadAccounts">{{ t('ThirdPartyLogin.retry') }}</a-button>
             </template>
           </a-select>
         </template>
@@ -96,6 +135,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { message, type TableColumnsType } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
+import { StatusTag } from '@jetlinks-web-core/components'
 import type { ConditionFieldSchema, ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import {
   listPreProvisionAccounts, type UserSyncSnapshotUser, type PreProvisionAccount,
@@ -108,13 +148,13 @@ import {
 const props = defineProps<{ groups: SyncGroup[]; users: UserSyncSnapshotUser[] }>()
 const emit = defineEmits<{ remove: [key: string] }>()
 const { t } = useI18n()
-const multiple = { multiple: true, maxTagCount: 'responsive' }
+const multiple = { multiple: true, maxTagCount: 4 }
 const columns = computed<TableColumnsType<ProvisionRow>>(() => [
-  { key: 'user', title: t('PreProvision.externalUser') },
-  { key: 'account', title: t('PreProvision.accountColumn'), width: 320 },
-  { key: 'org', title: t('PreProvision.platformOrg'), width: 184 },
-  { key: 'role', title: t('PreProvision.platformRole'), width: 184 },
-  { key: 'action', title: t('PreProvision.action'), width: 76, fixed: 'right' },
+  { key: 'user', title: t('PreProvision.externalUser'), width: 192 },
+  { key: 'account', title: t('PreProvision.accountColumn'), width: 224 },
+  { key: 'org', title: t('PreProvision.platformOrg'), width: 282 },
+  { key: 'role', title: t('PreProvision.platformRole'), width: 282 },
+  { key: 'action', title: t('PreProvision.action'), width: 64, fixed: 'right' },
 ])
 const accountModes = computed(() => [
   { value: 'create', label: t('PreProvision.createShort') },
@@ -197,8 +237,8 @@ function options(names: string[]) {
   return [...new Set(names.map(name => name.trim()).filter(Boolean))].map(value => ({ value, label: value }))
 }
 
-function reference(user: UserSyncSnapshotUser) {
-  return [user.externalUserId, user.departmentNames?.join(' / '), externalRoleNames(user).join(' / ')].filter(Boolean).join(' · ')
+function userAffiliation(user: UserSyncSnapshotUser) {
+  return [user.departmentNames?.join(' / '), externalRoleNames(user).join(' / ')].filter(Boolean).join(' · ')
 }
 
 function hasGrants(grants: Grants) {
@@ -245,55 +285,190 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 </script>
 
 <style scoped lang="less">
-.batch-panel {
-  margin-bottom: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--r-2);
-  background: var(--bg-elev);
+.batch-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-color-split, var(--line));
 }
-.batch-header, .batch, .batch-field, .account, .identity {
+
+.batch-bar__head,
+.batch-bar__controls,
+.batch-field,
+.identity {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
-.batch-header {
-  margin-bottom: var(--space-2);
+
+.batch-bar__head {
   flex-wrap: wrap;
 }
-.batch {
+
+.batch-bar__title {
+  color: var(--ink-1, var(--text-color));
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.batch-bar__controls {
   flex-wrap: wrap;
 }
+
 .batch-field {
   flex: 1 1 14rem;
   min-width: 0;
+
   .field-label {
     flex: none;
     color: var(--text-color-secondary);
     font-size: var(--fs-12);
     white-space: nowrap;
   }
+
   > :deep(.directory-field) {
     flex: 1;
     min-width: 0;
   }
 }
+
 .provision-toolbar {
-  margin-bottom: var(--space-3);
+  display: flex;
 }
+
 .provision-filter {
   width: 100%;
+  max-width: 27.5rem;
 }
-.username, .account-select { flex: 1; min-width: 0; }
-.batch, .provision-table {
-  :deep(.directory-field .ant-select) { width: 100%; }
+
+.batch-bar__controls,
+.provision-table {
+  :deep(.directory-field .ant-select) {
+    width: 100%;
+  }
 }
-.pending { color: var(--warning); margin-left: auto; }
-.name { min-width: 0; font-weight: 600; }
-.source { max-width: 45%; overflow: hidden; text-overflow: ellipsis; margin: 0; }
-.identity :deep(.ant-badge) { flex: none; white-space: nowrap; }
-.secondary, .error { font-size: var(--fs-12); color: var(--text-color-secondary); }
-.error { color: var(--danger); overflow-wrap: anywhere; }
-.profile { width: 17rem; }
-.profile :deep(.ant-form-item) { margin-bottom: var(--space-2); }
-.form-help { margin-block: var(--space-3) 0; }
+
+.provision-table {
+  :deep(.ant-table-tbody > tr > td) {
+    vertical-align: top;
+    padding-block: 12px;
+  }
+}
+
+.user-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.user-cell__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-12);
+  line-height: 1.4;
+}
+
+.user-cell__label {
+  flex: none;
+  color: var(--text-color-tertiary, var(--text-color-secondary));
+  font-size: 11px;
+}
+
+.user-cell__id {
+  min-width: 0;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-color);
+}
+
+.user-cell__org {
+  min-width: 0;
+  color: var(--text-color-secondary);
+}
+
+.account-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.account-cell__head {
+  display: flex;
+  align-items: center;
+}
+
+.account-cell__bound {
+  min-width: 0;
+  color: var(--ink-1, var(--text-color));
+  font-size: var(--fs-13);
+  font-family: var(--font-mono, monospace);
+  line-height: 1.4;
+}
+
+.account-cell__input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.username,
+.account-select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.pending {
+  color: var(--warning);
+  margin-left: auto;
+  font-size: var(--fs-12);
+}
+
+.name {
+  min-width: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--ink-1, var(--text-color));
+  line-height: 1.4;
+}
+
+.source {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.identity :deep(.ant-badge) {
+  flex: none;
+  white-space: nowrap;
+}
+
+.secondary,
+.error {
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+}
+
+.error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.profile {
+  width: 17rem;
+}
+
+.profile :deep(.ant-form-item) {
+  margin-bottom: var(--space-2);
+}
+
+.form-help {
+  margin: 0;
+}
 </style>

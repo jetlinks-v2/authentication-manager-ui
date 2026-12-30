@@ -319,21 +319,102 @@ test('a mixed result retries only failed identities without losing manual settin
 test('user sync and provisioning translations have the same keys and interpolation parameters in all locales', () => {
   const shape = locale => {
     const messages = JSON.parse(readFileSync(new URL(`../locales/lang/${locale}.json`, import.meta.url), 'utf8'))
-    return Object.fromEntries(Object.entries(messages).filter(([key]) => /^(ScimConfig|Scim|PreProvision)\./.test(key))
+    return Object.fromEntries(Object.entries(messages).filter(([key]) => /^(ScimConfig|Scim|PreProvision|ThirdPartyLogin)\./.test(key))
       .map(([key, text]) => [key, text.match(/\{\w+\}/g)?.sort() || []]))
   }
   const source = shape('zh')
+  assert.deepEqual(source['ThirdPartyLogin.directoryUnavailable'], [])
   assert.ok(source['PreProvision.title'] && source['ScimConfig.enabled'] && source['Scim.corp'])
   assert.deepEqual(source['ScimConfig.variablesHint'], ['{variables}'])
   for (const key of ['usersUrl', 'groupsUrl', 'rolesUrl', 'queryToken', 'headerToken', 'invalidTokenName', 'mapping']) {
     assert.deepEqual(source[`ScimConfig.${key}`], [], key)
   }
   for (const key of ['externalRole', 'syncExternalOrganizations', 'syncExternalOrganizationsHint', 'noExternalOrganizations',
-    'syncExternalRoles', 'syncExternalRolesHint', 'noExternalRoles', 'mergeGrantsHint']) {
+    'syncExternalRoles', 'syncExternalRolesHint', 'noExternalRoles', 'mergeGrantsHint',
+    'guideTitle', 'guideDesc', 'exactGuideDesc', 'manualGuideDesc', 'quickPickChannel',
+    'pendingList', 'exactEmptyHeading', 'exactEmptyDesc', 'manualBanner', 'manualListTitle']) {
     assert.deepEqual(source[`PreProvision.${key}`], [], key)
+  }
+  for (const key of ['bindingFieldHint', 'exactBanner']) {
+    assert.deepEqual(source[`PreProvision.${key}`], ['{field}'], key)
   }
   for (const key of ['applySelected', 'applyFiltered', 'applyAll', 'applied', 'copyDepartment', 'copyAll']) {
     assert.deepEqual(source[`PreProvision.${key}`], ['{count}'], key)
   }
   for (const locale of ['en', 'ja']) assert.deepEqual(shape(locale), source)
+})
+
+test('manual create items omit email and phone and auto-generate username when empty', () => {
+  const rows = [
+    { ...model.emptyUser(0), externalUserId: ' sub-1 ', displayName: ' 张三 ', username: '' },
+    { ...model.emptyUser(1), externalUserId: ' sub-2 ', displayName: ' 李四 ', username: ' custom_li ' },
+  ]
+  const items = model.manualCreateItems(rows, channel, { orgIdList: ['org-a'], roleIdList: ['role-a'] })
+  assert.deepEqual(items, [
+    { mode: 'create', externalUserId: 'sub-1', username: 'corp_sub-1', name: '张三', orgIdList: ['org-a'], roleIdList: ['role-a'] },
+    { mode: 'create', externalUserId: 'sub-2', username: 'custom_li', name: '李四', orgIdList: ['org-a'], roleIdList: ['role-a'] },
+  ])
+  assert.deepEqual(model.manualCreateItems([rows[0], { ...rows[1], externalUserId: 'sub-1' }], channel, { orgIdList: [], roleIdList: [] }), [])
+  assert.deepEqual(model.manualCreateItems([{ ...rows[0], displayName: ' ' }], channel, { orgIdList: [], roleIdList: [] }), [])
+})
+
+test('manual bind items list existing platform accounts, detect input and bound duplicates, and apply Excel rows', () => {
+  const accounts = [
+    { id: 'u1', username: 'alice', name: 'Alice' },
+    { id: 'u2', username: 'bob', name: 'Bob' },
+    { id: 'u3', username: 'charlie', name: 'Charlie' },
+  ]
+  const boundMap = { u1: 'ext-bound' }
+  const inputs = {}
+  const summary = model.applyParsedBindRows([
+    { line: 2, username: 'ALICE', externalUserId: 'ext-new-1', displayName: 'Alice' },
+    { line: 3, username: 'bob', externalUserId: 'ext-2', displayName: 'Bob' },
+    { line: 4, username: 'unknown_user', externalUserId: 'ext-4', displayName: 'Unknown' },
+  ], accounts, boundMap, inputs)
+  assert.deepEqual(summary, { matched: 1, alreadyBound: 1, notFound: ['unknown_user'] })
+  assert.deepEqual(inputs, { u2: 'ext-2' })
+
+  assert.equal(model.bindDuplicateIds(inputs, boundMap).size, 0)
+  assert.deepEqual(model.manualBindItems(accounts, inputs, boundMap), [
+    { mode: 'bind_existing', externalUserId: 'ext-2', targetUserId: 'u2', name: 'Bob', username: 'bob', orgIdList: [], roleIdList: [] },
+  ])
+
+  // Duplicate against an already bound external ID blocks submission
+  inputs.u3 = 'ext-bound'
+  assert.deepEqual([...model.bindDuplicateIds(inputs, boundMap)], ['ext-bound'])
+  assert.deepEqual(model.manualBindItems(accounts, inputs, boundMap), [])
+
+  // Duplicate across two inputs also blocks submission
+  inputs.u3 = 'ext-2'
+  assert.deepEqual([...model.bindDuplicateIds(inputs, boundMap)], ['ext-2'])
+  assert.deepEqual(model.manualBindItems(accounts, inputs, boundMap), [])
+})
+
+test('mergeParsedCreateRows replaces initial blank row and appends onto existing rows', () => {
+  const first = model.mergeParsedCreateRows([model.emptyUser(0)], [
+    { line: 2, externalUserId: 'ext-1', displayName: '张三', username: '' },
+  ], 0)
+  assert.equal(first.rows.length, 1)
+  assert.equal(first.rows[0].externalUserId, 'ext-1')
+  assert.equal(first.rows[0].displayName, '张三')
+
+  const second = model.mergeParsedCreateRows(first.rows, [
+    { line: 2, externalUserId: 'ext-2', displayName: '李四', username: 'lisi' },
+  ], first.nextKey)
+  assert.equal(second.rows.length, 2)
+  assert.equal(second.rows[1].username, 'lisi')
+  assert.notEqual(second.rows[0].key, second.rows[1].key)
+})
+
+test('manual table removes email and telephone columns and manual drawer submits directly without a second drawer', () => {
+  const tableSource = readFileSync(new URL('../views/system/User/components/UserSyncManualTable.vue', import.meta.url), 'utf8')
+  assert.ok(!tableSource.includes("key: 'email'") && !tableSource.includes("key: 'telephone'"))
+  const drawerSource = readFileSync(new URL('../views/system/User/Sync/ManualOrExactSyncDrawer.vue', import.meta.url), 'utf8')
+  assert.ok(drawerSource.includes('ManualBindAccountsPanel'))
+  assert.ok(drawerSource.includes('otherBindings'))
+  assert.ok(drawerSource.includes('preProvisionExternalUsers'))
+  assert.ok(drawerSource.includes('downloadPreProvisionTemplate'))
+  assert.ok(drawerSource.includes('parsePreProvisionFile'))
+  const panelSource = readFileSync(new URL('../views/system/User/components/ManualBindAccountsPanel.vue', import.meta.url), 'utf8')
+  assert.ok(panelSource.includes('boundOtherSingle') && panelSource.includes('boundOtherMultiple'))
 })

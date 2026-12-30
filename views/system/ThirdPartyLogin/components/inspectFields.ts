@@ -47,3 +47,54 @@ export function inspectFields(result: InspectResult | undefined, listPath: strin
     example: (path: string) => path.trim() ? scalar(readPath(records[0], path)) : '',
   }
 }
+
+const fieldAliases: Record<string, string[]> = {
+  groupIdField: ['id', 'groupid', 'deptid', 'departmentid', 'orgid', 'code', 'login'],
+  groupNameField: ['displayname', 'name', 'title', 'label', 'deptname', 'orgname'],
+  roleIdField: ['id', 'roleid', 'code'],
+  roleNameField: ['displayname', 'name', 'title', 'label', 'rolename'],
+  externalIdField: ['id', 'externalid', 'uid', 'userid', 'sub'],
+  usernameField: ['username', 'login', 'account', 'user_name'],
+  displayNameField: ['displayname', 'name', 'nickname', 'realname', 'display_name'],
+  emailField: ['emails', 'email', 'mail'],
+  telephoneField: ['phonenumbers', 'telephone', 'phone', 'mobile', 'tel'],
+  activeField: ['active', 'enabled', 'status'],
+  usersTotalPath: ['totalresults', 'total', 'totalcount', 'count'],
+}
+
+function matchAlias(candidates: { value: string }[], aliases: string[]) {
+  for (const alias of aliases) {
+    const exact = candidates.find(item => item.value.toLowerCase() === alias)
+    if (exact) return exact.value
+    const tail = candidates.find(item => item.value.toLowerCase().endsWith(`.${alias}`))
+    if (tail) return tail.value
+  }
+  return ''
+}
+
+export function suggestMappings(
+  target: 'groups' | 'roles' | 'users',
+  result: InspectResult | undefined,
+  currentListPath: string,
+) {
+  if (!result?.connected) return {}
+  const detectedPath = currentListPath.trim() || result.detectedListPaths?.[0] || ''
+  const parsed = inspectFields(result, detectedPath)
+  const listKey = target === 'groups' ? 'groupsListPath' : target === 'roles' ? 'rolesListPath' : 'usersListPath'
+  const keys = target === 'groups'
+    ? ['groupIdField', 'groupNameField']
+    : target === 'roles'
+      ? ['roleIdField', 'roleNameField']
+      : ['externalIdField', 'usernameField', 'displayNameField', 'emailField', 'telephoneField', 'activeField']
+  const matched: Record<string, string> = {}
+  if (detectedPath) matched[listKey] = detectedPath
+  if (target === 'users') {
+    const total = matchAlias(parsed.totals, fieldAliases.usersTotalPath)
+    if (total) matched.usersTotalPath = total
+  }
+  for (const key of keys) {
+    const value = matchAlias(parsed.fields, fieldAliases[key] ?? [])
+    if (value) matched[key] = value
+  }
+  return matched
+}

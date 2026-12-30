@@ -108,9 +108,17 @@
             </j-ellipsis>
           </template>
           <template #username="slotProps">
-            <span class="user-tag">
-              <j-ellipsis>{{ slotProps.username }}</j-ellipsis>
+            <span v-if="slotProps.username" class="user-tag">
+              <span class="user-tag__text">
+                <j-ellipsis>{{ slotProps.username }}</j-ellipsis>
+              </span>
+              <a-typography-text
+                class="user-tag__copy"
+                :copyable="{ text: slotProps.username }"
+                @click.stop
+              />
             </span>
+            <span v-else>{{ $t('comm.table.empty') }}</span>
           </template>
           <!-- 职位列已屏蔽，保留原渲染。
           <template #positions="slotProps">
@@ -292,6 +300,7 @@ const columns = [
     title: $t('User.index.673867-10'),
     dataIndex: 'name',
     key: 'name',
+    width: 140,
     ellipsis: true,
     search: {
       type: 'string',
@@ -301,7 +310,7 @@ const columns = [
     title: $t('User.index.673867-11'),
     dataIndex: 'username',
     key: 'username',
-    width: 150,
+    width: 280,
     scopedSlots: true,
     search: {
       type: 'string',
@@ -311,6 +320,7 @@ const columns = [
     title: $t('User.index.673867-12'),
     dataIndex: 'type',
     key: 'type',
+    width: 110,
     ellipsis: true,
     search: {
       type: 'select',
@@ -335,6 +345,7 @@ const columns = [
     title: $t('User.index.673867-14'),
     dataIndex: 'status',
     key: 'status',
+    width: 90,
     ellipsis: true,
     search: {
       rename: 'status',
@@ -356,6 +367,7 @@ const columns = [
     title: $t('User.index.673867-15'),
     dataIndex: 'telephone',
     key: 'telephone',
+    width: 135,
     ellipsis: true,
     search: {
       type: 'string',
@@ -590,6 +602,25 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   font-family: var(--font-mono);
   font-size: var(--fs-12);
   line-height: 1.4;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: middle;
+}
+
+.user-tag__text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.user-tag__copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+
+  :deep(.ant-typography-copy) {
+    margin-inline-start: 0;
+  }
 }
 </style>

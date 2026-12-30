@@ -85,6 +85,7 @@ export interface UserSyncExternalRole {
 
 export interface ThirdPartyUserSyncTestResult {
   connected: boolean
+  error?: string
   usersConnected?: boolean
   supportsGroups: boolean
   groups?: UserSyncExternalGroup[]
@@ -94,8 +95,9 @@ export interface ThirdPartyUserSyncTestResult {
   message: string
 }
 
-export interface PreProvisionChannel {
+export interface ThirdPartyUserSyncChannel {
   id: string
+  health?: { status: 'healthy' | 'failed' | 'unknown'; error?: string; checkedAt?: number }
   name: string
   method: 'oauth2' | 'oidc'
   logoUrl?: string
@@ -104,6 +106,8 @@ export interface PreProvisionChannel {
   roleIdList: string[]
   userSync: ThirdPartyUserSyncConfig
 }
+
+export type PreProvisionChannel = ThirdPartyUserSyncChannel
 
 export interface PreProvisionUserItem {
   mode: 'create' | 'bind_existing' | 'update_grants'
@@ -174,6 +178,32 @@ export interface PreProvisionAccount {
   id: string
   username: string
   name: string
+}
+
+export interface OtherChannelBinding {
+  channelId: string
+  channelName: string
+  externalUserId: string
+}
+
+export interface ChannelBindingsResponse {
+  current: Record<string, string>
+  others: Record<string, OtherChannelBinding[]>
+}
+
+export type PreProvisionImportMode = 'bind_existing' | 'create'
+export type PreProvisionSheetFormat = 'xlsx' | 'csv'
+
+export interface PreProvisionParsedRow {
+  line: number
+  externalUserId: string
+  displayName: string
+  username: string
+}
+
+export interface PreProvisionParseResult {
+  rows: PreProvisionParsedRow[]
+  skippedEmpty: number
 }
 
 type UserPage = { data: UserSyncExternalUser[]; total: number }
@@ -248,8 +278,17 @@ export async function preProvisionExternalUsers(
   })
 }
 
-export async function listPreProvisionChannels(): Promise<PreProvisionChannel[]> {
-  const response: AxiosResponseRewrite<PreProvisionChannel[]> = await request.get(`${snapshotsPath}/channels`)
+export async function unbindExternalUsers(
+  appId: string, externalUserIds: string[], options?: { disableUser?: boolean },
+): Promise<PreProvisionBatchResult[]> {
+  return post(`${snapshotsPath}/${encodeURIComponent(appId)}/_unbind`, {
+    externalUserIds,
+    disableUser: Boolean(options?.disableUser),
+  })
+}
+
+export async function listPreProvisionChannels(options?: { hiddenError: boolean }): Promise<PreProvisionChannel[]> {
+  const response: AxiosResponseRewrite<PreProvisionChannel[]> = await request.get(`${snapshotsPath}/channels`, undefined, options)
   return resultOf(response)
 }
 
@@ -257,4 +296,43 @@ export async function listPreProvisionAccounts(): Promise<PreProvisionAccount[]>
   const users: (PreProvisionAccount & { status?: number })[] = resultOf(await queryUserListNoPaging())
   return users.filter(user => user.id && user.username && user.status !== 0)
     .map(({ id, username, name }) => ({ id, username, name }))
+}
+
+export async function listChannelBindings(appId: string): Promise<ChannelBindingsResponse> {
+  const response: AxiosResponseRewrite<ChannelBindingsResponse> = await request.get(
+    `/user/third-party/${encodeURIComponent(appId)}/bindings`,
+  )
+  const data = resultOf(response)
+  return { current: data?.current ?? {}, others: data?.others ?? {} }
+}
+
+export async function downloadPreProvisionTemplate(
+  appId: string,
+  format: PreProvisionSheetFormat,
+  mode: PreProvisionImportMode,
+): Promise<Blob> {
+  const blob: unknown = await request.get(
+    `/user/third-party/${encodeURIComponent(appId)}/pre-provision/template.${format}`,
+    { mode },
+    { hiddenError: true, responseType: 'blob' as const },
+  )
+  if (!(blob instanceof Blob) || !blob.size || /json|html/i.test(blob.type)) {
+    throw new Error('Invalid spreadsheet')
+  }
+  return blob
+}
+
+export async function parsePreProvisionFile(
+  appId: string,
+  file: File,
+  mode: PreProvisionImportMode,
+): Promise<PreProvisionParseResult> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  const response: AxiosResponseRewrite<PreProvisionParseResult> = await request.post(
+    `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_parse?mode=${encodeURIComponent(mode)}`,
+    form,
+    { headers: { 'Content-Type': 'multipart/form-data' } },
+  )
+  return resultOf(response)
 }

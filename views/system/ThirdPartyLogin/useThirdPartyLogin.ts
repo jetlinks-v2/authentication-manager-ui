@@ -2,6 +2,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref }
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import { listPreProvisionChannels, type ThirdPartyUserSyncChannel } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import {
   createThirdPartyApplication,
   deleteThirdPartyApplication,
@@ -42,6 +43,17 @@ export function useThirdPartyLogin() {
   const loaded = ref(false)
   const error = ref(false)
   let listRequest = 0
+  const health = ref(new Map<string, ThirdPartyUserSyncChannel['health']>())
+  let healthTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function loadHealth(request: number, delay = 1000) {
+    const channels = await listPreProvisionChannels({ hiddenError: true }).catch(() => undefined)
+    if (request !== listRequest || !channels) return
+    health.value = new Map(channels.map(channel => [channel.id, channel.health]))
+    if (delay <= 8000 && channels.some(channel => channel.health?.status === 'unknown' && channel.userSync.enabled)) {
+      healthTimer = setTimeout(() => void loadHealth(request, delay * 2), delay)
+    }
+  }
 
   const visibleRecords = computed(() => filterConfigs(records.value, selectedMethod.value, filterTerms.value))
   const countFor = (method: MethodFilter) => method === 'all'
@@ -51,6 +63,9 @@ export function useThirdPartyLogin() {
   /** 从应用管理读取并筛选当前后端已支持的第三方 SSO 应用。 */
   async function loadRecords() {
     const request = ++listRequest
+    clearTimeout(healthTimer)
+    health.value.clear()
+    void loadHealth(request)
     loading.value = true
     error.value = false
     try {
@@ -64,6 +79,7 @@ export function useThirdPartyLogin() {
       loaded.value = true
     } catch (reason) {
       if (request !== listRequest) return
+      clearTimeout(healthTimer)
       error.value = true
       throw reason
     } finally {
@@ -105,18 +121,20 @@ export function useThirdPartyLogin() {
   onMounted(refresh)
   onDeactivated(() => {
     reentering = true
+    clearTimeout(healthTimer)
     listRequest++
   })
   onActivated(() => {
     if (reentering) void refresh()
   })
   onBeforeUnmount?.(() => {
+    clearTimeout(healthTimer)
     listRequest++
   })
 
   return {
     permission, canSave, canDelete,
-    records, selectedMethod, filterTerms, visibleRecords, loading, loaded, error,
+    records, selectedMethod, filterTerms, visibleRecords, loading, loaded, error, health,
     countFor, loadRecords, openCreate, openEdit, remove, updateEnabled,
   }
 }

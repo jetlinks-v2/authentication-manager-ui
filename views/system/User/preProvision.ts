@@ -1,6 +1,6 @@
 import type {
-  UserSyncSnapshotUser, UserSyncExternalUser, PreProvisionBatchResult, PreProvisionChannel,
-  PreProvisionOptions, PreProvisionUserItem, preProvisionExternalUsers,
+  UserSyncSnapshotUser, UserSyncExternalUser, PreProvisionAccount, PreProvisionBatchResult, PreProvisionChannel,
+  PreProvisionOptions, PreProvisionParsedRow, PreProvisionUserItem, preProvisionExternalUsers,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 
 export type UserIdentity = Pick<UserSyncExternalUser, 'externalUserId' | 'displayName' | 'username' | 'email' | 'telephone'> &
@@ -27,6 +27,14 @@ export function selectable(user: UserSyncExternalUser) {
   return user.active && !!user.externalUserId.trim() && (!user.bound || !!user.boundUserId)
 }
 
+export function unbindable(user: UserSyncExternalUser) {
+  return Boolean(user.bound && user.externalUserId.trim())
+}
+
+export function canSelectForBatch(user: UserSyncExternalUser) {
+  return selectable(user) || unbindable(user)
+}
+
 export function externalRoleNames(user: UserSyncExternalUser) {
   return user.roleNames?.length ? user.roleNames : user.roles?.map(role => role.displayName) ?? []
 }
@@ -51,6 +59,15 @@ export function updateSelection(selected: UserSyncSnapshotUser[], page: UserSync
   ]
 }
 
+export function updateBatchSelection(selected: UserSyncSnapshotUser[], page: UserSyncSnapshotUser[], keys: (string | number)[]) {
+  const visible = new Set(page.map(userSelectionKey))
+  const checked = new Set(keys)
+  return [
+    ...selected.filter(user => !visible.has(userSelectionKey(user))),
+    ...page.filter(user => checked.has(userSelectionKey(user)) && canSelectForBatch(user)),
+  ]
+}
+
 export function snapshotUser(user: UserSyncExternalUser, channel: PreProvisionChannel): UserSyncSnapshotUser {
   return { ...user, channelId: channel.id, channelName: channel.name, channelMethod: channel.method, channelLogoUrl: channel.logoUrl }
 }
@@ -62,6 +79,133 @@ export function manualUsers(rows: ManualUser[], channel: PreProvisionChannel, du
     email: row.email.trim(), telephone: row.telephone.trim(), active: true, bound: false,
     employeeNumber: '', departmentNames: [], title: '',
   }, channel))
+}
+
+export function manualCreateItems(
+  rows: ManualUser[],
+  channel: PreProvisionChannel,
+  grants: Grants,
+  duplicates = duplicateIds(rows),
+): PreProvisionUserItem[] {
+  if (!rows.length || duplicates.size || rows.some(row => !row.externalUserId.trim() || !row.displayName.trim())) {
+    return []
+  }
+  return rows.map(row => {
+    const externalUserId = row.externalUserId.trim()
+    const username = row.username.trim() || `${channel.usernamePrefix || ''}${externalUserId}`
+    return {
+      mode: 'create',
+      externalUserId,
+      username,
+      name: row.displayName.trim(),
+      ...copyGrants(grants),
+    }
+  })
+}
+
+export function bindDuplicateIds(
+  inputs: Record<string, string>,
+  boundMap: Record<string, string>,
+): Set<string> {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const boundId of Object.values(boundMap)) {
+    const id = boundId?.trim()
+    if (id) seen.add(id)
+  }
+  for (const [userId, raw] of Object.entries(inputs)) {
+    if (boundMap[userId]) continue
+    const id = raw?.trim()
+    if (!id) continue
+    if (seen.has(id)) duplicates.add(id)
+    seen.add(id)
+  }
+  return duplicates
+}
+
+export function manualBindItems(
+  accounts: PreProvisionAccount[],
+  inputs: Record<string, string>,
+  boundMap: Record<string, string>,
+  duplicates = bindDuplicateIds(inputs, boundMap),
+): PreProvisionUserItem[] {
+  if (duplicates.size) return []
+  const items: PreProvisionUserItem[] = []
+  for (const account of accounts) {
+    if (boundMap[account.id]) continue
+    const externalUserId = inputs[account.id]?.trim()
+    if (!externalUserId) continue
+    items.push({
+      mode: 'bind_existing',
+      externalUserId,
+      targetUserId: account.id,
+      name: account.name || account.username,
+      username: account.username,
+      orgIdList: [],
+      roleIdList: [],
+    })
+  }
+  return items
+}
+
+export interface ParsedBindSummary {
+  matched: number
+  alreadyBound: number
+  notFound: string[]
+}
+
+export function applyParsedBindRows(
+  parsed: PreProvisionParsedRow[],
+  accounts: PreProvisionAccount[],
+  boundMap: Record<string, string>,
+  inputs: Record<string, string>,
+): ParsedBindSummary {
+  const byUsername = new Map<string, PreProvisionAccount>()
+  for (const account of accounts) {
+    byUsername.set(account.username.trim().toLowerCase(), account)
+  }
+  let matched = 0
+  let alreadyBound = 0
+  const notFound: string[] = []
+  for (const row of parsed) {
+    const username = row.username.trim()
+    const externalUserId = row.externalUserId.trim()
+    if (!externalUserId) continue
+    const account = username ? byUsername.get(username.toLowerCase()) : undefined
+    if (!account) {
+      if (username) notFound.push(username)
+      continue
+    }
+    if (boundMap[account.id]) {
+      alreadyBound++
+      continue
+    }
+    inputs[account.id] = externalUserId
+    matched++
+  }
+  return { matched, alreadyBound, notFound }
+}
+
+export function mergeParsedCreateRows(
+  current: ManualUser[],
+  parsed: PreProvisionParsedRow[],
+  nextKeyStart: number,
+): { rows: ManualUser[]; nextKey: number } {
+  const hasOnlyBlankRow = current.length === 1
+    && !current[0].externalUserId.trim()
+    && !current[0].displayName.trim()
+    && !current[0].username.trim()
+  let key = nextKeyStart
+  const imported: ManualUser[] = parsed.map(row => ({
+    key: ++key,
+    externalUserId: row.externalUserId.trim(),
+    displayName: row.displayName.trim(),
+    username: row.username.trim(),
+    email: '',
+    telephone: '',
+  }))
+  const base = hasOnlyBlankRow ? [] : current
+  return { rows: [...base, ...imported], nextKey: key }
 }
 
 export function copyGrants(grants: Grants): Grants {

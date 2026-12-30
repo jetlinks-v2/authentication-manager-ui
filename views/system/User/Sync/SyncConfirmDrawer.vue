@@ -1,68 +1,92 @@
 <template>
-  <JlDrawerShell open :width="1160" :title="$t('PreProvision.syncToPlatform')" :closable="!saving"
-    :mask-closable="false" @update:open="close">
+  <JlDrawerShell
+    open
+    :width="1120"
+    :title="$t('PreProvision.syncToPlatform')"
+    :sub="finished ? '' : $t('PreProvision.selected', { count })"
+    :closable="!saving"
+    :mask-closable="false"
+    @update:open="close"
+  >
     <a-spin :spinning="saving">
       <a-alert v-if="!groups.length" type="error" show-icon :message="$t('Scim.invalidEntry')" />
-      <template v-else-if="!finished">
-        <div class="sync-options">
-          <div>
-            <a-checkbox v-model:checked="options.syncExternalOrganizations" name="syncExternalOrganizations"
-              :disabled="saving || !available.organizations" aria-describedby="sync-organizations-hint">
-              {{ $t('PreProvision.syncExternalOrganizations') }}
-            </a-checkbox>
-            <div id="sync-organizations-hint" class="option-hint">
-              {{ $t(available.organizations ? 'PreProvision.syncExternalOrganizationsHint' : 'PreProvision.noExternalOrganizations') }}
-            </div>
+      <div v-else-if="!finished" class="confirm-body">
+        <div class="sync-options-bar">
+          <div class="sync-options-bar__checks">
+            <span class="sync-option-item">
+              <a-checkbox
+                v-model:checked="options.syncExternalOrganizations"
+                name="syncExternalOrganizations"
+                :disabled="saving || !available.organizations"
+              >
+                {{ $t('PreProvision.syncExternalOrganizations') }}
+              </a-checkbox>
+              <a-tooltip :title="$t(available.organizations ? 'PreProvision.syncExternalOrganizationsHint' : 'PreProvision.noExternalOrganizations')">
+                <AIcon type="QuestionCircleOutlined" class="sync-option-help" />
+              </a-tooltip>
+            </span>
+            <span class="sync-option-item">
+              <a-checkbox
+                v-model:checked="options.syncExternalRoles"
+                name="syncExternalRoles"
+                :disabled="saving || !available.roles"
+              >
+                {{ $t('PreProvision.syncExternalRoles') }}
+              </a-checkbox>
+              <a-tooltip :title="$t(available.roles ? 'PreProvision.syncExternalRolesHint' : 'PreProvision.noExternalRoles')">
+                <AIcon type="QuestionCircleOutlined" class="sync-option-help" />
+              </a-tooltip>
+            </span>
           </div>
-          <div>
-            <a-checkbox v-model:checked="options.syncExternalRoles" name="syncExternalRoles"
-              :disabled="saving || !available.roles" aria-describedby="sync-roles-hint">
-              {{ $t('PreProvision.syncExternalRoles') }}
-            </a-checkbox>
-            <div id="sync-roles-hint" class="option-hint">
-              {{ $t(available.roles ? 'PreProvision.syncExternalRolesHint' : 'PreProvision.noExternalRoles') }}
-            </div>
-          </div>
-          <a-alert v-if="options.syncExternalOrganizations || options.syncExternalRoles" class="merge-grants-hint"
-            type="info" show-icon :message="$t('PreProvision.mergeGrantsHint')" />
+          <span v-if="options.syncExternalOrganizations || options.syncExternalRoles" class="sync-options-bar__note">
+            {{ $t('PreProvision.mergeGrantsHint') }}
+          </span>
         </div>
         <PreProvisionAccounts ref="accounts" :groups="groups" :users="users" @remove="removeRow" />
-      </template>
-      <template v-else>
-        <a-alert show-icon :type="failed ? 'warning' : 'success'"
-          :message="$t('PreProvision.summary', { success: count - failed, failed })" />
-        <section v-for="group in groups" :key="group.channel.id" class="channel">
-          <a-flex align="center" :gap="8" class="channel-heading">
-            <a-avatar shape="square" :size="28" :src="getFileReadUrl(group.channel.logoUrl) || methodIcons[group.channel.method]" />
-            <span>{{ $t('PreProvision.source') }}</span>
+      </div>
+      <div v-else class="confirm-results">
+        <a-alert
+          show-icon
+          :type="failed ? 'warning' : 'success'"
+          :message="$t('PreProvision.summary', { success: count - failed, failed })"
+        />
+        <section v-for="group in groups" :key="group.channel.id" class="channel-result">
+          <div class="channel-heading">
+            <span class="channel-avatar">
+              <img :src="getFileReadUrl(group.channel.logoUrl) || methodIcons[group.channel.method]" alt="" />
+            </span>
             <j-ellipsis class="channel-name">{{ group.channel.name }}</j-ellipsis>
-            <a-tag>{{ $t(`ThirdPartyLogin.${group.channel.method}`) }}</a-tag>
-          </a-flex>
+            <span class="channel-protocol">{{ $t(`ThirdPartyLogin.${group.channel.method}`) }}</span>
+          </div>
           <a-table row-key="externalUserId" :data-source="group.results" :pagination="false" size="small" :columns="columns">
             <template #bodyCell="{ column, record }">
-              <j-badge-status v-if="column.key === 'success'" :status="record.success ? 'success' : 'error'"
-                :text="$t(record.success ? 'PreProvision.success' : 'PreProvision.failure')" />
+              <j-badge-status
+                v-if="column.key === 'success'"
+                :status="record.success ? 'success' : 'error'"
+                :text="$t(record.success ? 'PreProvision.success' : 'PreProvision.failure')"
+              />
               <template v-else-if="column.key === 'detail'">
                 {{ record.success ? $t('PreProvision.boundTo', { username: record.username || record.userId }) : record.error }}
               </template>
             </template>
           </a-table>
         </section>
-      </template>
+      </div>
     </a-spin>
     <template #foot>
-      <StickyActionBar position="inline" :hint="finished ? '' : accounts?.pending ? $t('PreProvision.pending') : $t('PreProvision.selected', { count })">
-        <template v-if="finished">
-          <a-button v-if="failed" @click="retry">{{ $t('PreProvision.retryFailed') }}</a-button>
-          <a-button type="primary" @click="close">{{ $t('PreProvision.finish') }}</a-button>
-        </template>
-        <template v-else>
-          <a-button :disabled="saving" @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
-          <j-permission-button type="primary" has-permission="system/User:add" :disabled="!ready" :loading="saving" @click="submit">
-            {{ $t('PreProvision.submit') }}
-          </j-permission-button>
-        </template>
-      </StickyActionBar>
+      <span v-if="!finished" class="drawer-foot-hint">
+        {{ accounts?.pending ? $t('PreProvision.pending') : $t('PreProvision.selected', { count }) }}
+      </span>
+      <template v-if="finished">
+        <a-button v-if="failed" @click="retry">{{ $t('PreProvision.retryFailed') }}</a-button>
+        <a-button type="primary" @click="close">{{ $t('PreProvision.finish') }}</a-button>
+      </template>
+      <template v-else>
+        <a-button :disabled="saving" @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
+        <j-permission-button type="primary" has-permission="system/User:add" :disabled="!ready" :loading="saving" @click="submit">
+          {{ $t('PreProvision.submit') }}
+        </j-permission-button>
+      </template>
     </template>
   </JlDrawerShell>
 </template>
@@ -133,23 +157,111 @@ function close() {
 </script>
 
 <style scoped lang="less">
-.sync-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--r-2);
-  background: var(--bg-elev);
+.drawer-foot-hint {
+  margin-right: auto;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
 }
-.merge-grants-hint { grid-column: 1 / -1; }
-.option-hint { padding-inline-start: var(--space-6); color: var(--text-color-secondary); font-size: var(--fs-12); }
-.channel:not(:first-child) { margin-top: var(--space-6); }
+
+.confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
+}
+
+.sync-options-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-color-split, var(--line));
+
+  :deep(.ant-checkbox-checked .ant-checkbox-inner) {
+    background-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
+    border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f));
+  }
+
+  :deep(.ant-checkbox-wrapper:hover .ant-checkbox-inner),
+  :deep(.ant-checkbox:hover .ant-checkbox-inner) {
+    border-color: var(--ink-1, var(--text-color));
+  }
+}
+
+.sync-options-bar__checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.sync-option-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sync-option-help {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  cursor: help;
+}
+
+.sync-options-bar__note {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.confirm-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0 var(--space-2);
+}
+
+.channel-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .channel-heading {
-  margin-bottom: var(--space-4);
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   white-space: nowrap;
-  > :not(.channel-name) { flex: none; }
-  .channel-name { min-width: 0; }
+}
+
+.channel-avatar {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-1, 6px);
+  border: 1px solid var(--border-color-split, var(--line));
+  background: var(--bg, #fff);
+
+  img {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+  }
+}
+
+.channel-name {
+  min-width: 0;
+  color: var(--ink-1, var(--text-color));
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.channel-protocol {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
 }
 </style>

@@ -155,7 +155,7 @@ function mount(t, component, props = {}, validate = async () => {}) {
   const app = renderer.createApp(component, props)
   const passthrough = tag => defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => h(tag, attrs, slots.default?.()) })
   for (const name of ['a-modal', 'a-row', 'a-col', 'a-input', 'a-input-password', 'a-spin', 'a-skeleton', 'a-tooltip', 'a-flex', 'a-alert',
-    'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
+    'a-typography-text', 'j-ellipsis', 'j-permission-button', 'form-item-org', 'AIcon', 'j-page-container', 'FullPage', 'a-dropdown', 'a-button',
     'RegistryComponent', 'ConditionFilter', 'a-menu', 'a-menu-item', 'a-menu-divider', 'j-badge-status', 'StatusTag', 'TableActions', 'TableActionsItem',
     'CloudEmpty', 'BatchImport', 'form-item-role', 'form-item-position']) app.component(name, passthrough(name))
   app.component('a-form-item', defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) =>
@@ -180,7 +180,13 @@ function mount(t, component, props = {}, validate = async () => {}) {
   }))
   app.component('j-pro-table', defineComponent({ setup: (_, { attrs, slots, expose }) => {
     expose({ reload() {} })
-    return () => h('table', attrs, [slots.headerLeftRender?.(), slots.headerRightRender?.(), h('role-cell', slots.roleList?.({ roleList: user.roleList }))])
+    return () => h('table', attrs, [
+      slots.headerLeftRender?.(),
+      slots.headerRightRender?.(),
+      h('role-cell', slots.roleList?.({ roleList: user.roleList })),
+      h('username-cell', slots.username?.({ username: user.username })),
+      h('empty-username-cell', slots.username?.({ username: '' })),
+    ])
   } }))
   app.config.globalProperties.$t = key => key
   app.mount(rootNode)
@@ -569,6 +575,19 @@ test('user table role cells and filter options show the same names and filtering
   ui.find('ConditionFilter').props.onChange({ filter: { terms: [{ column: 'roleList', termType: 'eq', value: 'b-role' }] } })
   await nextTick()
   assert.deepEqual(ui.find('table').props.params.terms, [{ column: 'id$in-dimension$role', value: 'b-role' }])
+})
+
+test('user table username cells render copyable full username and omit copy control when empty', async t => {
+  fixture()
+  const ui = mount(t, UserPage)
+  await flush()
+  const usernameCell = ui.find('username-cell')
+  assert.equal(content(usernameCell), 'tester')
+  const copyControl = descendants(usernameCell).find(node => node.tag === 'a-typography-text')
+  assert.deepEqual(copyControl?.props.copyable, { text: 'tester' })
+  const emptyCell = ui.find('empty-username-cell')
+  assert.equal(content(emptyCell), 'comm.table.empty')
+  assert.equal(descendants(emptyCell).some(node => node.tag === 'a-typography-text'), false)
 })
 
 test('saving from the user page refreshes the role directory for roles created while editing', async t => {

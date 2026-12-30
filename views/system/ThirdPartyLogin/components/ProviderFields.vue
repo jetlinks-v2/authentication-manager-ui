@@ -87,6 +87,7 @@
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LoginConfigDraft } from '../model'
+import { hasUnresolvedPlaceholder } from '../presets'
 
 defineOptions({ name: 'ThirdPartyLoginProviderFields' })
 
@@ -104,6 +105,9 @@ const authenticationMethods = computed(() => [
 const requiredRules = computed(() => [{ required: true, whitespace: true, message: t('ThirdPartyLogin.required') }])
 const urlValidator = (_rule: unknown, value: string) => {
   if (!value) return Promise.resolve()
+  if (hasUnresolvedPlaceholder(value)) {
+    return Promise.reject(new Error(t('ThirdPartyLogin.preset.unresolvedPlaceholder')))
+  }
   try {
     if (['http:', 'https:'].includes(new URL(value).protocol)) return Promise.resolve()
   } catch { /* 无效 URL 由下面的统一提示承接。 */ }

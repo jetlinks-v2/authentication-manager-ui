@@ -91,6 +91,7 @@ for (const kind of kinds) {
       const f = fixture(kind, buttons)
       f.grants.value.push(`${kinds.find(other => other !== kind).permission}:save`, 'application:save')
       f.openCreate()
+      if (kind.key === 'login') f.openEdit(f.record, 'userSync')
       await f.edit()
       assert.equal(f.opened(), false)
       assert.deepEqual(f.jumps, [])

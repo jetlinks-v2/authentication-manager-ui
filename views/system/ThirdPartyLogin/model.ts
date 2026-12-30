@@ -202,7 +202,10 @@ export function userSyncPayload(userSync: ThirdPartyUserSyncConfig, saved?: Thir
   config.externalIdField = config.externalIdField.trim() || 'id'
   for (const key of Object.keys(config.mapping) as (keyof typeof config.mapping)[]) {
     if (key === 'groupVariables' || key === 'roleVariables') {
-      config.mapping[key] = Object.fromEntries(Object.entries(config.mapping[key] ?? {}).map(([name, path]) => [name, path.trim()]))
+      const active = key === 'groupVariables' ? config.fetchGroups : config.fetchRoles
+      config.mapping[key] = active
+        ? Object.fromEntries(Object.entries(config.mapping[key] ?? {}).map(([name, path]) => [name, path.trim()]))
+        : {}
       continue
     }
     config.mapping[key] = config.mapping[key]?.trim() ?? ''

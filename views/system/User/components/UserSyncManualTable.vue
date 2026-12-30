@@ -1,12 +1,16 @@
 <template>
-  <a-table :data-source="rows" :columns="columns" :pagination="false" size="small" row-key="key" :scroll="{ x: 800 }">
+  <a-table :data-source="rows" :columns="columns" :pagination="false" size="small" row-key="key">
     <template #bodyCell="{ column, record, index }">
       <a-button v-if="column.key === 'remove'" type="link" danger @click="rows.splice(index, 1)">
         {{ $t('User.index.673867-8') }}
       </a-button>
       <div v-else-if="typeof column.key === 'string'">
-        <a-input v-model:value="record[column.key]" :aria-label="String(column.title)" :placeholder="String(column.title)"
-          :status="column.key === 'externalUserId' && duplicates.has(record.externalUserId.trim()) ? 'error' : undefined" />
+        <a-input
+          v-model:value="record[column.key]"
+          :aria-label="String(column.title)"
+          :placeholder="placeholderOf(column.key, String(column.title))"
+          :status="column.key === 'externalUserId' && duplicates.has(record.externalUserId.trim()) ? 'error' : undefined"
+        />
         <div v-if="column.key === 'externalUserId' && duplicates.has(record.externalUserId.trim())" class="duplicate">
           {{ $t('PreProvision.duplicate') }}
         </div>
@@ -21,21 +25,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { emptyUser, type ManualUser } from '../preProvision'
 
 const props = defineProps<{ rows: ManualUser[]; duplicates: Set<string> }>()
 let nextKey = Math.max(0, ...props.rows.map(row => row.key))
+watch(() => props.rows, rows => {
+  nextKey = Math.max(nextKey, ...rows.map(row => row.key))
+}, { deep: false })
 const { t } = useI18n()
 const columns = computed(() => [
-  { key: 'externalUserId', title: `* ${t('PreProvision.externalId')}`, width: 174 },
-  { key: 'displayName', title: `* ${t('User.index.673867-10')}`, width: 120 },
-  { key: 'username', title: t('User.index.673867-11'), width: 138 },
-  { key: 'email', title: t('User.index.673867-16'), width: 168 },
-  { key: 'telephone', title: t('User.index.673867-15'), width: 140 },
-  { key: 'remove', title: t('User.index.673867-17'), width: 84 },
+  { key: 'externalUserId', title: `* ${t('PreProvision.externalId')}`, width: 240 },
+  { key: 'displayName', title: `* ${t('User.index.673867-10')}`, width: 180 },
+  { key: 'username', title: t('User.index.673867-11'), width: 200 },
+  { key: 'remove', title: t('User.index.673867-17'), width: 76 },
 ])
+
+function placeholderOf(key: string, title: string) {
+  if (key === 'externalUserId') return t('PreProvision.externalIdPlaceholder')
+  if (key === 'username') return t('PreProvision.usernameOptionalPlaceholder')
+  return title.replace(/^\*\s*/, '')
+}
 </script>
 
 <style scoped lang="less">

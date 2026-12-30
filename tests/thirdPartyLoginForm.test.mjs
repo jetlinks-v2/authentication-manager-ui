@@ -27,11 +27,13 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/validate$/ }, () => ({
         path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/validate.ts', import.meta.url)),
       }))
-      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
         contents: path === 'vue-i18n' ? 'export const useI18n = () => ({ t: key => key })'
           : path === '@jetlinks-web-core/locales' ? 'export default { global: { t: key => key } }'
           : path === 'ant-design-vue' ? 'export const message = { success() {}, error() {} }'
+            : path === '@jetlinks-web-core/api/document' ? 'export const getDocumentHelpSettings = () => (globalThis.fetchDocumentHelp ? globalThis.fetchDocumentHelp() : Promise.resolve({ success: true, result: {} }))'
+            : path === '@jetlinks-web-core/components' ? 'import { h } from "vue"; export const MarkdownPreview = { props: ["content"], setup: p => () => h("div", { class: "markdown-preview" }, p.content) }; export const StatusTag = { props: ["text", "status"], setup: p => () => h("span", { class: "status-tag" }, p.text) }'
             : path === '../methodIcons' ? 'export const methodIcons = {}'
               : 'export const getFileReadUrl = value => value; export const fileUpload = () => { throw new Error("Unexpected upload") }',
         resolveDir: moduleRoot,
@@ -115,7 +117,23 @@ async function mount(t, editing, testConnection, extra = {}) {
     props: ['count'],
     setup: (p, { attrs, slots }) => () => h('a-badge', { ...attrs, count: p.count }, slots.default?.()),
   })
-  for (const name of ['a-collapse', 'a-collapse-panel', 'BasisSection', 'StickyActionBar', 'a-upload', 'a-radio-button', 'a-row', 'a-col', 'a-tag', 'a-table', 'j-badge-status', 'AIcon']) {
+  app.component('a-steps', {
+    props: ['current'],
+    emits: ['change'],
+    setup: (p, { emit, attrs, slots }) => () => h('div', {
+      ...attrs,
+      class: 'a-steps',
+      current: p.current,
+      setCurrent: value => emit('change', value),
+    }, slots.default?.()),
+  })
+  app.component('a-step', {
+    setup: (_, { attrs, slots }) => () => h('div', attrs, [slots.title?.(), slots.default?.()]),
+  })
+  app.component('a-popover', {
+    setup: (_, { attrs, slots }) => () => h('div', attrs, [slots.default?.(), slots.content?.()]),
+  })
+  for (const name of ['a-collapse', 'a-collapse-panel', 'a-spin', 'BasisSection', 'StickyActionBar', 'a-upload', 'a-radio-button', 'a-row', 'a-col', 'a-tag', 'a-table', 'j-badge-status', 'AIcon']) {
     app.component(name, { setup: (_, { attrs, slots }) => () => h('div', attrs, slots.default?.()) })
   }
   for (const name of ['a-auto-complete', 'a-input', 'a-input-password', 'a-switch', 'a-select', 'a-radio-group', 'form-item-role', 'form-item-org']) {
@@ -188,10 +206,13 @@ const oidc = (overrides = {}) => existing({
   ...overrides,
 })
 
-test('navigation keeps SSO sections focused and isolates external directory in its own tab', async t => {
+test('navigation keeps SSO steps focused and isolates external directory in its own tab', async t => {
   const form = await mount(t)
-  const section = () => form.byTag('nav').props.sections[0]
-  const keys = () => section().items.map(item => item.value)
+  const ssoStepsBar = () => form.find(item => item.props['data-steps'] === 'sso')
+  const ssoSteps = () => walk(ssoStepsBar()).filter(item => item.props['data-step'])
+  const keys = () => ssoSteps().map(item => item.props['data-step'])
+  const counts = () => ssoSteps().map(item => Number(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
+  const activeStepKey = () => keys()[ssoStepsBar().props.current]
   for (const method of ['wechat', 'dingtalk', 'oauth2', 'oidc']) {
     await form.set('method', method)
     assert.deepEqual(keys(), ['basic', 'credentials', 'accountBinding', 'defaultPermissions'])
@@ -206,7 +227,7 @@ test('navigation keeps SSO sections focused and isolates external directory in i
   assert.equal(form.tab(), 'userSync')
   assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 1)
   assert.equal(form.tabBadge('ThirdPartyLogin.tabSso'), 5)
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [1, 3, 1, 0])
+  assert.deepEqual(counts(), [1, 3, 1, 0])
   await form.set(['userSync', 'authType'], 'oauth2_client_credentials')
   await form.save()
   assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 4)
@@ -215,15 +236,15 @@ test('navigation keeps SSO sections focused and isolates external directory in i
   await form.setTab('sso')
   await form.set('name', 'Example')
   await form.save()
-  assert.equal(section().activeValue, 'credentials')
+  assert.equal(activeStepKey(), 'credentials')
   toggle.props.setChecked(false)
   await form.setAutoCreate(false)
   assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 0)
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [0, 3, 0, 0])
+  assert.deepEqual(counts(), [0, 3, 0, 0])
   await form.setTab('userSync')
   await form.set('method', 'wechat')
   assert.equal(form.byTag('a-tabs'), undefined)
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [0, 0, 0, 0])
+  assert.deepEqual(counts(), [0, 0, 0, 0])
   assert.equal(form.saves.length, 0)
 })
 
@@ -232,10 +253,11 @@ test('initialTab opens external directory directly when supported and exposes Sy
     initialTab: 'userSync', canSyncUsers: true,
   })
   assert.equal(form.tab(), 'userSync')
-  const navs = walk(form.root).filter(item => item.tag === 'nav')
-  assert.equal(navs.length, 2)
-  assert.deepEqual(navs[1].props.sections[0].items.map(item => item.value), ['connection', 'groups', 'roles', 'members', 'preview'])
-  assert.deepEqual(walk(form.root).filter(item => item.props.class === 'variable-tag').map(textOf), ['{page}', '{pageSize}', '{keyword}'])
+  const ssoSteps = walk(form.find(item => item.props['data-steps'] === 'sso')).filter(item => item.props['data-step'])
+  assert.deepEqual(ssoSteps.map(item => item.props['data-step']), ['basic', 'credentials', 'accountBinding', 'defaultPermissions'])
+  const allSteps = walk(form.root).filter(item => item.props['data-step'])
+  assert.deepEqual(allSteps.slice(4).map(item => item.props['data-step']), ['connection', 'groups', 'members'])
+  assert.deepEqual(walk(form.root).filter(item => String(item.props.class || '').includes('variable-picker__token')).map(textOf), ['{page}', '{pageSize}', '{keyword}'])
   await form.set(['userSync', 'mapping', 'usernameField'], 'login')
   assert.equal(form.field(['userSync', 'mapping', 'usernameField']).props.value, 'login')
   const goSync = form.button('ThirdPartyLogin.goSyncUsers')
@@ -249,6 +271,21 @@ test('initialTab opens external directory directly when supported and exposes Sy
 })
 
 const sync = key => ['userSync', key]
+
+test('directory preview and inspection show server details without optional endpoints', async t => {
+  const error = 'HTTP 401 Unauthorized https://example.com/users'
+  globalThis.inspectEndpoint = async () => ({ connected: false, error })
+  t.after(() => { delete globalThis.inspectEndpoint })
+  const form = await mount(t, oidc({ userSync: {
+    enabled: true, authType: 'bearer_token', hasSecret: true, usersUrl: 'https://example.com/users',
+  } }), async () => ({ connected: false, samples: [], error }), { initialTab: 'userSync' })
+  await form.button('ScimConfig.test').props.onClick()
+  await settle()
+  assert.ok(textOf(form.byTag('a-alert')).includes(error))
+  await form.button('ScimConfig.inspect').props.onClick()
+  await settle()
+  assert.ok(form.find(item => item.tag === 'a-alert' && item.props.message === error))
+})
 
 test('inspection keeps separate samples, updates options and reuses credentials only for visited origins', async t => {
   const calls = []
@@ -285,7 +322,7 @@ test('inspection keeps separate samples, updates options and reuses credentials 
   await form.setTab('sso')
   await form.setTab('userSync')
   await form.set(sync('usersUrl'), 'https://example.com/')
-  form.find(item => item.props.class === 'variable-tag' && textOf(item) === '{org}').props.onClick()
+  form.find(item => String(item.props.class || '').includes('variable-tag') && walk(item).some(child => child.props.class === 'variable-picker__token' && textOf(child) === '{org}')).props.onClick()
   await settle()
   await inspect('members')
   assert.equal(calls[1][2].usersUrl, 'https://example.com/{org}')
@@ -318,7 +355,8 @@ test('list inspection ignores unfinished duplicate exports; members, preview and
     return { usersConnected: true, samples: [] }
   }, { initialTab: 'userSync' })
   const section = target => walk(form.find(item => item.props['data-section'] === target))
-  const tag = (target, name) => section(target).find(item => item.props.class === 'variable-tag' && textOf(item) === `{${name}}`)
+  const tag = (target, name) => section(target).find(item => String(item.props.class || '').includes('variable-tag')
+    && walk(item).some(child => child.props.class === 'variable-picker__token' && textOf(child) === `{${name}}`))
   const inspect = async target => {
     await section(target).find(item => item.tag === 'button' && textOf(item) === 'ScimConfig.inspect').props.onClick()
     await settle()
@@ -576,7 +614,7 @@ test('SCIM never echoes a loaded login secret or reference and keeps group feedb
 test('SCIM keeps each optional endpoint in its own sync row after its switch', async t => {
   const form = await mount(t, oidc({ userSync: { enabled: true, usersUrl: 'https://scim.test' } }))
   const rows = () => walk(form.root)
-    .filter(item => item.props.class === 'sync-row full-width')
+    .filter(item => String(item.props.class || '').includes('sync-row'))
     .map(row => row.children.flatMap(child => child.props['data-field']?.slice(-1) ?? []))
   assert.deepEqual(rows(), [['fetchGroups'], ['fetchRoles']])
   await form.set(['userSync', 'fetchRoles'], true)
@@ -716,7 +754,7 @@ test('the method picker uses four columns and wraps only in narrow content areas
   assert.match(code, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/)
   assert.match(code, /@container \(max-width: 28rem\)[\s\S]+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
   assert.match(code, /\.method-picker__label[^{}]*span[^{}]*\{[^}]*text-overflow: ellipsis/)
-  assert.match(code, /\.icon-preview--oidc\s*\{[^}]*var\(--primary-color-1\)/)
+  assert.match(code, /\.icon-preview\s*\{[^}]*var\(--bg-hover\)/)
 })
 
 test('all login translations mention OIDC icons and include validation and shared client messages', async () => {
@@ -969,11 +1007,13 @@ test('the configuration page blocks empty and invalid passwords, then submits th
 
 test('default permissions stay editable and roles remain optional when auto-create is enabled', async t => {
   const form = await mount(t, existing({ usernamePrefix: '中文', roleIdList: [], orgIdList: [] }))
-  const nav = () => form.byTag('nav').props.sections[0]
-  const counts = () => nav().items.slice(-2).map(item => item.meta)
+  const ssoStepsBar = () => form.find(item => item.props['data-steps'] === 'sso')
+  const ssoSteps = () => walk(ssoStepsBar()).filter(item => item.props['data-step'])
+  const keys = () => ssoSteps().map(item => item.props['data-step'])
+  const counts = () => ssoSteps().slice(-2).map(item => String(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
   const permissions = () => form.find(item => item.props['data-section'] === 'defaultPermissions')
   await form.save()
-  assert.equal(nav().activeValue, 'accountBinding')
+  assert.equal(keys()[ssoStepsBar().props.current], 'accountBinding')
   assert.deepEqual(counts(), ['1', '0'])
   await form.setAutoCreate(false)
   assert.deepEqual(counts(), ['0', '0'])
@@ -1030,4 +1070,74 @@ test('existing password survives toggling, and cancelling discards edits before 
   form.props.open = true
   await settle()
   assert.equal(form.password().props.value, 'ExistingPass123')
+})
+
+test('SSO presets fill endpoints, assemble dynamic variables, block unresolved placeholders, and support custom guide reference', async t => {
+  const form = await mount(t)
+  assert.ok(form.find(item => item.tag === 'aside' && item.props['aria-label'] === 'ThirdPartyLogin.guide.title'))
+
+  await form.set('method', 'oidc')
+  await form.set('name', 'Entra SSO')
+  await form.set('clientId', 'entra-client')
+  await form.set('secret', 'entra-secret')
+  await form.setAutoCreate(false)
+
+  const presetSelect = form.find(item => item.props['data-preset-select'] === 'true')
+  assert.ok(presetSelect)
+  presetSelect.props.setValue('entra-id')
+  await settle()
+  assert.equal(form.field('name').props.value, 'Entra SSO')
+  assert.equal(form.field('clientId').props.value, 'entra-client')
+  assert.equal(form.field('secret').props.value, 'entra-secret')
+  assert.equal(form.field('issuer').props.value, 'https://login.microsoftonline.com/{tenantId}/v2.0')
+
+  await form.save()
+  assert.equal(form.saves.length, 0, 'unresolved {tenantId} placeholder must block submission')
+
+  const tenantInput = form.find(item => item.props['data-preset-var'] === 'tenantId')
+  assert.ok(tenantInput)
+  tenantInput.props.setValue('tenant-123')
+  await settle()
+  assert.equal(form.field('issuer').props.value, 'https://login.microsoftonline.com/tenant-123/v2.0')
+
+  await form.save()
+  assert.equal(form.saves.length, 1)
+  assert.equal(form.saves[0].issuer, 'https://login.microsoftonline.com/tenant-123/v2.0')
+
+  await form.set('method', 'oauth2')
+  await form.set('clientId', 'oauth-cid')
+  const applyRefBtn = form.find(item => item.props['data-guide-apply-reference'] === 'true')
+  assert.ok(applyRefBtn)
+  await applyRefBtn.props.onClick()
+  await settle()
+  assert.equal(form.field('authorizationUrl').props.value, 'https://github.com/login/oauth/authorize')
+  assert.equal(form.field('userIdField').props.value, 'id')
+  assert.equal(form.field('clientId').props.value, 'oauth-cid')
+})
+
+test('renders global document-help entries for both SSO and external directory', async t => {
+  const previousFetch = globalThis.fetchDocumentHelp
+  globalThis.fetchDocumentHelp = () => Promise.resolve({
+    success: true,
+    result: {
+      '["system/ThirdPartyLogin","sso:oidc:basic"]': {
+        code: 'system/ThirdPartyLogin',
+        key: 'sso:oidc:basic',
+        enabled: true,
+        content: '## 全局 OIDC 指南\n\n[官方文档](https://openid.net/developers/how-connect-works/)\n\n1. 在后台创建应用',
+      },
+      '["system/ThirdPartyLogin","userSync:connection"]': {
+        code: 'system/ThirdPartyLogin',
+        key: 'userSync:connection',
+        enabled: true,
+        content: '## 全局外部通讯录指南\n\n请配置服务端凭据',
+      },
+    },
+  })
+  t.after(() => { globalThis.fetchDocumentHelp = previousFetch })
+  const form = await mount(t, oidc())
+  const docText = textOf(form.root)
+  assert.match(docText, /全局 OIDC 指南/)
+  assert.match(docText, /官方文档/)
+  assert.match(docText, /全局外部通讯录指南/)
 })

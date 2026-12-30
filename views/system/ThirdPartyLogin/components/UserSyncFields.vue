@@ -1,143 +1,291 @@
 <template>
-  <BasisSection plain data-section="connection" :title="$t('ScimConfig.connection')">
-    <div class="user-sync-banner">
-      <div>
-        <div class="login-entry-switch">
-          <a-switch v-model:checked="userSync.enabled" :aria-label="$t('ScimConfig.enabled')" />
-          <span>{{ $t('ScimConfig.enabled') }}</span>
+  <section v-show="activeSection === 'connection'" class="sync-stack" data-section="connection">
+    <div class="panel-block">
+      <div class="setting-row">
+        <div class="setting-row__copy">
+          <div class="setting-row__title">{{ $t('ScimConfig.enabled') }}</div>
+          <div class="setting-row__desc">{{ $t('ScimConfig.description') }}</div>
         </div>
-        <div class="form-help">{{ $t('ScimConfig.description') }}</div>
+        <div class="setting-row__actions">
+          <a-button v-if="showGoSync" size="small" @click="emit('go-sync')">
+            {{ $t('ThirdPartyLogin.goSyncUsers') }}
+          </a-button>
+          <a-switch v-model:checked="userSync.enabled" :aria-label="$t('ScimConfig.enabled')" />
+        </div>
       </div>
-      <a-button v-if="showGoSync" type="link" @click="emit('go-sync')">
-        {{ $t('ThirdPartyLogin.goSyncUsers') }}
-      </a-button>
+
+      <div v-if="userSync.enabled" class="preset-strip">
+        <div class="preset-strip__header">
+          <span class="preset-strip__title">{{ $t('ScimConfig.presetTitle') }}</span>
+          <span class="preset-strip__hint">{{ $t('ScimConfig.presetHint') }}</span>
+        </div>
+        <div class="preset-strip__options" role="group" :aria-label="$t('ScimConfig.presetTitle')">
+          <a-button
+            v-for="preset in directoryPresets"
+            :key="preset.id"
+            size="small"
+            :type="selectedPreset === preset.id ? 'primary' : 'default'"
+            :class="['preset-strip__option', { 'preset-strip__option--active': selectedPreset === preset.id }]"
+            @click="applyDirectoryPreset(preset.id)"
+          >
+            {{ $t(preset.labelKey) }}
+          </a-button>
+        </div>
+      </div>
     </div>
-    <div v-if="userSync.enabled" class="user-sync-fields user-sync-fields--auth">
-      <a-form-item
-        :label="$t('ScimConfig.authType')" :name="['userSync', 'authType']"
-        :extra="reuseDisabled ? $t('ScimConfig.reuseDisabled') : undefined"
-      >
-        <a-select v-model:value="userSync.authType" :options="authTypes" />
-      </a-form-item>
-      <a-form-item v-if="reuse || oauth" :label="$t('ScimConfig.scope')" :name="['userSync', 'scope']">
-        <a-input v-model:value="userSync.scope" :placeholder="$t('ScimConfig.scopeExample')" />
-      </a-form-item>
-      <template v-if="oauth">
-        <a-form-item class="full-width" :label="$t('ThirdPartyLogin.tokenUrl')" :name="['userSync', 'tokenUrl']" :rules="tokenUrlRules">
-          <a-input v-model:value="userSync.tokenUrl" :placeholder="$t('ScimConfig.tokenUrlExample')" />
+
+    <div v-if="userSync.enabled" class="panel-block">
+      <div class="panel-block__head">
+        <span class="panel-block__title">{{ $t('ScimConfig.connection') }}</span>
+      </div>
+      <div class="user-sync-fields">
+        <a-form-item
+          :label="$t('ScimConfig.authType')" :name="['userSync', 'authType']"
+          :extra="reuseDisabled ? $t('ScimConfig.reuseDisabled') : undefined"
+        >
+          <a-select v-model:value="userSync.authType" :options="authTypes" />
         </a-form-item>
-        <a-form-item :label="$t('ThirdPartyLogin.clientId')" :name="['userSync', 'clientId']" :rules="requiredRules">
-          <a-input v-model:value="userSync.clientId" />
+        <a-form-item v-if="reuse || oauth" :label="$t('ScimConfig.scope')" :name="['userSync', 'scope']">
+          <a-input v-model:value="userSync.scope" :placeholder="$t('ScimConfig.scopeExample')" />
         </a-form-item>
-      </template>
-      <a-form-item
-        v-if="namedToken" :label="$t(queryToken ? 'ScimConfig.paramName' : 'ScimConfig.headerName')"
-        :name="['userSync', 'tokenParamName']" :rules="tokenNameRules"
-      >
-        <a-input v-model:value="userSync.tokenParamName" :placeholder="queryToken ? 'access_token' : 'X-Api-Key'" />
-      </a-form-item>
-      <a-form-item
-        v-if="!reuse" :key="userSync.authType"
-        :label="$t(oauth ? 'ThirdPartyLogin.clientSecret' : namedToken ? 'ScimConfig.tokenValue' : 'ScimConfig.bearerToken')"
-        :name="['userSync', 'clientSecret']" :rules="keepSecret ? keepSecretRules : requiredRules"
-      >
-        <a-input-password
-          v-model:value="userSync.clientSecret" autocomplete="new-password"
-          :placeholder="$t(keepSecret ? 'ThirdPartyLogin.keepSecretPlaceholder' : 'ThirdPartyLogin.secretPlaceholder')"
-        />
-      </a-form-item>
-      <a-collapse ghost class="mapping full-width">
-        <a-collapse-panel key="variables" force-render :header="$t('ScimConfig.staticVariables')">
-          <a-form-item :name="['userSync', 'variables']" :rules="variableRules('variables')" :extra="$t('ScimConfig.staticHint')">
-            <div v-for="(row, index) in rows.variables" :key="index" class="variable-row">
-              <a-input v-model:value="row.name" :placeholder="$t('ScimConfig.variableName')" />
-              <a-input v-model:value="row.value" :placeholder="$t('ScimConfig.fixedValue')" />
-              <a-button type="link" danger @click="rows.variables.splice(index, 1)">{{ $t('ScimConfig.removeVariable') }}</a-button>
-            </div>
-            <a-button type="dashed" @click="rows.variables.push({ name: '', value: '' })">{{ $t('ScimConfig.addVariable') }}</a-button>
+        <template v-if="oauth">
+          <a-form-item class="full-width" :label="$t('ThirdPartyLogin.tokenUrl')" :name="['userSync', 'tokenUrl']" :rules="tokenUrlRules">
+            <a-input v-model:value="userSync.tokenUrl" :placeholder="$t('ScimConfig.tokenUrlExample')" />
           </a-form-item>
-        </a-collapse-panel>
-      </a-collapse>
+          <a-form-item :label="$t('ThirdPartyLogin.clientId')" :name="['userSync', 'clientId']" :rules="requiredRules">
+            <a-input v-model:value="userSync.clientId" />
+          </a-form-item>
+        </template>
+        <a-form-item
+          v-if="namedToken" :label="$t(queryToken ? 'ScimConfig.paramName' : 'ScimConfig.headerName')"
+          :name="['userSync', 'tokenParamName']" :rules="tokenNameRules"
+        >
+          <a-input v-model:value="userSync.tokenParamName" :placeholder="queryToken ? 'access_token' : 'X-Api-Key'" />
+        </a-form-item>
+        <a-form-item
+          v-if="!reuse" :key="userSync.authType"
+          :label="$t(oauth ? 'ThirdPartyLogin.clientSecret' : namedToken ? 'ScimConfig.tokenValue' : 'ScimConfig.bearerToken')"
+          :name="['userSync', 'clientSecret']" :rules="keepSecret ? keepSecretRules : requiredRules"
+        >
+          <a-input-password
+            v-model:value="userSync.clientSecret" autocomplete="new-password"
+            :placeholder="$t(keepSecret ? 'ThirdPartyLogin.keepSecretPlaceholder' : 'ThirdPartyLogin.secretPlaceholder')"
+          />
+        </a-form-item>
+        <a-collapse v-model:active-key="staticPanel" ghost class="mapping full-width">
+          <a-collapse-panel key="variables" force-render :header="staticVariablesHeader">
+            <a-form-item class="no-bottom" :name="['userSync', 'variables']" :rules="variableRules('variables')" :extra="$t('ScimConfig.staticHint')">
+              <div v-for="(row, index) in rows.variables" :key="index" class="variable-row">
+                <a-input v-model:value="row.name" :placeholder="$t('ScimConfig.variableName')" />
+                <a-input v-model:value="row.value" :placeholder="$t('ScimConfig.fixedValue')" />
+                <a-button type="link" danger @click="rows.variables.splice(index, 1)">{{ $t('ScimConfig.removeVariable') }}</a-button>
+              </div>
+              <a-button type="dashed" size="small" @click="rows.variables.push({ name: '', value: '' })">{{ $t('ScimConfig.addVariable') }}</a-button>
+            </a-form-item>
+          </a-collapse-panel>
+        </a-collapse>
+      </div>
     </div>
-  </BasisSection>
+  </section>
 
   <template v-if="userSync.enabled">
-    <BasisSection v-for="section in endpoints" :key="section.target" plain :data-section="section.title" :title="$t(`ScimConfig.${section.title}`)">
-      <div class="user-sync-fields">
+    <section
+      v-for="section in endpoints"
+      :key="section.target"
+      v-show="activeSection === (section.target === 'users' ? 'members' : 'groups')"
+      class="panel-block"
+      :class="{ 'panel-block--spaced': section.target === 'roles' }"
+      :data-section="section.title"
+    >
+      <div v-if="section.toggle && !userSync[section.toggle]" class="sync-row setting-row">
+        <a-form-item class="setting-row__form-item" :label="$t(`ScimConfig.${section.toggle}`)"
+          :name="['userSync', section.toggle]" :extra="$t(`ScimConfig.${section.target}Hint`)">
+          <div class="setting-row__control">
+            <a-switch v-model:checked="userSync[section.toggle]" :aria-label="$t(`ScimConfig.${section.toggle}`)" />
+            <span class="setting-row__state">{{ $t('ScimConfig.optionalDisabled') }}</span>
+          </div>
+        </a-form-item>
+      </div>
+      <div v-else class="user-sync-fields">
+        <div class="panel-block__head full-width">
+          <span class="panel-block__title">{{ $t(`ScimConfig.${section.title}`) }}</span>
+          <a-button size="small" class="mapping-strip__toggle" @click="toggleMapping(section.target)">
+            {{ $t(panels[section.target].length ? 'ScimConfig.collapseMapping' : 'ScimConfig.expandMapping') }}
+          </a-button>
+        </div>
         <div :class="section.toggle ? 'sync-row full-width' : 'full-width'">
           <a-form-item v-if="section.toggle" :label="$t(`ScimConfig.${section.toggle}`)"
             :name="['userSync', section.toggle]" :extra="$t(`ScimConfig.${section.target}Hint`)">
             <a-switch v-model:checked="userSync[section.toggle]" :aria-label="$t(`ScimConfig.${section.toggle}`)" />
           </a-form-item>
-          <a-form-item v-if="!section.toggle || userSync[section.toggle]" :label="$t(`ScimConfig.${section.url}`)" :name="['userSync', section.url]"
-            :rules="section.toggle ? listRules : usersRules" :extra="section.toggle ? undefined : $t('ScimConfig.usersHint')">
+          <a-form-item :label="$t(`ScimConfig.${section.url}`)" :name="['userSync', section.url]"
+            :rules="section.toggle ? listRules : usersRules">
             <div class="endpoint-row">
-              <a-input v-model:value="userSync[section.url]" :placeholder="$t(`ScimConfig.${section.url}Example`)" />
+              <a-input
+                v-model:value="userSync[section.url]"
+                :placeholder="$t(`ScimConfig.${section.url}Example`)"
+                @blur="rememberCursor(section.url, $event)"
+                @keyup="rememberCursor(section.url, $event)"
+                @mouseup="rememberCursor(section.url, $event)"
+              />
+              <a-popover
+                v-model:open="pickerOpen[section.target]"
+                trigger="click"
+                placement="bottomRight"
+                :overlay-class-name="`variable-picker-popover variable-picker-popover--${section.target}`"
+              >
+                <template #content>
+                  <div class="variable-picker">
+                    <div v-for="source in variableSources(section.target)" :key="source.label" class="variable-picker__group">
+                      <div class="variable-picker__title">{{ $t(`ScimConfig.${source.label}`) }}</div>
+                      <div class="variable-picker__items">
+                        <button
+                          v-for="name in source.names"
+                          :key="name"
+                          type="button"
+                          class="variable-picker__item variable-tag"
+                          :title="variableDetail(name) || undefined"
+                          @click="insertUrlVariable(section.url, name, section.target)"
+                        >
+                          <code class="variable-picker__token">{{ '{' + name + '}' }}</code>
+                          <span v-if="variableDetail(name)" class="variable-picker__meta">{{ variableDetail(name) }}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="variable-picker__footer">
+                      <a-button size="small" @click="quickAddStaticVariable(section.target)">
+                        <template #icon><AIcon type="PlusOutlined" /></template>
+                        {{ $t('ScimConfig.addStaticVariable') }}
+                      </a-button>
+                    </div>
+                  </div>
+                </template>
+                <a-button class="variable-picker-trigger">
+                  {{ $t('ScimConfig.insertVariable') }}
+                  <AIcon type="DownOutlined" />
+                </a-button>
+              </a-popover>
               <j-permission-button has-permission="system/ThirdPartyLogin:save" :loading="loading[section.target]"
                 @click="inspect(section.target)">{{ $t('ScimConfig.inspect') }}</j-permission-button>
             </div>
-            <div v-for="source in variableSources(section.target)" :key="source.label" class="variable-bar">
-              <span class="form-help">{{ $t(`ScimConfig.${source.label}`) }}</span>
-              <span class="variable-tags">
-                <a-tag
-                  v-for="name in source.names"
-                  :key="name"
-                  class="variable-tag"
-                  role="button"
-                  tabindex="0"
-                  :title="examples.get(name) || undefined"
-                  @click="insertUrlVariable(section.url, name)"
-                  @keydown.enter.prevent="insertUrlVariable(section.url, name)"
-                >
-                  {{ '{' + name + '}' }}
-                </a-tag>
+            <div v-if="urlPreview(section.target, section.url)" class="url-preview">
+              <span class="url-preview__label">{{ $t('ScimConfig.urlPreview') }}</span>
+              <code class="url-preview__value">{{ urlPreview(section.target, section.url)?.resolved }}</code>
+              <span v-if="urlPreview(section.target, section.url)?.missingText" class="url-preview__warning">
+                {{ $t('ScimConfig.undefinedVariables', { variables: urlPreview(section.target, section.url)?.missingText }) }}
               </span>
             </div>
           </a-form-item>
         </div>
         <template v-if="!section.toggle || userSync[section.toggle]">
           <a-alert v-if="errors[section.target]" class="full-width" type="error" show-icon :message="errors[section.target]" />
+          <div v-if="autoFillCount(section.target) > 0" class="smart-match-bar full-width">
+            <span class="smart-match-bar__text">
+              {{ $t('ScimConfig.autoFillMappings', { count: autoFillCount(section.target) }) }}
+            </span>
+            <a-button type="primary" size="small" @click="applyAutoFill(section.target)">
+              {{ $t('ScimConfig.autoFillAction') }}
+            </a-button>
+          </div>
           <div class="endpoint-workspace full-width" :class="{ 'endpoint-workspace--split': Boolean(results[section.target]) }">
             <div class="endpoint-config">
-              <div v-if="section.target === 'users'" class="user-sync-options">
-                <a-form-item :label="$t('ScimConfig.externalIdField')" :name="['userSync', 'externalIdField']" :extra="$t('ScimConfig.externalIdHint')">
-                  <a-auto-complete v-model:value="userSync.externalIdField" :options="choices.users.fields.length ? choices.users.fields : idFields" placeholder="id">
-                    <template #option="{ value, label }">
-                      <a-tag class="field-option-tag">{{ label || value || '$' }}</a-tag>
-                    </template>
-                  </a-auto-complete>
-                </a-form-item>
-                <a-form-item :label="$t('ScimConfig.queryMode')" :name="['userSync', 'queryMode']">
-                  <a-select v-model:value="userSync.queryMode" :options="queryModes" />
-                </a-form-item>
+              <div class="rule-summary">
+                <div class="rule-summary__tags">
+                  <template v-if="section.target === 'users'">
+                    <span class="rule-summary__item">{{ $t('ScimConfig.externalIdField') }}：<strong>{{ userSync.externalIdField || 'id' }}</strong></span>
+                    <span class="rule-summary__dot">·</span>
+                    <span class="rule-summary__item">{{ currentQueryModeLabel }}</span>
+                  </template>
+                  <template v-if="configuredMappingChips(section.target).length">
+                    <span v-if="section.target === 'users'" class="rule-summary__dot">·</span>
+                    <span v-for="chip in configuredMappingChips(section.target)" :key="chip.key" class="rule-summary__item">
+                      {{ chip.label }}：<strong>{{ chip.value }}</strong>
+                    </span>
+                  </template>
+                  <span v-else-if="section.target !== 'users'" class="rule-summary__muted">{{ $t('ScimConfig.mappingSummaryDefault') }}</span>
+                </div>
               </div>
-              <a-collapse v-model:active-key="panels[section.target]" ghost class="mapping">
-                <a-collapse-panel key="mapping" :header="$t('ScimConfig.mapping')">
-                  <div class="form-help mapping-hint">{{ $t('ScimConfig.mappingHint') }}</div>
+              <div v-show="panels[section.target].length" class="mapping-strip">
+                <div v-if="section.target === 'users'" class="user-sync-options">
+                  <a-form-item :label="$t('ScimConfig.externalIdField')" :name="['userSync', 'externalIdField']">
+                    <a-auto-complete v-model:value="userSync.externalIdField" :options="choices.users.fields.length ? choices.users.fields : idFields" placeholder="id">
+                      <template #option="{ value, label }">
+                        <span class="field-option-row">
+                          <a-tag class="field-option-tag">{{ label || value || '$' }}</a-tag>
+                          <span v-if="choices.users.example(value)" class="field-option-sample">{{ choices.users.example(value) }}</span>
+                        </span>
+                      </template>
+                    </a-auto-complete>
+                  </a-form-item>
+                  <a-form-item :label="$t('ScimConfig.queryMode')" :name="['userSync', 'queryMode']">
+                    <a-select v-model:value="userSync.queryMode" :options="queryModes" />
+                  </a-form-item>
+                </div>
+                <div class="mapping-strip__body">
+                  <div class="form-help mapping-hint">
+                    {{ results[section.target] ? $t('ScimConfig.mappingHint') : $t('ScimConfig.inspectTip') }}
+                  </div>
+                  <div v-if="suggestedListPath(section.target)" class="detected-path-bar">
+                    <a-button size="small" type="dashed" @click="applySuggestedListPath(section.target)">
+                      {{ $t('ScimConfig.applyDetectedPath', { path: suggestedListPath(section.target) }) }}
+                    </a-button>
+                  </div>
                   <div class="user-sync-fields">
                     <a-form-item v-for="[key, placeholder, options] in section.fields" :key="key" :class="{ 'full-width': section.toggle && options === 'paths' }"
                       :label="$t(`ScimConfig.${key}`)" :name="['userSync', 'mapping', key]">
                       <a-auto-complete v-model:value="userSync.mapping[key]" :options="choices[section.target][options]" :placeholder="placeholder">
                         <template #option="{ value, label }">
-                          <a-tag class="field-option-tag">{{ label || value || '$' }}</a-tag>
+                          <span class="field-option-row">
+                            <a-tag class="field-option-tag">{{ label || value || '$' }}</a-tag>
+                            <span v-if="options === 'fields' && choices[section.target].example(value)" class="field-option-sample">
+                              {{ choices[section.target].example(value) }}
+                            </span>
+                          </span>
                         </template>
                       </a-auto-complete>
                     </a-form-item>
                   </div>
-                </a-collapse-panel>
-              </a-collapse>
-              <a-form-item v-if="section.exports" :label="$t('ScimConfig.exports')"
-                :name="['userSync', 'mapping', section.exports]" :rules="variableRules(section.exports)">
-                <div v-for="(row, index) in rows[section.exports]" :key="index" class="variable-row">
-                  <a-input v-model:value="row.name" :placeholder="$t('ScimConfig.variableName')" />
-                  <a-auto-complete v-model:value="row.value" :options="choices[section.target].fields" :placeholder="$t('ScimConfig.fieldPath')">
-                    <template #option="{ value, label }">
-                      <a-tag class="field-option-tag">{{ label || value || '$' }}</a-tag>
-                    </template>
-                  </a-auto-complete>
-                  <a-button type="link" danger @click="rows[section.exports].splice(index, 1)">{{ $t('ScimConfig.removeVariable') }}</a-button>
                 </div>
-                <a-button type="dashed" @click="rows[section.exports].push({ name: '', value: '' })">{{ $t('ScimConfig.addVariable') }}</a-button>
+              </div>
+              <a-form-item v-if="section.exports" class="exports-block" :label="$t('ScimConfig.exports')"
+                :name="['userSync', 'mapping', section.exports]" :rules="variableRules(section.exports)">
+                <div v-if="quickExportCandidates(section.target, section.exports).length" class="quick-export-bar">
+                  <span class="quick-export-bar__label">{{ $t('ScimConfig.quickExportLabel') }}</span>
+                  <button
+                    v-for="candidate in quickExportCandidates(section.target, section.exports)"
+                    :key="candidate.path"
+                    type="button"
+                    class="quick-export-chip"
+                    @click="quickExportField(section.exports, candidate.path)"
+                  >
+                    <span>+ {{ candidate.path }}</span>
+                    <span v-if="candidate.sample" class="quick-export-chip__sample">{{ candidate.sample }}</span>
+                  </button>
+                </div>
+                <div v-if="!rows[section.exports].length" class="exports-empty">
+                  <span class="exports-empty__hint">{{ $t('ScimConfig.exportsEmptyHint') }}</span>
+                  <a-button size="small" type="dashed" @click="rows[section.exports].push({ name: '', value: '' })">
+                    <template #icon><AIcon type="PlusOutlined" /></template>
+                    {{ $t('ScimConfig.addVariable') }}
+                  </a-button>
+                </div>
+                <template v-else>
+                  <div v-for="(row, index) in rows[section.exports]" :key="index" class="variable-row">
+                    <a-input v-model:value="row.name" :placeholder="$t('ScimConfig.variableName')" />
+                    <a-auto-complete v-model:value="row.value" :options="choices[section.target].fields" :placeholder="$t('ScimConfig.fieldPath')">
+                      <template #option="{ value, label }">
+                        <span class="field-option-row">
+                          <a-tag class="field-option-tag">{{ label || value || '$' }}</a-tag>
+                          <span v-if="choices[section.target].example(value)" class="field-option-sample">
+                            {{ choices[section.target].example(value) }}
+                          </span>
+                        </span>
+                      </template>
+                    </a-auto-complete>
+                    <a-button type="link" danger @click="rows[section.exports].splice(index, 1)">{{ $t('ScimConfig.removeVariable') }}</a-button>
+                  </div>
+                  <a-button type="dashed" size="small" @click="rows[section.exports].push({ name: '', value: '' })">{{ $t('ScimConfig.addVariable') }}</a-button>
+                </template>
               </a-form-item>
             </div>
             <aside v-if="results[section.target]" class="endpoint-sample">
@@ -147,18 +295,22 @@
           </div>
         </template>
       </div>
-    </BasisSection>
+    </section>
 
-    <BasisSection plain data-section="preview" :title="$t('ScimConfig.preview')">
-      <j-permission-button has-permission="system/ThirdPartyLogin:save" :loading="testing" :disabled="!testConnection" @click="test">
-        {{ $t('ScimConfig.test') }}
-      </j-permission-button>
+    <section v-show="activeSection === 'members'" class="panel-block panel-block--spaced" data-section="preview">
+      <div class="preview-header">
+        <div class="preview-header__title">{{ $t('ScimConfig.preview') }}</div>
+        <j-permission-button has-permission="system/ThirdPartyLogin:save" :loading="testing" :disabled="!testConnection" @click="test">
+          {{ $t('ScimConfig.test') }}
+        </j-permission-button>
+      </div>
       <a-alert
         v-if="preview" class="user-sync-preview" show-icon role="status"
         :type="previewType"
         :message="$t(preview.usersConnected ? 'ScimConfig.connected' : reuse ? 'ScimConfig.reuseFailed' : 'ScimConfig.failed')"
       >
         <template v-if="hasPreviewDescription" #description>
+          <div v-if="preview.error" class="preview-error">{{ preview.error }}</div>
           <div v-if="userSync.fetchGroups && (!preview.supportsGroups || preview.groups?.length)">
             <template v-if="!preview.supportsGroups">
               {{ $t('ScimConfig.groupsUnsupported') }}
@@ -205,7 +357,7 @@
           <template v-else>{{ text || $t('comm.table.empty') }}</template>
         </template>
       </a-table>
-    </BasisSection>
+    </section>
   </template>
 </template>
 
@@ -216,19 +368,26 @@ import type { FormInstance } from 'ant-design-vue'
 import type { UserSyncSsoCredentials, ThirdPartyUserSyncTestResult, ThirdPartyUserSyncConfig, testUserSyncConnection } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import type { InspectResult, InspectTarget, inspectUserSyncEndpoint } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import { canKeepUserSyncSecret, userSyncPayload, userSyncSamples, isUserSyncTokenName, isUserSyncUrl, listVariables, userVariables, missingUserSyncDimension, validVariableNames } from '../model'
-import { inspectFields } from './inspectFields'
+import { inspectFields, suggestMappings } from './inspectFields'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   sso: UserSyncSsoCredentials
   userSync: ThirdPartyUserSyncConfig
   saved?: ThirdPartyUserSyncConfig
   appId: string
   showGoSync?: boolean
   form?: FormInstance
+  activeSection?: 'connection' | 'groups' | 'members'
   testConnection?: typeof testUserSyncConnection
   inspectEndpoint: typeof inspectUserSyncEndpoint
+}>(), {
+  activeSection: 'connection',
+})
+const emit = defineEmits<{
+  (event: 'go-sync'): void
+  (event: 'step-change', section: 'connection' | 'groups' | 'members'): void
+  (event: 'validation-error', errorFields: { name?: (string | number)[]; errors?: string[] }[]): void
 }>()
-const emit = defineEmits<{ (event: 'go-sync'): void }>()
 const { t } = useI18n()
 const endpoints = [
   {
@@ -270,9 +429,20 @@ for (const source of Object.keys(rows) as Source[]) {
     else props.userSync.mapping[source] = map
   }, { flush: 'sync' })
 }
+watch(() => props.userSync.fetchGroups, enabled => {
+  if (!enabled && rows.groupVariables.length) rows.groupVariables.splice(0)
+}, { flush: 'sync' })
+watch(() => props.userSync.fetchRoles, enabled => {
+  if (!enabled && rows.roleVariables.length) rows.roleVariables.splice(0)
+}, { flush: 'sync' })
 function variableRules(source: Source) {
   return [{ async validator() {
-    const names = (source === 'variables' ? rows.variables : Object.values(rows).flat()).map(row => row.name)
+    const active = [
+      ...rows.variables,
+      ...(props.userSync.fetchGroups ? rows.groupVariables : []),
+      ...(props.userSync.fetchRoles ? rows.roleVariables : []),
+    ]
+    const names = (source === 'variables' ? rows.variables : active).map(row => row.name)
     if (rows[source].some(row => !validVariableNames([row.name]) || names.filter(name => name === row.name).length > 1 || !row.value.trim())) {
       throw new Error(t('ScimConfig.invalidVariable'))
     }
@@ -298,7 +468,49 @@ const samples = computed(() => {
   }
   return Object.fromEntries(values.filter(([name, value]) => name && value))
 })
+const directoryPresets = [
+  { id: 'scim', labelKey: 'ScimConfig.presetScim' },
+  { id: 'gitee', labelKey: 'ScimConfig.presetGitee' },
+  { id: 'rest', labelKey: 'ScimConfig.presetRest' },
+  { id: 'custom', labelKey: 'ScimConfig.presetCustom' },
+] as const
+type DirectoryPresetId = typeof directoryPresets[number]['id']
+const selectedPreset = ref<DirectoryPresetId>('custom')
+
+function applyDirectoryPreset(id: DirectoryPresetId) {
+  selectedPreset.value = id
+  if (id === 'scim') {
+    props.userSync.authType = reuseDisabled.value ? 'oauth2_client_credentials' : 'reuse_sso_credentials'
+    if (!props.userSync.scope) props.userSync.scope = 'scim.read'
+    if (!props.userSync.usersUrl) props.userSync.usersUrl = 'https://example.com/scim/v2/Users'
+  } else if (id === 'gitee') {
+    props.userSync.authType = 'query_token'
+    props.userSync.tokenParamName = 'access_token'
+    props.userSync.fetchGroups = true
+    props.userSync.groupsUrl = 'https://gitee.com/api/v5/user/orgs'
+    props.userSync.usersUrl = 'https://gitee.com/api/v5/orgs/{orgId}/members?page={page}&per_page={pageSize}'
+    props.userSync.mapping.usernameField = 'login'
+    props.userSync.mapping.displayNameField = 'name'
+    props.userSync.mapping.groupIdField = 'login'
+    props.userSync.mapping.groupNameField = 'name'
+    rows.groupVariables.splice(0, rows.groupVariables.length, { name: 'orgId', value: 'login' })
+  } else if (id === 'rest') {
+    props.userSync.authType = 'bearer_token'
+  }
+}
+
+function toggleMapping(target: InspectTarget) {
+  panels[target] = panels[target].length ? [] : ['mapping']
+}
+
 const examples = computed(() => new Map(Object.entries({ ...props.userSync.variables, ...samples.value })))
+const staticPanel = ref<string[]>(rows.variables.length ? ['variables'] : [])
+const staticVariablesHeader = computed(() => rows.variables.length
+  ? `${t('ScimConfig.staticVariables')} (${rows.variables.length})`
+  : t('ScimConfig.staticVariables'))
+const pickerOpen = reactive<Record<InspectTarget, boolean>>({ groups: false, roles: false, users: false })
+const urlCursors = reactive<Partial<Record<typeof endpoints[number]['url'], [number, number]>>>({})
+
 function variableSources(target: InspectTarget) {
   const users = target === 'users'
   const names = (variables?: Record<string, string>) => Object.keys(variables ?? {}).filter(name => validVariableNames([name]))
@@ -310,8 +522,123 @@ function variableSources(target: InspectTarget) {
   ].filter(source => source.names.length)
 }
 
-function insertUrlVariable(url: typeof endpoints[number]['url'], variable: string) {
-  props.userSync[url] = `${props.userSync[url] || ''}{${variable}}`
+function variableDetail(name: string) {
+  if (name === 'page') return t('ScimConfig.varDescPage')
+  if (name === 'pageSize') return t('ScimConfig.varDescPageSize')
+  if (name === 'keyword') return t('ScimConfig.varDescKeyword')
+  return examples.value.get(name) || ''
+}
+
+function rememberCursor(url: typeof endpoints[number]['url'], event: Event) {
+  const input = event.target as HTMLInputElement | null
+  if (input && typeof input.selectionStart === 'number' && typeof input.selectionEnd === 'number') {
+    urlCursors[url] = [input.selectionStart, input.selectionEnd]
+  }
+}
+
+function insertUrlVariable(url: typeof endpoints[number]['url'], variable: string, target?: InspectTarget) {
+  const current = props.userSync[url] || ''
+  const token = `{${variable}}`
+  const cursor = urlCursors[url]
+  if (cursor && cursor[0] >= 0 && cursor[1] <= current.length) {
+    props.userSync[url] = `${current.slice(0, cursor[0])}${token}${current.slice(cursor[1])}`
+    const next = cursor[0] + token.length
+    urlCursors[url] = [next, next]
+  } else {
+    props.userSync[url] = `${current}${token}`
+  }
+  if (target) pickerOpen[target] = false
+}
+
+function quickAddStaticVariable(target: InspectTarget) {
+  pickerOpen[target] = false
+  staticPanel.value = ['variables']
+  rows.variables.push({ name: '', value: '' })
+  emit('step-change', 'connection')
+}
+
+const systemPreviewValues: Record<string, string> = { page: '1', pageSize: '50', keyword: 'zhangsan' }
+function urlPreview(target: InspectTarget, url: typeof endpoints[number]['url']) {
+  const raw = (props.userSync[url] || '').trim()
+  if (!raw.includes('{')) return null
+  const allowed = new Set(variableSources(target).flatMap(source => source.names))
+  const missing: string[] = []
+  const resolved = raw.replace(/\{([^}]+)\}/g, (full, name: string) => {
+    if (!allowed.has(name)) {
+      if (!missing.includes(name)) missing.push(name)
+      return full
+    }
+    const sample = examples.value.get(name)?.trim()
+    if (sample) return sample
+    if (Object.prototype.hasOwnProperty.call(systemPreviewValues, name)) return systemPreviewValues[name]
+    return full
+  })
+  return { resolved, missingText: missing.map(name => `{${name}}`).join('、') }
+}
+
+const listPathKeys: Record<InspectTarget, 'groupsListPath' | 'rolesListPath' | 'usersListPath'> = {
+  groups: 'groupsListPath',
+  roles: 'rolesListPath',
+  users: 'usersListPath',
+}
+function suggestedListPath(target: InspectTarget) {
+  const key = listPathKeys[target]
+  if (props.userSync.mapping[key]?.trim()) return ''
+  return results[target]?.detectedListPaths?.[0] || ''
+}
+function applySuggestedListPath(target: InspectTarget) {
+  const path = suggestedListPath(target)
+  if (path) props.userSync.mapping[listPathKeys[target]] = path
+}
+
+function pendingAutoFill(target: InspectTarget) {
+  const suggestions = suggestMappings(target, results[target], props.userSync.mapping[listPathKeys[target]] || '')
+  const pending: [string, string][] = []
+  for (const [key, value] of Object.entries(suggestions)) {
+    const current = key === 'externalIdField' ? props.userSync.externalIdField : (props.userSync.mapping as Record<string, string>)[key]
+    if (!current?.trim() && value) pending.push([key, value])
+  }
+  return pending
+}
+function autoFillCount(target: InspectTarget) {
+  return pendingAutoFill(target).length
+}
+function applyAutoFill(target: InspectTarget) {
+  for (const [key, value] of pendingAutoFill(target)) {
+    if (key === 'externalIdField') props.userSync.externalIdField = value
+    else (props.userSync.mapping as Record<string, string>)[key] = value
+  }
+}
+
+function configuredMappingChips(target: InspectTarget) {
+  const section = endpoints.find(item => item.target === target)
+  if (!section) return []
+  return section.fields
+    .map(([key]) => ({ key, label: t(`ScimConfig.${key}`), value: (props.userSync.mapping as Record<string, string>)[key]?.trim() || '' }))
+    .filter(item => Boolean(item.value))
+}
+
+function quickExportCandidates(target: InspectTarget, exportsKey: 'groupVariables' | 'roleVariables') {
+  const used = new Set(rows[exportsKey].map(row => row.value.trim()))
+  return choices.value[target].fields
+    .filter(option => option.value && !used.has(option.value))
+    .slice(0, 6)
+    .map(option => ({ path: option.value, sample: choices.value[target].example(option.value) }))
+}
+
+function quickExportField(exportsKey: 'groupVariables' | 'roleVariables', path: string) {
+  const existing = new Set([
+    ...rows.variables.map(row => row.name),
+    ...rows.groupVariables.map(row => row.name),
+    ...rows.roleVariables.map(row => row.name),
+    ...userVariables,
+  ])
+  const baseRaw = path.split('.').pop()?.replace(/[^A-Za-z0-9_]/g, '') || 'field'
+  const base = /^[A-Za-z]/.test(baseRaw) ? baseRaw : `v_${baseRaw}`
+  let name = base
+  let index = 2
+  while (existing.has(name)) name = `${base}${index++}`
+  rows[exportsKey].push({ name, value: path })
 }
 const reuse = computed(() => props.userSync.authType === 'reuse_sso_credentials')
 const reuseDisabled = computed(() => props.sso.method === 'oidc' && props.sso.authenticationMethod === 'none')
@@ -331,6 +658,8 @@ const queryModes = computed(() => [
   { value: 'list_and_search', label: t('ScimConfig.listAndSearch') },
   { value: 'exact_lookup', label: t('ScimConfig.exactLookup') },
 ])
+const currentQueryModeLabel = computed(() =>
+  queryModes.value.find(item => item.value === props.userSync.queryMode)?.label || t('ScimConfig.listAndSearch'))
 const requiredRules = computed(() => [{ required: true, whitespace: true, message: t('ThirdPartyLogin.required') }])
 const tokenNameRules = computed(() => [...requiredRules.value, {
   async validator(_rule: unknown, value: string) {
@@ -368,7 +697,7 @@ watch(reuseDisabled, disabled => {
 
 const testing = ref(false)
 const preview = ref<Pick<ThirdPartyUserSyncTestResult,
-  'supportsGroups' | 'groups' | 'supportsRoles' | 'roles'> & {
+  'supportsGroups' | 'groups' | 'supportsRoles' | 'roles' | 'error'> & {
   usersConnected: boolean
   samples: ReturnType<typeof userSyncSamples>
 }>()
@@ -384,15 +713,15 @@ const hasPreviewDescription = computed(() => {
   if (!result) return false
   const hasGroup = props.userSync.fetchGroups && (!result.supportsGroups || !!result.groups?.length)
   const hasRole = props.userSync.fetchRoles && (!result.supportsRoles || !!result.roles?.length)
-  return hasGroup || hasRole
+  return !!result.error || hasGroup || hasRole
 })
 const sampleColumns = computed(() => [
-  { dataIndex: 'externalUserId', title: t('ScimConfig.bindingKey'), width: '20%' },
-  { dataIndex: 'displayName', title: t('ScimConfig.displayName') },
-  { dataIndex: 'username', title: t('ScimConfig.username') },
-  { dataIndex: 'departmentNames', title: t('ScimConfig.groups') },
-  { dataIndex: 'email', title: t('ScimConfig.email'), width: '18%' },
-  { dataIndex: 'active', title: t('ThirdPartyLogin.status'), width: '12%' },
+  { dataIndex: 'externalUserId', title: t('ScimConfig.bindingKey'), width: '24%', ellipsis: true },
+  { dataIndex: 'displayName', title: t('ScimConfig.displayName'), width: 110, ellipsis: true },
+  { dataIndex: 'username', title: t('ScimConfig.username'), ellipsis: true },
+  { dataIndex: 'departmentNames', title: t('ScimConfig.groups'), width: 130, ellipsis: true },
+  { dataIndex: 'email', title: t('ScimConfig.email'), width: '20%', ellipsis: true },
+  { dataIndex: 'active', title: t('ThirdPartyLogin.status'), width: 80 },
 ])
 const sampleRows = computed(() => preview.value?.samples.map((sample, key) => ({ ...sample, key })))
 let revision = 0
@@ -474,8 +803,12 @@ async function test() {
   if (props.userSync.fetchRoles) fields.push(['userSync', 'rolesUrl'], ['userSync', 'mapping', 'roleVariables'])
   try {
     await props.form.validateFields(fields)
-  } catch {
-    if (request === revision) testing.value = false
+  } catch (error: unknown) {
+    if (request === revision) {
+      testing.value = false
+      const fieldsError = (error as { errorFields?: { name?: (string | number)[]; errors?: string[] }[] })?.errorFields
+      if (fieldsError?.length) emit('validation-error', fieldsError)
+    }
     return
   }
   if (request !== revision) return
@@ -484,6 +817,7 @@ async function test() {
     const result = await props.testConnection(props.appId, config, reuse.value ? props.sso : undefined)
     if (request !== revision) return
     preview.value = {
+      error: result.error,
       usersConnected: result.usersConnected ?? result.connected,
       supportsGroups: result.supportsGroups, groups: result.groups,
       supportsRoles: result.supportsRoles, roles: result.roles,
@@ -498,6 +832,11 @@ async function test() {
 </script>
 
 <style scoped lang="less">
+.preview-error {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .user-sync-fields {
   container-type: inline-size;
 }
@@ -632,25 +971,432 @@ async function test() {
   margin-top: var(--space-4);
 }
 
-.variable-bar {
+.sync-stack {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
+  flex-direction: column;
+  gap: 20px;
 }
 
-.variable-tags {
+.panel-block {
+  padding: 0;
+}
+
+.panel-block--spaced {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color-split, #eef0f4);
+}
+
+.panel-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 14px;
+}
+
+.panel-block__title {
+  color: var(--text-color);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.no-bottom {
+  margin-bottom: 0;
+}
+
+.preview-header__desc {
+  margin-top: 2px;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.setting-row--hero {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-color-split);
+}
+
+.setting-row__copy {
+  min-width: 0;
+}
+
+.setting-row__title {
+  color: var(--text-color);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.setting-row__desc {
+  margin-top: 2px;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.setting-row__actions {
   display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.setting-row__form-item {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.setting-row__control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.setting-row__state {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.preset-strip {
+  margin-top: var(--space-4);
+  padding: 12px 14px;
+  border: 1px solid var(--border-color-split, #eef0f4);
+  border-radius: 8px;
+  background: var(--bg, #fff);
+}
+
+.preset-strip__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--space-2);
+}
+
+.preset-strip__title {
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.preset-strip__hint {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.preset-strip__options {
+  display: flex;
   flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.preset-strip__option--active {
+  background: var(--shell-btn-primary-bg, var(--ink-1, #181a1f)) !important;
+  border-color: var(--shell-btn-primary-bg, var(--ink-1, #181a1f)) !important;
+  color: var(--shell-btn-primary-fg, #fff) !important;
+}
+
+.mapping-strip {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-color-split);
+}
+
+.mapping-strip__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mapping-strip__toggle {
+  flex-shrink: 0;
+}
+
+.mapping-strip__body {
+  margin-top: var(--space-3);
+}
+
+.exports-block {
+  margin-top: var(--space-3);
+  margin-bottom: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-color-split);
+}
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.preview-header__title {
+  color: var(--text-color);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.smart-match-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border-radius: var(--r-2);
+  border: 1px solid var(--shell-border, var(--border-color-split));
+  background: var(--shell-control-bg, var(--bg-hover));
+}
+
+.smart-match-bar__text {
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  font-weight: 500;
+}
+
+.mapping-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.mapping-summary__chip {
+  margin-inline-end: 0;
+  font-size: var(--fs-12);
+}
+
+.mapping-summary__default {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.field-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.field-option-sample {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.quick-export-bar__label {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.quick-export-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color-split, #e5e7eb);
+  border-radius: 999px;
+  background: var(--bg, #fff);
+  color: var(--text-color);
+  font-size: var(--fs-12);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+
+  &:hover {
+    border-color: var(--ink-1, var(--text-color));
+    background: var(--shell-control-bg, var(--bg-hover));
+  }
+}
+
+.quick-export-chip__sample {
+  color: var(--text-color-secondary);
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optional-collapsed {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-2);
+  background: var(--bg-subtle, var(--bg-hover));
+}
+
+.optional-collapsed__item {
+  margin-bottom: 0;
+}
+
+.optional-collapsed__control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.optional-collapsed__tag {
+  margin-inline-end: 0;
+}
+
+.variable-picker-trigger {
+  flex-shrink: 0;
+}
+
+.variable-picker {
+  width: 280px;
+  max-width: 80vw;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.variable-picker__group {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
 }
 
-.variable-tag {
-  margin-inline-end: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.variable-picker__title {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.variable-picker__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.variable-picker__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-1, 6px);
+  background: transparent;
+  text-align: left;
   cursor: pointer;
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.variable-picker__token {
+  color: var(--ink-1, var(--text-color));
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.variable-picker__meta {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variable-picker__footer {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-color-split);
+}
+
+.rule-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+}
+
+.rule-summary__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rule-summary__item strong {
+  font-weight: 500;
+  color: var(--text-color);
+}
+
+.rule-summary__dot {
+  color: var(--text-color-disabled, #bfbfbf);
+}
+
+.rule-summary__muted {
+  color: var(--text-color-secondary);
+}
+
+.url-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 0;
+  font-size: var(--fs-12);
+}
+
+.url-preview__label {
+  color: var(--text-color-secondary);
+  flex-shrink: 0;
+}
+
+.url-preview__value {
+  color: var(--text-color);
+  overflow-wrap: anywhere;
+}
+
+.url-preview__warning {
+  color: var(--danger, #cf1322);
+}
+
+.detected-path-bar {
+  margin-bottom: var(--space-3);
+}
+
+.exports-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-color-split, #e5e7eb);
+  background: var(--bg, #fff);
+}
+
+.exports-empty__hint {
+  flex: 1;
+  min-width: 12rem;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
 }
 
 .mapping {
@@ -689,7 +1435,7 @@ async function test() {
 }
 
 .user-sync-samples strong {
-  color: var(--primary-color);
+  color: var(--ink-1, var(--text-color));
   overflow-wrap: anywhere;
 }
 </style>
