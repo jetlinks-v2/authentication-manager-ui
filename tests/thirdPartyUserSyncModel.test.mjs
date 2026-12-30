@@ -97,7 +97,7 @@ test('variable maps round trip independently and whitelist by source and authori
   saved.mapping.roleVariables = { code: 'code' }
   const config = userSyncDraft(saved)
   assert.equal(config.mapping.usersListPath, '')
-  config.variables.tenant = 'other'
+  config.variables.tenant = ' other '
   config.mapping.groupVariables.org = ' login '
   assert.equal(saved.variables.tenant, 'a/b')
   assert.equal(saved.mapping.groupVariables.org, 'profile.login')
@@ -111,7 +111,9 @@ test('variable maps round trip independently and whitelist by source and authori
   config.fetchRoles = true
   config.rolesUrl = 'https://example.com/{tenant}/roles'
   assert.equal(missingUserSyncDimension(config), undefined)
-  assert.equal(userSyncPayload(config, saved).mapping.groupVariables.org, 'login')
+  const payload = userSyncPayload(config, saved)
+  assert.equal(payload.variables.tenant, 'other')
+  assert.equal(payload.mapping.groupVariables.org, 'login')
   assert.equal(canKeepUserSyncSecret(config, saved), true)
   for (const url of ['{tenant}://example.com', 'https://{tenant}/list', 'https://example.com:{tenant}', 'https://example.com/{unknown}']) {
     assert.equal(isUserSyncUrl(url, 'users', config), false)

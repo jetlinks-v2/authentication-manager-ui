@@ -192,14 +192,14 @@
               <div class="rule-summary">
                 <div class="rule-summary__tags">
                   <template v-if="section.target === 'users'">
-                    <span class="rule-summary__item">{{ $t('ScimConfig.externalIdField') }}：<strong>{{ userSync.externalIdField || 'id' }}</strong></span>
+                    <span class="rule-summary__item">{{ $t('ScimConfig.externalIdField') }}{{ $t('ScimConfig.colonSeparator') }}<strong>{{ userSync.externalIdField || 'id' }}</strong></span>
                     <span class="rule-summary__dot">·</span>
                     <span class="rule-summary__item">{{ currentQueryModeLabel }}</span>
                   </template>
                   <template v-if="configuredMappingChips(section.target).length">
                     <span v-if="section.target === 'users'" class="rule-summary__dot">·</span>
                     <span v-for="chip in configuredMappingChips(section.target)" :key="chip.key" class="rule-summary__item">
-                      {{ chip.label }}：<strong>{{ chip.value }}</strong>
+                      {{ chip.label }}{{ $t('ScimConfig.colonSeparator') }}<strong>{{ chip.value }}</strong>
                     </span>
                   </template>
                   <span v-else-if="section.target !== 'users'" class="rule-summary__muted">{{ $t('ScimConfig.mappingSummaryDefault') }}</span>
@@ -348,7 +348,7 @@
         <template #bodyCell="{ column, record, text }">
           <strong v-if="column.dataIndex === 'externalUserId'">{{ text }}</strong>
           <template v-else-if="column.dataIndex === 'departmentNames'">
-            {{ record.departmentNames?.length ? record.departmentNames.join('、') : $t('comm.table.empty') }}
+            {{ record.departmentNames?.length ? record.departmentNames.join($t('ScimConfig.listSeparator')) : $t('comm.table.empty') }}
           </template>
           <j-badge-status
             v-else-if="column.dataIndex === 'active'" :status="record.active ? 'success' : 'error'"
@@ -367,8 +367,9 @@ import { useI18n } from 'vue-i18n'
 import type { FormInstance } from 'ant-design-vue'
 import type { UserSyncSsoCredentials, ThirdPartyUserSyncTestResult, ThirdPartyUserSyncConfig, testUserSyncConnection } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import type { InspectResult, InspectTarget, inspectUserSyncEndpoint } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import type { FieldError } from '../Save/sections'
 import { canKeepUserSyncSecret, userSyncPayload, userSyncSamples, isUserSyncTokenName, isUserSyncUrl, listVariables, userVariables, missingUserSyncDimension, validVariableNames } from '../model'
-import { inspectFields, suggestMappings } from './inspectFields'
+import { inspectFields, suggestMappings, type SuggestedMappingKey } from './inspectFields'
 
 const props = withDefaults(defineProps<{
   sso: UserSyncSsoCredentials
@@ -386,7 +387,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (event: 'go-sync'): void
   (event: 'step-change', section: 'connection' | 'groups' | 'members'): void
-  (event: 'validation-error', errorFields: { name?: (string | number)[]; errors?: string[] }[]): void
+  (event: 'validation-error', payload: { errorFields: FieldError[]; outOfDate: boolean }): void
 }>()
 const { t } = useI18n()
 const endpoints = [
@@ -573,7 +574,7 @@ function urlPreview(target: InspectTarget, url: typeof endpoints[number]['url'])
     if (Object.prototype.hasOwnProperty.call(systemPreviewValues, name)) return systemPreviewValues[name]
     return full
   })
-  return { resolved, missingText: missing.map(name => `{${name}}`).join('、') }
+  return { resolved, missingText: missing.map(name => `{${name}}`).join(t('ScimConfig.listSeparator')) }
 }
 
 const listPathKeys: Record<InspectTarget, 'groupsListPath' | 'rolesListPath' | 'usersListPath'> = {
@@ -591,11 +592,12 @@ function applySuggestedListPath(target: InspectTarget) {
   if (path) props.userSync.mapping[listPathKeys[target]] = path
 }
 
-function pendingAutoFill(target: InspectTarget) {
+function pendingAutoFill(target: InspectTarget): [SuggestedMappingKey, string][] {
   const suggestions = suggestMappings(target, results[target], props.userSync.mapping[listPathKeys[target]] || '')
-  const pending: [string, string][] = []
-  for (const [key, value] of Object.entries(suggestions)) {
-    const current = key === 'externalIdField' ? props.userSync.externalIdField : (props.userSync.mapping as Record<string, string>)[key]
+  const pending: [SuggestedMappingKey, string][] = []
+  for (const key of Object.keys(suggestions) as SuggestedMappingKey[]) {
+    const value = suggestions[key]
+    const current = key === 'externalIdField' ? props.userSync.externalIdField : props.userSync.mapping[key]
     if (!current?.trim() && value) pending.push([key, value])
   }
   return pending
@@ -606,7 +608,7 @@ function autoFillCount(target: InspectTarget) {
 function applyAutoFill(target: InspectTarget) {
   for (const [key, value] of pendingAutoFill(target)) {
     if (key === 'externalIdField') props.userSync.externalIdField = value
-    else (props.userSync.mapping as Record<string, string>)[key] = value
+    else props.userSync.mapping[key] = value
   }
 }
 
@@ -614,7 +616,7 @@ function configuredMappingChips(target: InspectTarget) {
   const section = endpoints.find(item => item.target === target)
   if (!section) return []
   return section.fields
-    .map(([key]) => ({ key, label: t(`ScimConfig.${key}`), value: (props.userSync.mapping as Record<string, string>)[key]?.trim() || '' }))
+    .map(([key]) => ({ key, label: t(`ScimConfig.${key}`), value: props.userSync.mapping[key]?.trim() || '' }))
     .filter(item => Boolean(item.value))
 }
 
@@ -759,6 +761,13 @@ for (const { target, url, toggle } of endpoints) {
 }
 watch(() => JSON.stringify(samples.value), () => clearInspection('users'))
 
+function reportValidationError(error: unknown) {
+  const payload = error as { errorFields?: { name?: (string | number)[]; errors?: string[] }[]; outOfDate?: boolean } | undefined
+  const errorFields = (payload?.errorFields ?? [])
+    .filter((field): field is FieldError => Array.isArray(field.name) && Array.isArray(field.errors))
+  if (errorFields.length) emit('validation-error', { errorFields, outOfDate: Boolean(payload?.outOfDate) })
+}
+
 async function inspect(target: InspectTarget) {
   if (!props.form || loading[target]) return
   clearInspection(target)
@@ -773,8 +782,11 @@ async function inspect(target: InspectTarget) {
   if (target === 'users') fields.push(['userSync', 'mapping', 'groupVariables'], ['userSync', 'mapping', 'roleVariables'])
   try {
     await props.form.validateFields(fields)
-  } catch {
-    if (request === inspections[target]) loading[target] = false
+  } catch (error: unknown) {
+    if (request === inspections[target]) {
+      loading[target] = false
+      reportValidationError(error)
+    }
     return
   }
   if (request !== inspections[target]) return
@@ -806,8 +818,7 @@ async function test() {
   } catch (error: unknown) {
     if (request === revision) {
       testing.value = false
-      const fieldsError = (error as { errorFields?: { name?: (string | number)[]; errors?: string[] }[] })?.errorFields
-      if (fieldsError?.length) emit('validation-error', fieldsError)
+      reportValidationError(error)
     }
     return
   }

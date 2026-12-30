@@ -198,5 +198,5 @@ test('login: returning to create discards a late detail response', async () => {
   await edit
   assert.equal(editor.editing.value, undefined)
   assert.equal(await editor.saveRecord(), true)
-  assert.deepEqual(editor.calls.map(([name]) => name), ['detail', 'create'])
+  assert.deepEqual(editor.calls.map(([name]) => name), ['detail', 'paths', 'create'])
 })

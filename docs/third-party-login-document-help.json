@@ -177,24 +177,18 @@
     "code": "system/ThirdPartyLogin",
     "key": "userSync:groups",
     "enabled": true,
-    "content": "## 外部通讯录 · 组织 / 部门（可选）\n\n1. 填写组织列表接口 URL，支持插入 `{page}`、`{pageSize}` 与静态变量。\n2. 点击「探测返回结构」自动识别列表路径和字段候选项。\n3. 若成员接口需要按组织 ID 拉取，可导出变量（如 `orgId`）供成员步骤引用。\n\n```text\nhttps://api.example.com/v1/orgs?page={page}&size={pageSize}\n```"
-  },
-  "[\"system/ThirdPartyLogin\",\"userSync:roles\"]": {
-    "code": "system/ThirdPartyLogin",
-    "key": "userSync:roles",
-    "enabled": true,
-    "content": "## 外部通讯录 · 外部角色（可选）\n\n1. 填写可访问的 HTTPS 或内网角色列表接口 URL。\n2. 点击「探测返回结构」核对列表路径、角色 ID 与角色名称字段。\n3. 若不需要按角色筛选，可保持此步骤关闭。"
+    "content": "## 外部通讯录 · 组织与角色（可选）\n\n1. **组织 / 部门接口**：填写组织列表接口 URL，支持插入 `{page}`、`{pageSize}` 与静态变量，点击「探测返回结构」自动识别列表路径和字段候选项；若成员接口需要按组织 ID 拉取，可导出变量（如 `orgId`）供成员步骤引用。\n2. **外部角色接口**：按需开启后填写可访问的 HTTPS 或内网角色列表接口 URL，探测并核对列表路径、角色 ID 与角色名称字段；不需要按角色筛选时保持关闭即可。\n\n```text\nhttps://api.example.com/v1/orgs?page={page}&size={pageSize}\n```"
   },
   "[\"system/ThirdPartyLogin\",\"userSync:members\"]": {
     "code": "system/ThirdPartyLogin",
     "key": "userSync:members",
     "enabled": true,
-    "content": "## 外部通讯录 · 成员接口（核心步骤）\n\n1. **动态变量**：支持 `{page}`、`{pageSize}`、`{keyword}`、静态变量及前序步骤导出的组织/角色变量。\n2. **外部唯一标识**：必须与单点登录回调返回的用户标识完全一致，首次登录才能自动匹配。\n3. **查询方式**：支持「列表与搜索」或「仅精准查单人」。\n\n```text\nhttps://api.example.com/orgs/{orgId}/members?page={page}&per_page={pageSize}\n```"
+    "content": "## 外部通讯录 · 成员接口与预览（核心步骤）\n\n1. **动态变量**：支持 `{page}`、`{pageSize}`、`{keyword}`、静态变量及前序步骤导出的组织/角色变量。\n2. **外部唯一标识**：必须与单点登录回调返回的用户标识完全一致，首次登录才能自动匹配。\n3. **查询方式**：支持「列表与搜索」或「仅精准查单人」。\n\n```text\nhttps://api.example.com/orgs/{orgId}/members?page={page}&per_page={pageSize}\n```\n\n### 测试连接与常见问题排查\n\n- 若提示 `401/403`，请检查认证方式、密钥或接口 Scope 权限。\n- 若列表为空，请核对字段映射中的「列表路径」是否指向数组节点。\n- 若组织或角色失败但成员正常，可检查对应可选接口或暂时关闭。"
   },
-  "[\"system/ThirdPartyLogin\",\"userSync:preview\"]": {
+  "[\"system/ThirdPartyLogin\",\"userSync:default\"]": {
     "code": "system/ThirdPartyLogin",
-    "key": "userSync:preview",
+    "key": "userSync:default",
     "enabled": true,
-    "content": "## 外部通讯录 · 测试连接与样本预览\n\n- 若提示 `401/403`，请检查认证方式、密钥或接口 Scope 权限。\n- 若列表为空，请核对字段映射中的「列表路径」是否指向数组节点。\n- 若组织或角色失败但成员正常，可检查对应可选接口或暂时关闭。"
+    "content": "## 外部通讯录配置说明\n\n1. 在「连接与认证」开启外部通讯录并配置服务端鉴权与公共静态变量。\n2. 按需在「组织与角色」配置外部组织和外部角色列表接口及导出变量。\n3. 在「成员接口」填写用户列表地址、字段映射并点击「测试连接并预览」核对样本数据。"
   }
 }

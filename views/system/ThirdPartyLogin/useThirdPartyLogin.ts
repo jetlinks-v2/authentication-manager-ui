@@ -158,10 +158,20 @@ export function useLoginEditor() {
     loading.value = false
   }
 
+  function loadCallbackBasePath(current: number) {
+    void getSystemPaths().then(({ result }) => {
+      if (current === revision) callbackBasePath.value = result['base-path']?.replace(/\/+$/, '') || ''
+    }).catch(() => undefined)
+  }
+
   async function load(id?: string) {
     reset()
-    if (!canSave.value || id === undefined) return
+    if (!canSave.value) return
     const current = revision
+    if (id === undefined) {
+      loadCallbackBasePath(current)
+      return
+    }
     loading.value = true
     try {
       if (!id) throw new Error()
@@ -171,9 +181,7 @@ export function useLoginEditor() {
       if (!config) throw new Error()
       application = result
       editing.value = config
-      void getSystemPaths().then(({ result }) => {
-        if (current === revision) callbackBasePath.value = result['base-path']?.replace(/\/+$/, '') || ''
-      }).catch(() => undefined)
+      loadCallbackBasePath(current)
     } catch {
       if (current === revision) error.value = true
     } finally {

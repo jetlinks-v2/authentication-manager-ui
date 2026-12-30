@@ -251,7 +251,7 @@ const filterFields = computed<ConditionFilterField[]>(() => [{
 const columns = computed(() => [
   { title: t('ThirdPartyLogin.name'), key: 'name' },
   { title: t('ThirdPartyLogin.type'), key: 'method', width: 100 },
-  { title: t('ThirdPartyLogin.userSync'), key: 'userSync', width: 110 },
+  { title: t('ThirdPartyLogin.userSync'), key: 'userSync', width: 148 },
   { title: t('ThirdPartyLogin.status'), key: 'status', width: 116 },
   { title: t('ThirdPartyLogin.actions'), key: 'actions', width: 92, fixed: 'right' as const, align: 'right' as const },
 ])

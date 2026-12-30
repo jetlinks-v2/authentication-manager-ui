@@ -294,13 +294,14 @@ export async function listPreProvisionChannels(options?: { hiddenError: boolean 
 
 export async function listPreProvisionAccounts(): Promise<PreProvisionAccount[]> {
   const users: (PreProvisionAccount & { status?: number })[] = resultOf(await queryUserListNoPaging())
-  return users.filter(user => user.id && user.username && user.status !== 0)
+  return users
+    .filter(user => user.id && user.username && user.status !== 0 && String(user.username).toLowerCase() !== 'admin')
     .map(({ id, username, name }) => ({ id, username, name }))
 }
 
 export async function listChannelBindings(appId: string): Promise<ChannelBindingsResponse> {
   const response: AxiosResponseRewrite<ChannelBindingsResponse> = await request.get(
-    `/user/third-party/${encodeURIComponent(appId)}/bindings`,
+    `${snapshotsPath}/${encodeURIComponent(appId)}/bindings`,
   )
   const data = resultOf(response)
   return { current: data?.current ?? {}, others: data?.others ?? {} }
@@ -332,7 +333,6 @@ export async function parsePreProvisionFile(
   const response: AxiosResponseRewrite<PreProvisionParseResult> = await request.post(
     `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_parse?mode=${encodeURIComponent(mode)}`,
     form,
-    { headers: { 'Content-Type': 'multipart/form-data' } },
   )
   return resultOf(response)
 }

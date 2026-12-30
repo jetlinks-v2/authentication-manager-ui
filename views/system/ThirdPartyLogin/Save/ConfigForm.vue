@@ -243,9 +243,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, t
 import { has } from 'lodash-es'
 import { message, type FormInstance, type UploadChangeParam, type UploadProps } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
+import { request } from '@jetlinks-web/core'
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { StatusTag } from '@jetlinks-web-core/components'
-import { getDocumentHelpSettings, type DocumentHelpSettings } from '@jetlinks-web-core/api/document'
+import type { DocumentHelpSettings } from '@jetlinks-web-core/api/document'
 import { inspectUserSyncEndpoint, type UserSyncSsoCredentials, type testUserSyncConnection } from '../../../../api/system/thirdPartyUserSync'
 import UserSyncFields from '../components/UserSyncFields.vue'
 import UserSyncGuideDoc from '../components/UserSyncGuideDoc.vue'
@@ -335,7 +337,11 @@ onMounted(async () => {
   helpLoading.value = true
   helpAbort = typeof AbortController !== 'undefined' ? new AbortController() : undefined
   try {
-    const response = await getDocumentHelpSettings(helpAbort?.signal)
+    const response: AxiosResponseRewrite<DocumentHelpSettings> = await request.get(
+      '/system/config/document-help',
+      {},
+      { signal: helpAbort?.signal, hiddenError: true, orgScope: false },
+    )
     if (response?.success !== false && response?.result) {
       helpSettings.value = response.result
     }

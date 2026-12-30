@@ -250,6 +250,16 @@ test('editor ignores stale application detail and rejects failed updates and mis
   assert.equal(editor.error.value, true)
 })
 
+test('editor loads callbackBasePath in create mode so guide doc displays the real host URL', async () => {
+  const editor = loginHooks({
+    getSystemPaths: async () => ({ result: { 'base-path': 'https://cloud.example/api///' } }),
+  }).useLoginEditor()
+  await editor.load()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(editor.editing.value, undefined)
+  assert.equal(editor.callbackBasePath.value, 'https://cloud.example/api')
+})
+
 test('OIDC detail preserves manual endpoints, opaque fields and references without exposing list secrets', () => {
   const client = { clientId: 'client', authenticationMethod: 'client_secret_post', secretRef: 'ref-1', extra: true }
   const oidc = {

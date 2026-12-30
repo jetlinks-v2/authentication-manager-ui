@@ -1,7 +1,18 @@
 import type {
   UserSyncSnapshotUser, UserSyncExternalUser, PreProvisionAccount, PreProvisionBatchResult, PreProvisionChannel,
-  PreProvisionOptions, PreProvisionParsedRow, PreProvisionUserItem, preProvisionExternalUsers,
+  PreProvisionOptions, PreProvisionParsedRow, PreProvisionUserItem, preProvisionExternalUsers, unbindExternalUsers,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+
+export const MAX_SYNC_BATCH_SIZE = 500
+
+export function chunkItems<T>(items: readonly T[], size = MAX_SYNC_BATCH_SIZE): T[][] {
+  if (size <= 0) throw new RangeError('Chunk size must be positive')
+  const chunks: T[][] = []
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size))
+  }
+  return chunks
+}
 
 export type UserIdentity = Pick<UserSyncExternalUser, 'externalUserId' | 'displayName' | 'username' | 'email' | 'telephone'> &
   Partial<Pick<UserSyncExternalUser, 'bound' | 'boundUserId' | 'boundUsername' | 'boundOrgIds' | 'boundRoleIds'>>
@@ -348,6 +359,73 @@ export function syncGroups(users: UserSyncSnapshotUser[], channels: PreProvision
   return groups
 }
 
+export async function submitPreProvisionChunks(
+  channelId: string,
+  items: PreProvisionUserItem[],
+  submit: typeof preProvisionExternalUsers,
+  options?: PreProvisionOptions,
+  chunkSize = MAX_SYNC_BATCH_SIZE,
+): Promise<PreProvisionBatchResult[]> {
+  const aggregated: PreProvisionBatchResult[] = []
+  for (const chunk of chunkItems(items, chunkSize)) {
+    const response = await submit(channelId, chunk, options).catch(() => [] as PreProvisionBatchResult[])
+    aggregated.push(...response)
+  }
+  return aggregated
+}
+
+export interface UnbindExecutionResult {
+  succeededKeys: string[]
+  failedCount: number
+  errors: string[]
+}
+
+export async function executeUnbindBatches(
+  targets: UserSyncSnapshotUser[],
+  unbind: typeof unbindExternalUsers,
+  options?: { disableUser?: boolean },
+  isCancelled?: () => boolean,
+  chunkSize = MAX_SYNC_BATCH_SIZE,
+): Promise<UnbindExecutionResult | undefined> {
+  const byChannel = new Map<string, UserSyncSnapshotUser[]>()
+  for (const user of targets) {
+    const list = byChannel.get(user.channelId) ?? []
+    list.push(user)
+    byChannel.set(user.channelId, list)
+  }
+  const succeededKeys: string[] = []
+  let failedCount = 0
+  const errors: string[] = []
+  for (const [channelId, users] of byChannel) {
+    for (const chunk of chunkItems(users, chunkSize)) {
+      if (isCancelled?.()) return undefined
+      try {
+        const results = await unbind(
+          channelId,
+          chunk.map(user => user.externalUserId.trim()),
+          options,
+        )
+        if (isCancelled?.()) return undefined
+        const resultMap = new Map(results.map(item => [item.externalUserId, item]))
+        for (const user of chunk) {
+          const item = resultMap.get(user.externalUserId.trim())
+          if (item?.success) {
+            succeededKeys.push(userSelectionKey(user))
+          } else {
+            failedCount++
+            const reason = item?.error?.trim()
+            if (reason && !errors.includes(reason)) errors.push(reason)
+          }
+        }
+      } catch {
+        if (isCancelled?.()) return undefined
+        failedCount += chunk.length
+      }
+    }
+  }
+  return { succeededKeys, failedCount, errors }
+}
+
 export async function submitGroups(
   groups: SyncGroup[],
   submit: typeof preProvisionExternalUsers,
@@ -357,7 +435,7 @@ export async function submitGroups(
   const successful: string[] = []
   for (const group of groups) {
     const channelId = group.channel.id
-    const results = await submit(channelId, group.items.map(toProvisionItem), options).catch(() => [])
+    const results = await submitPreProvisionChunks(channelId, group.items.map(toProvisionItem), submit, options)
     const byId = new Map(results.map(result => [result.externalUserId, result]))
     group.results = group.items.map(({ externalUserId, name }) => {
       const result = byId.get(externalUserId)

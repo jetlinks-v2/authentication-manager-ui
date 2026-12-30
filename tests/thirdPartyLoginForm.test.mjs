@@ -27,12 +27,16 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/validate$/ }, () => ({
         path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/validate.ts', import.meta.url)),
       }))
-      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/documentHelpContent$/ }, () => ({
+        path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/documentHelpContent.ts', import.meta.url)),
+      }))
+      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web\/core|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
-        contents: path === 'vue-i18n' ? 'export const useI18n = () => ({ t: key => key })'
+        contents: path === 'vue-i18n' ? 'import { ref } from "vue"; export const useI18n = () => ({ t: key => key, locale: globalThis.testLocale || ref("zh") })'
+          : path === '@jetlinks-web/core' ? 'export const request = { get: (url, params, options) => url === "/system/config/document-help" && globalThis.fetchDocumentHelp ? globalThis.fetchDocumentHelp(url, params, options) : Promise.resolve({ success: true, result: {} }) }'
           : path === '@jetlinks-web-core/locales' ? 'export default { global: { t: key => key } }'
           : path === 'ant-design-vue' ? 'export const message = { success() {}, error() {} }'
-            : path === '@jetlinks-web-core/api/document' ? 'export const getDocumentHelpSettings = () => (globalThis.fetchDocumentHelp ? globalThis.fetchDocumentHelp() : Promise.resolve({ success: true, result: {} }))'
+            : path === '@jetlinks-web-core/api/document' ? 'export const getDocumentHelpSettings = () => Promise.resolve({ success: true, result: {} })'
             : path === '@jetlinks-web-core/components' ? 'import { h } from "vue"; export const MarkdownPreview = { props: ["content"], setup: p => () => h("div", { class: "markdown-preview" }, p.content) }; export const StatusTag = { props: ["text", "status"], setup: p => () => h("span", { class: "status-tag" }, p.text) }'
             : path === '../methodIcons' ? 'export const methodIcons = {}'
               : 'export const getFileReadUrl = value => value; export const fileUpload = () => { throw new Error("Unexpected upload") }',
@@ -1115,29 +1119,89 @@ test('SSO presets fill endpoints, assemble dynamic variables, block unresolved p
   assert.equal(form.field('clientId').props.value, 'oauth-cid')
 })
 
-test('renders global document-help entries for both SSO and external directory', async t => {
+test('renders global document-help entries with current session context and i18nMessages resolution', async t => {
   const previousFetch = globalThis.fetchDocumentHelp
-  globalThis.fetchDocumentHelp = () => Promise.resolve({
-    success: true,
-    result: {
-      '["system/ThirdPartyLogin","sso:oidc:basic"]': {
-        code: 'system/ThirdPartyLogin',
-        key: 'sso:oidc:basic',
-        enabled: true,
-        content: '## 全局 OIDC 指南\n\n[官方文档](https://openid.net/developers/how-connect-works/)\n\n1. 在后台创建应用',
+  const previousLocale = globalThis.testLocale
+  const calls = []
+  globalThis.testLocale = reactive({ value: 'en-US' })
+  globalThis.fetchDocumentHelp = (url, params, options) => {
+    calls.push({ url, params, options })
+    return Promise.resolve({
+      success: true,
+      result: {
+        '["system/ThirdPartyLogin","sso:oidc:basic"]': {
+          code: 'system/ThirdPartyLogin',
+          key: 'sso:oidc:basic',
+          enabled: true,
+          content: '## 全局 OIDC 指南',
+          i18nMessages: { content: { en: '## Global OIDC Guide\n\n[Official Docs](https://openid.net/developers/how-connect-works/)' } },
+        },
+        '["system/ThirdPartyLogin","userSync:connection"]': {
+          code: 'system/ThirdPartyLogin',
+          key: 'userSync:connection',
+          enabled: true,
+          content: '',
+          i18nMessages: { content: { en: '## External Directory Guide\n\nConfigure credentials' } },
+        },
       },
-      '["system/ThirdPartyLogin","userSync:connection"]': {
-        code: 'system/ThirdPartyLogin',
-        key: 'userSync:connection',
-        enabled: true,
-        content: '## 全局外部通讯录指南\n\n请配置服务端凭据',
-      },
-    },
+    })
+  }
+  t.after(() => {
+    globalThis.fetchDocumentHelp = previousFetch
+    globalThis.testLocale = previousLocale
   })
-  t.after(() => { globalThis.fetchDocumentHelp = previousFetch })
   const form = await mount(t, oidc())
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/system/config/document-help')
+  assert.equal(calls[0].options.hiddenError, true)
+  assert.equal(calls[0].options.orgScope, false)
+  assert.equal('projectContext' in calls[0].options, false)
+  assert.equal('tenantDomain' in calls[0].options, false)
   const docText = textOf(form.root)
-  assert.match(docText, /全局 OIDC 指南/)
-  assert.match(docText, /官方文档/)
-  assert.match(docText, /全局外部通讯录指南/)
+  assert.match(docText, /Global OIDC Guide/)
+  assert.match(docText, /Official Docs/)
+  assert.match(docText, /External Directory Guide/)
+  globalThis.testLocale.value = 'zh-CN'
+  await settle()
+  assert.match(textOf(form.root), /全局 OIDC 指南/)
+})
+
+test('userSync inspect and test propagate cross-step validation errors to step badges and jump to failing step', async t => {
+  const form = await mount(t, oidc({
+    userSync: {
+      enabled: true,
+      authType: 'bearer_token',
+      hasSecret: false,
+      fetchGroups: true,
+      groupsUrl: 'http://example.com/groups',
+      usersUrl: 'https://example.com/users',
+    },
+  }), async () => ({ connected: true, samples: [] }), { initialTab: 'userSync' })
+
+  const syncStepsBar = () => walk(form.root).filter(item => typeof item.props.setCurrent === 'function')[1]
+  const syncSteps = () => walk(syncStepsBar()).filter(item => item.props['data-step'])
+  const stepKeys = () => syncSteps().map(item => item.props['data-step'])
+  const stepCounts = () => syncSteps().map(item => Number(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
+
+  // Move to Step 3 (members) and trigger inspect -> missing clientSecret in Step 1 should badge Step 1 and jump there
+  syncStepsBar().props.setCurrent(2)
+  await settle()
+  assert.equal(stepKeys()[syncStepsBar().props.current], 'members')
+
+  const membersSection = form.find(item => item.props['data-section'] === 'members')
+  await walk(membersSection).find(item => item.tag === 'button' && textOf(item) === 'ScimConfig.inspect').props.onClick()
+  await settle()
+  assert.equal(stepKeys()[syncStepsBar().props.current], 'connection')
+  assert.deepEqual(stepCounts(), [1, 0, 0])
+
+  // Fill clientSecret, go back to Step 3 (members) and trigger test -> invalid groupsUrl in Step 2 should badge Step 2 and jump there
+  await form.set(sync('clientSecret'), 'fresh-token')
+  syncStepsBar().props.setCurrent(2)
+  await settle()
+  assert.equal(stepKeys()[syncStepsBar().props.current], 'members')
+
+  await form.button('ScimConfig.test').props.onClick()
+  await settle()
+  assert.equal(stepKeys()[syncStepsBar().props.current], 'groups')
+  assert.deepEqual(stepCounts(), [0, 1, 0])
 })

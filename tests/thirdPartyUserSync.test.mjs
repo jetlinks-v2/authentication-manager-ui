@@ -25,9 +25,11 @@ const bundleOptions = {
         if (fixture.offline) throw new Error('offline')
         if (fixture.denied) return { success: false }
         if (path === '/user/third-party/user-sync/channels') return { result: fixture.channels }
+        if (path.startsWith('/user/third-party/user-sync/') && path.endsWith('/bindings')) return { result: fixture.bindings ?? { current: {}, others: {} } }
         throw new Error(path)
-      }, async post(path, body) {
+      }, async post(path, body, config) {
         fixture.calls.push(path)
+        fixture.lastPostConfig = config
         if (fixture.offline) throw new Error('offline')
         if (fixture.denied) return { success: false }
         if (path === '/application/_query') return { result: { data: fixture.applications } }
@@ -186,7 +188,28 @@ test('real channels use only GET summaries, with no application query or sample 
   assert.deepEqual(api.fixture.calls, Array(3).fill('GET /user/third-party/user-sync/channels'))
   await assert.rejects(api.listPreProvisionAccounts(), /offline/)
   api.fixture.offline = false
-  assert.deepEqual(await api.listPreProvisionAccounts(), [])
+  assert.equal((await api.listPreProvisionAccounts()).length, 0)
+})
+
+test('real bindings route uses user-sync prefix, accounts exclude admin, and parse omits manual multipart header', async context => {
+  const api = await setup(context, real)
+  api.fixture.bindings = { current: { u1: 'ext-1' }, others: { u2: [{ channelId: 'dev', channelName: 'Dev', externalUserId: 'ext-2' }] } }
+  const bindings = await api.listChannelBindings('corp/id')
+  assert.deepEqual(bindings, api.fixture.bindings)
+  assert.ok(api.fixture.calls.includes('GET /user/third-party/user-sync/corp%2Fid/bindings'))
+
+  api.fixture.accounts = [
+    { id: 'u-admin', username: 'admin', name: 'Admin', status: 1 },
+    { id: 'u-admin-upper', username: 'ADMIN', name: 'Admin2', status: 1 },
+    { id: 'u-off', username: 'disabled', name: 'Off', status: 0 },
+    { id: 'u-ok', username: 'alice', name: 'Alice', status: 1 },
+  ]
+  assert.deepEqual(await api.listPreProvisionAccounts(), [{ id: 'u-ok', username: 'alice', name: 'Alice' }])
+
+  const file = new File(['externalUserId,username\next-1,alice'], 'bind.csv', { type: 'text/csv' })
+  await api.parsePreProvisionFile('corp/id', file, 'bind_existing')
+  assert.ok(api.fixture.calls.includes('/user/third-party/corp%2Fid/pre-provision/_parse?mode=bind_existing'))
+  assert.equal(api.fixture.lastPostConfig, undefined)
 })
 
 test('real user sync access rejects unsuccessful responses instead of reporting empty or successful operations', async context => {

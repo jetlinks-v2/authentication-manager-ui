@@ -418,3 +418,44 @@ test('manual table removes email and telephone columns and manual drawer submits
   const panelSource = readFileSync(new URL('../views/system/User/components/ManualBindAccountsPanel.vue', import.meta.url), 'utf8')
   assert.ok(panelSource.includes('boundOtherSingle') && panelSource.includes('boundOtherMultiple'))
 })
+
+test('pre-provision and unbind split batches exceeding 500 items and aggregate partial chunk results', async () => {
+  assert.equal(model.MAX_SYNC_BATCH_SIZE, 500)
+  const users = Array.from({ length: 1205 }, (_, index) => user(`ext-${index + 1}`))
+  const groups = model.syncGroups(users, [channel])
+  const provisionChunkSizes = []
+  const succeeded = await model.submitGroups(groups, async (_channelId, chunk) => {
+    provisionChunkSizes.push(chunk.length)
+    if (provisionChunkSizes.length === 2) throw new Error('chunk 2 network error')
+    return chunk.map(item => ({ externalUserId: item.externalUserId, displayName: item.name, success: true }))
+  }, 'submit failed')
+  assert.deepEqual(provisionChunkSizes, [500, 500, 205])
+  assert.equal(succeeded.length, 705)
+  assert.equal(groups[0].results.length, 1205)
+  const retry = model.retryGroups(groups)
+  assert.equal(retry[0].items.length, 500)
+  assert.equal(retry[0].items[0].externalUserId, 'ext-501')
+
+  const unbindTargets = users.map(item => ({ ...item, bound: true, boundUserId: `u-${item.externalUserId}` }))
+  const unbindChunkSizes = []
+  const unbindOutcome = await model.executeUnbindBatches(unbindTargets, async (_channelId, ids) => {
+    unbindChunkSizes.push(ids.length)
+    return ids.map((externalUserId, idx) => idx === 0 && unbindChunkSizes.length === 2
+      ? { externalUserId, displayName: externalUserId, success: false, error: 'backend busy' }
+      : { externalUserId, displayName: externalUserId, success: true })
+  }, { disableUser: true })
+  assert.deepEqual(unbindChunkSizes, [500, 500, 205])
+  assert.equal(unbindOutcome.succeededKeys.length, 1204)
+  assert.equal(unbindOutcome.failedCount, 1)
+  assert.deepEqual(unbindOutcome.errors, ['backend busy'])
+
+  let cancelled = false
+  let cancelledCalls = 0
+  const aborted = await model.executeUnbindBatches(unbindTargets, async (_channelId, ids) => {
+    cancelledCalls++
+    cancelled = true
+    return ids.map(externalUserId => ({ externalUserId, displayName: externalUserId, success: true }))
+  }, undefined, () => cancelled)
+  assert.equal(cancelledCalls, 1)
+  assert.equal(aborted, undefined)
+})

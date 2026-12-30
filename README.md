@@ -22,7 +22,7 @@
 
 ### 同步用户与平台授权
 
-`api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道、快照和管理员解绑使用 `/user/third-party/user-sync` 下的 `GET /channels`、`POST /users/_query`、`POST /_refresh` 和 `POST /{appId}/_unbind`。绑定映射与手工导入使用 `/user/third-party/{appId}` 下的 `GET /bindings`、`GET /pre-provision/template.{format}`、`POST /pre-provision/_parse` 及 `POST /_pre-provision`。
+`api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道、快照、绑定映射和管理员解绑使用 `/user/third-party/user-sync` 下的 `GET /channels`、`GET /{appId}/bindings`、`POST /users/_query`、`POST /_refresh` 和 `POST /{appId}/_unbind`。手工导入与预置提交使用 `/user/third-party/{appId}` 下的 `GET /pre-provision/template.{format}`、`POST /pre-provision/_parse` 及 `POST /_pre-provision`。右侧配置说明通过 `/system/config/document-help` 读取文档管理配置并按当前语言解析 `i18nMessages`；`docs/third-party-login-document-help.json` 提供可直接导入文档管理的种子 JSON 模板（覆盖 SSO 与 `userSync:connection` / `userSync:groups` / `userSync:members` / `userSync:default`）。
 
 「第三方登录」首次加载和返回列表时并行读取渠道 `health`。保存后服务端异步探测，`unknown` 时列表限次重查；缺少状态或渠道查询失败不影响主列表。已启用外部通讯录且状态为 `failed` 时，悬停标签旁红色图标可查看脱敏原因，有 `system/ThirdPartyLogin:save` 权限时点击图标或标签直达「外部通讯录」。测试连接和探测返回结构失败时就地显示服务端返回的 `error`。
 

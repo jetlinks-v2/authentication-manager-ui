@@ -5,13 +5,13 @@
       <span v-if="stepLabel" class="sync-doc__step">{{ stepLabel }}</span>
     </header>
 
-    <div v-if="loading && !matchedEntry" class="sync-doc__empty">
+    <div v-if="loading && !matchedContent" class="sync-doc__empty">
       <a-spin size="small" />
     </div>
 
-    <div v-else-if="matchedEntry" class="sync-doc__body">
+    <div v-else-if="matchedContent" class="sync-doc__body">
       <slot name="before-body" />
-      <MarkdownPreview class="sync-doc__markdown" :content="matchedEntry.content" />
+      <MarkdownPreview class="sync-doc__markdown" :content="matchedContent" />
       <slot name="after-body" />
     </div>
 
@@ -25,11 +25,14 @@
 
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { MarkdownPreview } from '@jetlinks-web-core/components'
-import type { DocumentHelpConfiguration, DocumentHelpSettings } from '@jetlinks-web-core/api/document'
+import type { DocumentHelpSettings } from '@jetlinks-web-core/api/document'
+import { resolveDocumentHelpContent } from '@jetlinks-web-core/utils/documentHelpContent'
 
 defineOptions({ name: 'ThirdPartyLoginGuideDocPanel' })
 
+const { locale } = useI18n()
 const props = defineProps({
   code: { type: String, required: true },
   keys: { type: Array as PropType<string[]>, required: true },
@@ -41,20 +44,17 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
 })
 
-const matchedEntry = computed<DocumentHelpConfiguration | undefined>(() => {
+const matchedContent = computed<string>(() => {
   const entries = Object.values(props.settings || {})
-  if (!entries.length) return undefined
+  if (!entries.length) return ''
   for (const key of props.keys) {
-    const found = entries.find(
-      item => item
-        && item.code === props.code
-        && item.key === key
-        && item.enabled !== false
-        && Boolean(item.content?.trim()),
-    )
-    if (found) return found
+    for (const item of entries) {
+      if (!item || item.code !== props.code || item.key !== key || item.enabled === false) continue
+      const content = resolveDocumentHelpContent(item, locale.value)
+      if (content) return content
+    }
   }
-  return undefined
+  return ''
 })
 </script>
 

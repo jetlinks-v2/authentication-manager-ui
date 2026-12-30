@@ -92,48 +92,24 @@ test('all preset and guide i18n keys exist in zh, en and ja locales', async () =
     'ThirdPartyLogin.preset.custom',
     'ThirdPartyLogin.preset.unresolvedPlaceholder',
     'ThirdPartyLogin.guide.title',
-    'ThirdPartyLogin.guide.sectionHeading.basic',
-    'ThirdPartyLogin.guide.sectionHeading.credentials',
-    'ThirdPartyLogin.guide.sectionHeading.accountBinding',
-    'ThirdPartyLogin.guide.sectionHeading.defaultPermissions',
+    'ThirdPartyLogin.guide.empty',
+    'ThirdPartyLogin.guide.callbackTitle',
+    'ThirdPartyLogin.guide.callbackPendingHint',
     'ThirdPartyLogin.guide.referenceTitle',
+    'ThirdPartyLogin.guide.referenceHint',
     'ThirdPartyLogin.guide.applyReference',
+    'ScimConfig.doc.title',
   ])
 
   for (const preset of presets.providerPresets) {
     requiredKeys.add(preset.labelKey)
-    requiredKeys.add(preset.consoleNameKey)
     for (const variable of preset.variables || []) {
       requiredKeys.add(variable.labelKey)
       requiredKeys.add(variable.placeholderKey)
     }
-    const guide = presets.getGuideFor(preset.method, preset.id)
-    assert.match(guide.docsUrl || '', /^https:\/\//)
-    if (guide.docsNameKey) requiredKeys.add(guide.docsNameKey)
-    requiredKeys.add(guide.titleKey)
-    requiredKeys.add(guide.summaryKey)
-    for (const stepList of Object.values(guide.steps)) {
-      for (const item of stepList) {
-        requiredKeys.add(item.titleKey)
-        requiredKeys.add(item.detailKey)
-        if (item.pathKey) requiredKeys.add(item.pathKey)
-      }
+    for (const item of preset.referenceItems || []) {
+      requiredKeys.add(item.labelKey)
     }
-    for (const tip of guide.tipsKeys) requiredKeys.add(tip)
-  }
-
-  for (const method of ['wechat', 'dingtalk', 'oauth2', 'oidc']) {
-    const guide = presets.getGuideFor(method, presets.CUSTOM_PRESET_ID)
-    requiredKeys.add(guide.titleKey)
-    requiredKeys.add(guide.summaryKey)
-    for (const stepList of Object.values(guide.steps)) {
-      for (const item of stepList) {
-        requiredKeys.add(item.titleKey)
-        requiredKeys.add(item.detailKey)
-        if (item.pathKey) requiredKeys.add(item.pathKey)
-      }
-    }
-    for (const tip of guide.tipsKeys) requiredKeys.add(tip)
   }
 
   for (const lang of ['zh', 'en', 'ja']) {

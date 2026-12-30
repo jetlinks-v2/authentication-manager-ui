@@ -38,7 +38,7 @@ const fixtures = {
     export const MarkdownPreview = { props: ['content'], setup: props => () => h('div', { class: 'markdown-preview' }, props.content || '') }`,
   '@jetlinks-web-core/api/document': `export const getDocumentHelpSettings = async () => ({ success: true, result: {} })`,
   '@jetlinks-web-core/utils/components-registry': `export const componentsRegistry = {getRegistry: () => []}`,
-  '@jetlinks-web/utils': `export const downloadFileByUrl = () => {}, onlyMessage = () => {}`,
+  '@jetlinks-web/utils': `export const downloadFileByUrl = () => {}, onlyMessage = () => {}, getToken = () => ''`,
   './components/EditUserDialog.vue': `export default () => null`,
   './useApplicationRoleSelection': `export const useApplicationRoleSelection = () => ({loadRoleOptions: async () => {}})`,
   '@authentication-manager-ui/views/system/conditionFilterUtils': `export const transformConditionTerms = value => value`,
@@ -50,7 +50,7 @@ const fixtures = {
       return { success: true, result: await window.provision(decodeURIComponent(url.split('/')[3]), body.items, body) }
     },
     put: (url, body) => window.mockRequest('PUT', url, body),
-  }; export const ndJson = {}`,
+  }; export const ndJson = {}; export const createNdJson = () => ({})`,
   '@jetlinks-web-core/store/auth': `export const useAuthStore = () => ({hasPermission: key =>
     !window.denied && ['system/User:add', 'system/ThirdPartyLogin:save'].includes(key)})`,
   '@jetlinks-web/hooks': `import {ref} from 'vue'; export const usePermission = () => ({hasPerm:ref(true)})`,
@@ -145,7 +145,7 @@ const syncPage = `
   app.component('FullPage', FullPage)
   app.component('JPermissionButton', JPermissionButton)
   app.component('RegistryComponent', (_, {slots}) => h('div', slots.default()))
-  app.component('JProTable', (_, {slots}) => h('div', slots.headerRightRender()))
+  app.component('JProTable', (_, {slots}) => h('div', slots.headerRightRender?.()))
   ${conditionFilterStub}
   app.component('ConditionFilter', ConditionFilterStub)
   app.component('BatchImport', () => null)
@@ -179,7 +179,7 @@ async function bundle(entry) {
   const result = await build({
     write: false, bundle: true, alias: { '@authentication-manager-ui': root, '@jetlinks-web-core': core },
     loader: { '.png': 'dataurl', '.svg': 'dataurl' },
-    define: { 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
     stdin: { resolveDir: root, contents: `
       import { createApp, h, ref, watch } from 'vue'
       import Antd from 'ant-design-vue'
@@ -275,6 +275,8 @@ function applicationApi(application) {
     writes, firstSave, failDetail: false, details: 0,
     async request(method, url, body) {
       switch (`${method} ${url}`) {
+        case 'GET /system/config/document-help':
+          return { success: true, result: {} }
         case 'GET /system/config/paths':
           return { success: true, result: { 'base-path': 'https://platform.example/' } }
         case 'POST /application/_query':
@@ -323,14 +325,10 @@ const sections = {
 }
 
 async function expectSection(page, key) {
-  const active = page.locator('.login-save .login-save__columns').first().locator('.quick-filter-sidebar__item--active')
-  await expect(active).toContainText(sections[key])
-  await expect.poll(() => page.locator(`[data-section="${key}"]`).evaluate(card => {
-    const scroll = card.closest('.login-save__scroll')
-    const offset = card.getBoundingClientRect().top - scroll.getBoundingClientRect().top
-    const remaining = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
-    return offset >= -2 && (offset <= 32 || remaining <= 2 && offset < scroll.clientHeight)
-  })).toBe(true)
+  const step = page.locator(`.login-save [data-steps="sso"] [data-step="${key}"]`)
+  await expect(step).toContainText(sections[key])
+  await expect(step).toHaveClass(/ant-steps-item-active/)
+  await expect(page.locator(`[data-section="${key}"]`)).toBeVisible()
 }
 
 async function expectSameRow(left, right) {
@@ -359,7 +357,7 @@ function expectReusePayload(config) {
 }
 
 async function previewUserSync(page, width, stage) {
-  const userSync = page.locator('.login-save__stepper')
+  const userSync = page.locator('.login-save__columns--sync .login-save__stepper')
   await userSync.locator('[data-step="members"]').click()
   await expect(userSync.locator('.user-sync-samples')).toHaveCount(0)
   await userSync.getByRole('button', { name: '测试连接并预览' }).click()
@@ -385,16 +383,17 @@ async function checkLogin(context, width) {
   const page = await openPage(context, width, login, api.request)
   const list = page.locator('.third-party-login-page')
   const form = page.locator('.login-save')
-  const nav = form.locator('.login-save__columns').first().locator('.quick-filter-sidebar__item')
+  const nav = form.locator('[data-steps="sso"] [data-step]')
+  const ssoStep = key => form.locator(`[data-steps="sso"] [data-step="${key}"]`).click()
   const tab = label => form.locator('.ant-tabs-tab').filter({ hasText: label })
   const card = key => form.locator(`[data-section="${key}"]`)
   const credentials = card('credentials')
-  const userSync = form.locator('.login-save__stepper')
+  const userSync = form.locator('.login-save__columns--sync .login-save__stepper')
   const step = key => userSync.locator(`[data-step="${key}"]`).click()
   const loginField = field => credentials.locator(`input[id$="_${field}"]`)
   const field = key => userSync.locator(`input[id$="userSync_${key}"]`)
   const authType = userSync.locator('.ant-form-item').filter({ hasText: '服务端鉴权方式' }).locator('.ant-select')
-  const oidcAuth = credentials.locator('.ant-select')
+  const oidcAuth = credentials.locator('.ant-form-item').filter({ hasText: '客户端认证方式' }).locator('.ant-select')
   const sync = userSync.getByRole('switch', { name: '启用外部通讯录', exact: true })
   const expectReuseFields = async () => {
     await step('connection')
@@ -413,6 +412,8 @@ async function checkLogin(context, width) {
     await expect(sync).not.toBeChecked()
     await sync.click()
     await expectReuseFields()
+    const expandBtn = card('members').getByRole('button', { name: '调整字段映射' })
+    if (await expandBtn.isVisible()) await expandBtn.click()
     const options = userSync.locator('.user-sync-options .ant-form-item-label')
     await expect(options).toHaveText(['外部唯一标识字段', '检索模式'])
     await expectSameRow(options.nth(0), options.nth(1))
@@ -448,28 +449,28 @@ async function checkLogin(context, width) {
   const save = form.locator('.sticky-action-bar button').filter({ hasText: /保\s*存/ })
   const route = () => page.evaluate(() => window.router.currentRoute.value.query)
   const create = async method => {
-    await list.locator('.method-sidebar').getByText(method, { exact: true }).click()
+    await list.locator('.method-segmented').getByText(method, { exact: true }).click()
     await list.locator('.config-toolbar').getByRole('button', { name: /新增/ }).click()
     await expect(form.getByText('新增单点登录', { exact: true })).toBeVisible()
     await expect(back.locator('.anticon-arrow-left svg')).toBeVisible()
     assert.deepEqual(await route(), { method: method.toLowerCase() })
     await expect(card('basic').getByRole('radio', { name: method })).toBeChecked()
-    await expect(nav).toHaveText(Object.values(sections), { useInnerText: true })
+    await expect(nav.locator('.login-save__step-title > span:first-child')).toHaveText(Object.values(sections))
     await expect(form.locator('.ant-tabs-tab')).toHaveCount(2)
   }
 
-  await expect(list.locator('.method-sidebar .method-option')).toHaveText(['全部方式', ...methods])
+  await expect(list.locator('.method-segmented .method-segmented__item > span:first-child')).toHaveText(['全部方式', ...methods])
   await list.locator('.cloud-empty').getByRole('button', { name: '新增配置' }).click()
   await expect(name).toBeVisible()
   assert.deepEqual(await route(), {})
   await expect(card('basic').locator('.method-picker__label')).toHaveText(methods)
   await expect(card('basic').getByRole('radio', { name: 'OAuth2' })).toBeChecked()
-  await expect(nav).toHaveText(Object.values(sections), { useInnerText: true })
+  await expect(nav.locator('.login-save__step-title > span:first-child')).toHaveText(Object.values(sections))
   await expectBasicLayout()
   await capture(page, 'default-oauth2')
   for (const method of ['微信', '钉钉']) {
     await card('basic').getByText(method, { exact: true }).click()
-    await expect(nav).toHaveText([sections.basic, sections.credentials, sections.accountBinding, sections.defaultPermissions], { useInnerText: true })
+    await expect(nav.locator('.login-save__step-title > span:first-child')).toHaveText([sections.basic, sections.credentials, sections.accountBinding, sections.defaultPermissions])
     await expect(form.locator('.ant-tabs')).toHaveCount(0)
     await expect(card('userSync')).toHaveCount(0)
     await expectLayout(page, '.login-save, .login-save__scroll, [data-section]')
@@ -477,6 +478,7 @@ async function checkLogin(context, width) {
   await expect(back.locator('.anticon-arrow-left svg')).toBeVisible()
   await back.click()
   await create('OAuth2')
+  await ssoStep('credentials')
   await expect(card('credentials')).toContainText('开启自定义参数回调')
   await enableUserSync()
   await fillUserSync()
@@ -487,6 +489,7 @@ async function checkLogin(context, width) {
   await expect(userSync.locator('.user-sync-samples')).toHaveCount(0)
   await capture(page, 'missing-sso')
   await tab('单点登录').click()
+  await ssoStep('credentials')
   await loginField('authorizationUrl').fill('https://login.example/authorize')
   await loginField('tokenUrl').fill('https://login.example/token')
   await loginField('userInfoUrl').fill('https://login.example/userinfo')
@@ -510,7 +513,7 @@ async function checkLogin(context, width) {
   await field('rolesUrl').fill('http://example.com/Roles')
   await step('members')
   await userSync.getByRole('button', { name: '测试连接并预览' }).click()
-  await step('groups')
+  await expect(userSync.locator('[data-step="groups"]')).toHaveClass(/ant-steps-item-active/)
   await expect(userSync.locator('.ant-form-item').filter({ hasText: '角色接口地址' }).locator('.ant-form-item-explain-error')).toContainText('完整 HTTPS')
   await field('rolesUrl').fill('https://roles-fail.example.com/Roles')
   await previewUserSync(page, width, 'roles-error')
@@ -526,7 +529,7 @@ async function checkLogin(context, width) {
   await field('groupsUrl').fill('/../invalid')
   await step('members')
   await userSync.getByRole('button', { name: '测试连接并预览' }).click()
-  await step('groups')
+  await expect(userSync.locator('[data-step="groups"]')).toHaveClass(/ant-steps-item-active/)
   await expect(userSync.locator('.ant-form-item').filter({ hasText: '组织接口地址' }).locator('.ant-form-item-explain-error')).toContainText('完整 HTTPS')
   await field('groupsUrl').fill('https://groups-fail.example.com/Groups')
   await previewUserSync(page, width, 'groups-error')
@@ -580,6 +583,7 @@ async function checkLogin(context, width) {
   await create('OIDC')
   await expectBasicLayout()
   await expect(callback).toHaveAttribute('placeholder', '保存后生成')
+  await ssoStep('accountBinding')
   await expect(card('accountBinding')).toContainText('首次登录自动建号')
   await capture(page, 'create')
   await enableUserSync()
@@ -587,7 +591,7 @@ async function checkLogin(context, width) {
   const headerTop = (await back.boundingBox()).y
   const footerTop = (await save.boundingBox()).y
   for (const key of ['basic', 'credentials', 'accountBinding', 'defaultPermissions']) {
-    await nav.filter({ hasText: sections[key] }).click()
+    await ssoStep(key)
     await expectSection(page, key)
     await expect(back).toBeInViewport({ ratio: 1 })
     await expect(save).toBeInViewport({ ratio: 1 })
@@ -599,8 +603,8 @@ async function checkLogin(context, width) {
   for (const [key, label] of Object.entries(sections)) {
     if (key === 'defaultPermissions') continue
     await expect(nav.filter({ hasText: label }).locator('.ant-badge-count, .ant-badge-dot')).toBeVisible()
-    await expect(card(key).locator('.ant-form-item-has-error').first()).toBeVisible()
   }
+  await expect(card('basic').locator('.ant-form-item-has-error').first()).toBeVisible()
   await expect(tab('外部通讯录').locator('.ant-badge-count, .ant-badge-dot')).toBeVisible()
   await capture(page, 'errors')
   await name.fill('集团登录')
@@ -626,6 +630,7 @@ async function checkLogin(context, width) {
   await selectOption(authType, reuse)
   await expectReuseFields()
   await tab('单点登录').click()
+  await ssoStep('credentials')
   await loginField('issuer').fill('https://issuer.example')
   await loginField('clientId').fill('corp-client')
   await loginField('secret').fill('login-test-only')
@@ -647,13 +652,16 @@ async function checkLogin(context, width) {
   await field('rolesUrl').fill(' https://user-sync.example/scim/v2/Roles ')
   await previewUserSync(page, width, 'preview')
   await tab('单点登录').click()
+  await ssoStep('accountBinding')
   await autoCreate.click()
   await expect(prefix).toHaveCount(0)
   await expect(password).toHaveCount(0)
+  await ssoStep('defaultPermissions')
   await expect(permissions).toContainText('角色与组织均非必填')
   await expect(permissions.locator('.ant-form-item-required, .ant-form-item-has-error')).toHaveCount(0)
   await expect(permissions.locator('.ant-form-item-label')).toHaveText(['默认角色', '所属组织'])
-  await expect(nav).toHaveText(Object.values(sections), { useInnerText: true })
+  await expect(nav.locator('.login-save__step-title > span:first-child')).toHaveText(Object.values(sections))
+  await ssoStep('accountBinding')
   await autoCreate.click()
   await expect(prefix).toHaveValue('staff_')
   await expect(password).toHaveValue('DraftTest123')
@@ -664,6 +672,7 @@ async function checkLogin(context, width) {
   await expect.poll(() => api.writes.length).toBe(1)
   api.firstSave.reject(Error('Save failed'))
   await expect(page.getByText('保存失败', { exact: true })).toBeVisible()
+  await ssoStep('basic')
   await expect(name).toHaveValue('集团登录')
   await tab('外部通讯录').click()
   await step('groups')
@@ -674,7 +683,7 @@ async function checkLogin(context, width) {
   await save.click()
   await expect(page.getByText('保存成功', { exact: true })).toBeVisible()
   await expect(list.getByText('集团登录', { exact: true })).toBeVisible()
-  await expect(list.getByText('外部通讯录', { exact: true })).toBeVisible()
+  await expect(list.locator('tbody').getByText('外部通讯录', { exact: true })).toBeVisible()
   assert.deepEqual(api.writes.map(write => write.method), ['POST', 'POST'])
   assert.deepEqual(api.writes[0].body, api.writes[1].body)
   const payload = api.writes[1].body
@@ -701,12 +710,15 @@ async function checkLogin(context, width) {
   await tab('外部通讯录').click()
   await expect(sync).toBeChecked()
   await expectReuseFields()
+  await step('connection')
   await expect(field('scope')).toHaveValue('scim.read')
+  await step('groups')
   await expect(field('groupsUrl')).toHaveValue('https://user-sync.example/scim/v2/Organizations')
   await expect(page.locator('.ant-message-notice')).toHaveCount(0)
   await capture(page, 'edit')
   await previewUserSync(page, width, 'edit-reuse')
   await tab('单点登录').click()
+  await ssoStep('basic')
   await name.fill('集团登录新版')
   await save.click()
   await expect(list.getByText('集团登录新版', { exact: true })).toBeVisible()
@@ -745,7 +757,7 @@ async function checkLogin(context, width) {
   await sync.click()
   await save.click()
   await expect(list).toBeVisible()
-  await expect(list.getByText('外部通讯录', { exact: true })).toHaveCount(0)
+  await expect(list.locator('tbody').getByText('外部通讯录', { exact: true })).toHaveCount(0)
   assert.equal(api.writes[5].body.sso.userSync.enabled, false)
   assert.deepEqual(api.writes[5].body.sso.userSync, { ...retainedSync, enabled: false })
   api.failDetail = true
@@ -776,11 +788,14 @@ async function openProvisioning(context, width) {
       submissions.push({ url, ...body })
       return
     }
+    if (method === 'GET' && url.startsWith('/user/third-party/user-sync/') && url.endsWith('/bindings')) {
+      return { success: true, result: { current: {}, others: {} } }
+    }
     if (url === '/user/detail/types') return { success: true, result: [] }
     if (method === 'POST' && url === '/application/_query') return { success: true, result: { data: applications } }
     throw Error('offline')
   })
-  const button = name => page.getByRole('button', { name, exact: true })
+  const button = name => page.getByRole('button', { name })
   const batch = button('批量操作')
   await expect(button('同步用户')).toHaveCount(0)
   await batch.hover()
@@ -802,7 +817,7 @@ async function checkProvisioning(context, width) {
   const drawer = page.locator('.drawer-shell')
   const provisionRows = drawer.locator('.provision-table .ant-table-row')
   const usernames = provisionRows.locator('.username')
-  const syncFilter = field => page.locator(`.sync-filter [data-field="${field}"]`)
+  const syncFilter = field => page.locator(`.sync-toolbar .test-condition-filter [data-field="${field}"]`)
   const keyword = drawer.locator('.provision-filter [data-field="keyword"]')
   const organizations = drawer.locator('input[name="syncExternalOrganizations"]')
   const roles = drawer.locator('input[name="syncExternalRoles"]')
@@ -813,7 +828,7 @@ async function checkProvisioning(context, width) {
   await expect(row('corp::ext-u-100089').getByRole('checkbox')).toBeEnabled()
   await expect(row('corp::ext-u-100089').getByRole('button', { name: '调整权限' })).toBeVisible()
   await expect(row('corp::ext-u-100090').getByRole('checkbox')).toBeDisabled()
-  await expect(page.locator('.sync-page header')).toContainText(/最近拉取时间.*\d{4}-\d{2}-\d{2}/)
+  await expect(page.locator('.sync-page__header')).toContainText(/最近拉取时间.*\d{4}-\d{2}-\d{2}/)
   await expectLayout(page, '.sync-page, .sync-toolbar, .table-area')
   await capture(page, 'sync')
   await expect(page.locator('.sync-page th.external-role')).toHaveText('外部角色')
@@ -837,8 +852,6 @@ async function checkProvisioning(context, width) {
   await row('corp::ext-u-100086').getByRole('button', { name: /同\s*步/ }).click()
   await expect(organizations).toBeDisabled()
   await expect(roles).toBeDisabled()
-  await expect(drawer).toContainText('所选用户暂无外部组织数据')
-  await expect(drawer).toContainText('所选用户暂无外部角色数据')
   await drawer.getByRole('button', { name: /取\s*消/ }).click()
   await syncFilter('channelId').selectOption('')
   await expect(counts).toHaveText(['36', '34', '2'])
@@ -852,10 +865,11 @@ async function checkProvisioning(context, width) {
   await expect(counts).toHaveText(['36', '34', '2'])
   await segments.first().click()
   await row('corp::ext-u-100086').getByRole('checkbox').check()
+  await row('corp::ext-u-100087').getByRole('checkbox').check()
   await row('corp::ext-u-100091').getByRole('checkbox').check()
   await page.locator('.ant-pagination-next').click()
   await row('dev::ext-u-100086').getByRole('checkbox').check()
-  await expect(page.locator('.sync-page .sab-hint')).toContainText('已选 3 人（来自 2 个渠道）')
+  await expect(page.locator('.sync-page .sab-hint')).toContainText('已选 4 人（来自 2 个渠道）')
   await syncFilter('channelId').selectOption({ label: '研发平台认证' })
   await expect(counts).toHaveText(['18', '17', '1'])
   await expect(row('dev::ext-u-100086').getByRole('checkbox')).toBeChecked()
@@ -866,9 +880,9 @@ async function checkProvisioning(context, width) {
   await search.press('Enter')
   await expect(counts).toHaveText(['1', '1', '0'])
   await button('同步到平台').click()
-  await expect(provisionRows).toHaveCount(3)
+  await expect(provisionRows).toHaveCount(4)
   await expect.poll(() => usernames.evaluateAll(inputs => inputs.map(input => input.value).sort()))
-    .toEqual(['corp_liuyang', 'corp_zhangsan', 'dev_zhangsan'])
+    .toEqual(['corp_liuyang', 'corp_liwen', 'corp_zhangsan', 'dev_zhangsan'])
   await keyword.fill('刘洋')
   await expect(provisionRows).toHaveCount(1)
   await expect(button('应用到当前筛选 1 人')).toBeDisabled()
@@ -876,31 +890,30 @@ async function checkProvisioning(context, width) {
   await keyword.fill('张三')
   await expect(provisionRows).toHaveCount(2)
   await keyword.clear()
-  await expect(provisionRows).toHaveCount(3)
+  await expect(provisionRows).toHaveCount(4)
   await expect(organizations).not.toBeChecked()
   await expect(roles).not.toBeChecked()
-  await expect(drawer.locator('.merge-grants-hint')).toHaveCount(0)
+  await expect(drawer.locator('.sync-options-bar__note')).toHaveCount(0)
   await roles.check()
   await expect(organizations).not.toBeChecked()
-  await expect(drawer).toContainText('新建角色默认无权限')
-  await expect(drawer.locator('.merge-grants-hint')).toContainText('增量合并')
+  await expect(drawer.locator('.sync-options-bar__note')).toContainText('增量合并')
   await organizations.check()
   await expectLayout(page, '.drawer-shell, .drawer-body, .drawer-foot')
-  await select(drawer.locator('.batch .org-list-warp'), '平台组织')
-  await drawer.locator('.batch-header strong').click()
+  await select(drawer.locator('.batch-bar .org-list-warp'), '平台组织')
+  await drawer.locator('.batch-bar__title').click()
   await expect(button('确认同步')).toBeDisabled()
-  await expect(drawer.locator('.batch-header .pending')).toBeVisible()
-  await drawer.locator('.batch .role-list-warp .ant-select-selector').click()
+  await expect(drawer.locator('.batch-bar__head .pending')).toBeVisible()
+  await drawer.locator('.batch-bar .role-list-warp .ant-select-selector').click()
   await page.locator('.ant-select-dropdown:visible .ant-select-tree-switcher_close').click()
   await page.locator('.ant-select-dropdown:visible').getByText('平台角色', { exact: true }).click()
-  await drawer.locator('.batch-header strong').click()
-  await button('应用到全部 3 人').click()
+  await drawer.locator('.batch-bar__title').click()
+  await button('应用到全部 4 人').click()
   await expect(button('确认同步')).toBeEnabled()
   await expect(provisionRows.last().locator('.org-list-warp')).toContainText('平台组织')
   await expect(provisionRows.last().locator('.role-list-warp')).toContainText('平台角色')
   await capture(page, 'sync-confirm')
   await button('确认同步').click()
-  await expect(text('成功 2 人，失败 1 人')).toBeVisible()
+  await expect(text('成功 3 人，失败 1 人')).toBeVisible()
   assert.deepEqual(submissions.map(entry => entry.url).sort(), ['/user/third-party/corp/_pre-provision', '/user/third-party/dev/_pre-provision'])
   for (const { items, syncExternalOrganizations, syncExternalRoles } of submissions) {
     assert.equal(syncExternalOrganizations, true)
@@ -941,36 +954,57 @@ async function checkProvisioning(context, width) {
   await row('dev::dev-ext-u-100094').getByRole('button', { name: /同\s*步/ }).click()
   await expect(provisionRows).toHaveCount(1)
   await drawer.getByRole('button', { name: /取\s*消/ }).click()
+
+  // 1-step manual bind existing accounts flow
   await button('手工录入 / 精准查找').click()
-  await expect(drawer.locator('.guide-panel')).toContainText('请选择来源渠道开始录入或查找')
-  await expect(drawer.locator('.sync-steps')).toContainText('配置账号与权限')
-  await expectLayout(page, '.drawer-shell, .sync-steps, .guide-panel, .mode-cards')
-  await drawer.locator('.quick-channel-item').filter({ hasText: '伙伴门户认证' }).click()
-  await expect(drawer.locator('.mode-banner')).toContainText('回调返回的身份标识')
+  await expect(drawer).toContainText('点击下方渠道直接进入')
+  await expectLayout(page, '.drawer-shell, .channel-picker')
+  await drawer.locator('.channel-row').filter({ hasText: '伙伴门户认证' }).click()
+  await expect(drawer).toContainText('回调返回的身份标识')
   await expect(drawer.getByRole('button', { name: '去开启外部通讯录' })).toBeVisible()
-  await drawer.getByRole('button').filter({ hasText: '添加外部用户' }).click()
-  const rows = drawer.locator('tr.ant-table-row')
-  for (const entry of await rows.all()) {
-    await entry.locator('input').nth(0).fill('partner-1')
-    await entry.locator('input').nth(1).fill('Alice')
-  }
-  await expect(text('外部唯一标识重复')).toHaveCount(2)
-  await expect(button('下一步')).toBeDisabled()
-  await rows.last().locator('button').click()
-  await button('下一步').click()
-  await expect(provisionRows.locator('.ant-segmented-item-selected')).toHaveText('新建')
-  await provisionRows.getByText('绑已有', { exact: true }).click()
-  await select(provisionRows.locator('.account-select'), '张宇 · zhangyu')
-  await button('确认同步').click()
+  const bindRows = drawer.locator('.bind-table tr.ant-table-row')
+  const zhangyuRow = bindRows.filter({ hasText: 'zhangyu' })
+  const linfengRow = bindRows.filter({ hasText: 'linfeng' })
+  await zhangyuRow.locator('input').fill('partner-1')
+  await linfengRow.locator('input').fill('partner-1')
+  await expect(drawer.locator('.duplicate-tip')).toHaveCount(2)
+  await expect(button('确认绑定')).toBeDisabled()
+  await linfengRow.locator('input').fill('')
+  await expect(button('确认绑定')).toBeEnabled()
+  await button('确认绑定').click()
   await expect(drawer).toContainText('已同步 · zhangyu')
   assert.equal(submissions[3].items[0].mode, 'bind_existing')
   assert.equal(submissions[3].items[0].targetUserId, 'u-existing-01')
   assert.equal(submissions[3].syncExternalOrganizations, false)
   assert.equal(submissions[3].syncExternalRoles, false)
   await button('完成并关闭').click()
+
+  // 1-step manual create accounts flow
+  await button('手工录入 / 精准查找').click()
+  await drawer.locator('.channel-row').filter({ hasText: '伙伴门户认证' }).click()
+  await drawer.getByText('新建并绑定账号', { exact: true }).click()
+  await drawer.getByRole('button').filter({ hasText: '添加外部用户' }).click()
+  const manualRows = drawer.locator('tr.ant-table-row')
+  for (const entry of await manualRows.all()) {
+    await entry.locator('input').nth(0).fill('partner-new-1')
+    await entry.locator('input').nth(1).fill('Alice')
+  }
+  await expect(drawer.locator('.duplicate')).toHaveCount(2)
+  await expect(button('确认创建')).toBeDisabled()
+  await manualRows.last().locator('button').click()
+  await expect(button('确认创建')).toBeEnabled()
+  await button('确认创建').click()
+  await expect(drawer).toContainText('已同步 · partner_partner-new-1')
+  assert.equal(submissions[4].items[0].mode, 'create')
+  assert.equal(submissions[4].items[0].externalUserId, 'partner-new-1')
+  assert.equal(submissions[4].syncExternalOrganizations, false)
+  assert.equal(submissions[4].syncExternalRoles, false)
+  await button('完成并关闭').click()
+
+  // Exact lookup flow
   await button('手工录入 / 精准查找').click()
   await select(drawer.locator('.ant-select').first(), '精准查询渠道')
-  await expect(drawer.locator('.mode-banner')).toContainText('外部唯一标识字段：')
+  await expect(drawer).toContainText('外部唯一标识字段：')
   await expect(drawer).toContainText('尚未添加待同步人员')
   const term = page.getByPlaceholder('输入完整的用户名、邮箱或外部唯一标识')
   await term.fill('zhang')
@@ -978,17 +1012,17 @@ async function checkProvisioning(context, width) {
   await expect(drawer).toContainText('未找到匹配的外部用户')
   await term.fill('zhangsan@example.com')
   await button('查询并加入').click()
-  await expect(rows).toHaveCount(1)
+  await expect(drawer.locator('tr.ant-table-row')).toHaveCount(1)
   await button('下一步').click()
   await expect(organizations).toBeDisabled()
   await expect(roles).not.toBeChecked()
   await roles.check()
   await button('确认同步').click()
   await expect(drawer).toContainText('已同步 · exact_zhangsan')
-  assert.equal(submissions[4].syncExternalOrganizations, false)
-  assert.equal(submissions[4].syncExternalRoles, true)
-  assert.deepEqual(submissions[4].items[0].orgIdList, [])
-  assert.deepEqual(submissions[4].items[0].roleIdList, [])
+  assert.equal(submissions[5].syncExternalOrganizations, false)
+  assert.equal(submissions[5].syncExternalRoles, true)
+  assert.deepEqual(submissions[5].items[0].orgIdList, [])
+  assert.deepEqual(submissions[5].items[0].roleIdList, [])
   await button('完成并关闭').click()
   await button('返回用户管理').click()
   await expect(batch).toBeVisible()

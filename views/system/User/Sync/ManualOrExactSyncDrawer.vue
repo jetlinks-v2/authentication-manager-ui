@@ -287,6 +287,7 @@ import {
   mergeParsedCreateRows,
   selectable,
   snapshotUser,
+  submitPreProvisionChunks,
   userSelectionKey,
   type Grants,
 } from '../preProvision'
@@ -424,6 +425,9 @@ async function loadBindData() {
 }
 
 watch(channelId, () => {
+  bindLoadVersion++
+  accountsLoading.value = false
+  accountsFailed.value = false
   importVersion++
   importing.value = false
   keyword.value = ''
@@ -447,10 +451,13 @@ watch(channelId, () => {
   }
 })
 
-watch(manualMode, () => {
+watch(manualMode, mode => {
   importVersion++
   importing.value = false
   importNotice.value = ''
+  if (mode === 'bind_existing' && channel.value && !channel.value.userSync.enabled && !accounts.value.length && !accountsLoading.value) {
+    void loadBindData()
+  }
 })
 
 watch([channelId, keyword], () => {
@@ -510,13 +517,13 @@ async function handleImportFile(file: File) {
       const parts = [t('PreProvision.importBindMatched', { count: summary.matched })]
       if (summary.alreadyBound) parts.push(t('PreProvision.importAlreadyBound', { count: summary.alreadyBound }))
       if (summary.notFound.length) {
-        const preview = summary.notFound.slice(0, 3).join('、')
+        const preview = summary.notFound.slice(0, 3).join(t('PreProvision.listSeparator'))
         parts.push(t('PreProvision.importNotFound', {
           count: summary.notFound.length,
           names: summary.notFound.length > 3 ? `${preview}...` : preview,
         }))
       }
-      importNotice.value = parts.join('；')
+      importNotice.value = parts.join(t('PreProvision.semicolonSeparator'))
     } else {
       const maxKey = Math.max(0, ...manual.value.map(row => row.key))
       const merged = mergeParsedCreateRows(manual.value, parsed.rows, maxKey)
@@ -541,7 +548,7 @@ async function submitManual() {
   saving.value = true
   lastSubmittedItems.value = items
   try {
-    const response = await preProvisionExternalUsers(source.id, items).catch(() => [] as PreProvisionBatchResult[])
+    const response = await submitPreProvisionChunks(source.id, items, preProvisionExternalUsers)
     const byId = new Map(response.map(item => [item.externalUserId, item]))
     const successKeys: string[] = []
     results.value = items.map(item => {
@@ -560,6 +567,9 @@ async function submitManual() {
         error: t('PreProvision.submitError'),
       }
     })
+    if (manualMode.value === 'create' && successKeys.length) {
+      accounts.value = []
+    }
     finished.value = true
     if (successKeys.length) emit('synced', successKeys)
   } finally {

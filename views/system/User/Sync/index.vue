@@ -270,7 +270,7 @@ import {
   type UserSyncSnapshotPage, type UserSyncSnapshotQuery, type UserSyncSnapshotUser, type PreProvisionChannel,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import {
-  canSelectForBatch, externalRoleNames, selectable, unbindable, updateBatchSelection, userSelectionKey,
+  canSelectForBatch, executeUnbindBatches, externalRoleNames, selectable, unbindable, updateBatchSelection, userSelectionKey,
 } from '../preProvision'
 import ManualOrExactSyncDrawer from './ManualOrExactSyncDrawer.vue'
 import SyncConfirmDrawer from './SyncConfirmDrawer.vue'
@@ -306,7 +306,7 @@ function boundUserDetail(userId?: string) {
 
 function formatNamedList(items?: Array<{ name?: string }>) {
   const names = (items ?? []).map(item => item.name?.trim()).filter(Boolean)
-  return names.length ? names.join('、') : '-'
+  return names.length ? names.join(t('PreProvision.listSeparator')) : '-'
 }
 
 function clearBoundUserCache() {
@@ -481,9 +481,17 @@ async function load(initialize = false) {
     }
     const result = await queryUserSyncSnapshots({ ...query })
     if (request !== revision) return
+    const staleColumns: string[] = []
+    if (query.groupId && !result.groups?.some(group => group.id === query.groupId)) {
+      query.groupId = undefined
+      staleColumns.push('groupId')
+    }
     if (query.roleId && !result.roles?.some(role => role.id === query.roleId)) {
       query.roleId = undefined
-      stripFilterColumns(['roleId'])
+      staleColumns.push('roleId')
+    }
+    if (staleColumns.length) {
+      stripFilterColumns(staleColumns)
       return firstPage()
     }
     if (query.pageIndex && query.pageIndex * query.pageSize >= result.total) return firstPage()
@@ -582,48 +590,38 @@ function closeUnbind() {
 }
 async function confirmUnbind() {
   if (!permitted.value || unbinding.value || !unbindTargets.value.length) return
+  const req = revision
+  const targets = [...unbindTargets.value]
+  const disableUser = unbindDisableUser.value
   unbinding.value = true
-  const byChannel = new Map<string, UserSyncSnapshotUser[]>()
-  for (const user of unbindTargets.value) {
-    const list = byChannel.get(user.channelId) ?? []
-    list.push(user)
-    byChannel.set(user.channelId, list)
-  }
-  const succeededKeys = new Set<string>()
-  let failedCount = 0
   try {
-    for (const [channelId, users] of byChannel) {
-      try {
-        const results = await unbindExternalUsers(
-          channelId,
-          users.map(user => user.externalUserId.trim()),
-          { disableUser: unbindDisableUser.value },
-        )
-        const resultMap = new Map(results.map(item => [item.externalUserId, item]))
-        for (const user of users) {
-          const item = resultMap.get(user.externalUserId.trim())
-          if (item?.success) succeededKeys.add(userSelectionKey(user))
-          else failedCount++
-        }
-      } catch {
-        failedCount += users.length
-      }
-    }
-    if (succeededKeys.size && !failedCount) {
-      message.success(t('PreProvision.unbindSuccess', { count: succeededKeys.size }))
-    } else if (succeededKeys.size && failedCount) {
-      message.warning(t('PreProvision.unbindPartial', { success: succeededKeys.size, failed: failedCount }))
+    const outcome = await executeUnbindBatches(
+      targets,
+      unbindExternalUsers,
+      { disableUser },
+      () => req !== revision || !active.value,
+    )
+    if (!outcome || req !== revision || !active.value) return
+    const { succeededKeys, failedCount, errors } = outcome
+    const detail = errors.length
+      ? `${t('PreProvision.colonSeparator')}${errors.slice(0, 3).join(t('PreProvision.semicolonSeparator'))}`
+      : ''
+    if (succeededKeys.length && !failedCount) {
+      message.success(t('PreProvision.unbindSuccess', { count: succeededKeys.length }))
+    } else if (succeededKeys.length && failedCount) {
+      message.warning(`${t('PreProvision.unbindPartial', { success: succeededKeys.length, failed: failedCount })}${detail}`)
     } else {
-      message.error(t('PreProvision.unbindFailed'))
+      message.error(`${t('PreProvision.unbindFailed')}${detail}`)
     }
     unbindTargets.value = []
-    if (succeededKeys.size) {
-      selected.value = selected.value.filter(user => !succeededKeys.has(userSelectionKey(user)))
+    if (succeededKeys.length) {
+      const succeeded = new Set(succeededKeys)
+      selected.value = selected.value.filter(user => !succeeded.has(userSelectionKey(user)))
       clearBoundUserCache()
       void load()
     }
   } finally {
-    unbinding.value = false
+    if (req === revision) unbinding.value = false
   }
 }
 </script>

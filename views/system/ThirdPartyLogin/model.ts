@@ -200,6 +200,9 @@ export function userSyncPayload(userSync: ThirdPartyUserSyncConfig, saved?: Thir
   config.scope = oauth || reuse ? config.scope.trim() : ''
   config.tokenParamName = namedToken ? config.tokenParamName.trim() : ''
   config.externalIdField = config.externalIdField.trim() || 'id'
+  config.variables = Object.fromEntries(
+    Object.entries(config.variables ?? {}).map(([name, value]) => [name, value.trim()]),
+  )
   for (const key of Object.keys(config.mapping) as (keyof typeof config.mapping)[]) {
     if (key === 'groupVariables' || key === 'roleVariables') {
       const active = key === 'groupVariables' ? config.fetchGroups : config.fetchRoles

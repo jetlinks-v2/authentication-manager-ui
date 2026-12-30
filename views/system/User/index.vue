@@ -238,7 +238,6 @@ import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
 
 import { createReusableTemplate } from '@vueuse/core'
-import { useRoute } from 'vue-router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 
 import EditUserDialog from './components/EditUserDialog.vue';
@@ -266,7 +265,6 @@ import { useApplicationRoleSelection } from './useApplicationRoleSelection';
 defineOptions({ name: 'UserMange' })
 
 const {t: $t} = useI18n();
-const route = useRoute();
 const permission = 'system/User';
 const menu = useMenuStore();
 const onSyncUsers = () => menu.jumpPage('system/User/Sync', {});
@@ -429,13 +427,6 @@ if (isNoCommunity) {
 }
 */
 const queryParams = ref<{ terms?: ConditionQueryTerm[] }>({});
-
-watch(() => route.query.username, (value) => {
-  const username = typeof value === 'string' ? value.trim() : '';
-  if (username) {
-    queryParams.value = { terms: [{ column: 'username', termType: 'eq', value: username }] };
-  }
-}, { immediate: true });
 
 const tableRef = ref<Record<string, any>>({}); // 表格实例
 const table = {

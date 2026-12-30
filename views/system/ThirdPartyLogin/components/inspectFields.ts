@@ -1,4 +1,7 @@
-import type { InspectResult } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import type { InspectResult, UserSyncMapping } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+
+export type MappingStringKey = Exclude<keyof UserSyncMapping, 'groupVariables' | 'roleVariables'>
+export type SuggestedMappingKey = 'externalIdField' | MappingStringKey
 
 function readPath(sample: unknown, path: string): unknown {
   const key = path.trim().replace(/^\$\.?/, '')
@@ -48,7 +51,7 @@ export function inspectFields(result: InspectResult | undefined, listPath: strin
   }
 }
 
-const fieldAliases: Record<string, string[]> = {
+const fieldAliases: Record<SuggestedMappingKey, string[]> = {
   groupIdField: ['id', 'groupid', 'deptid', 'departmentid', 'orgid', 'code', 'login'],
   groupNameField: ['displayname', 'name', 'title', 'label', 'deptname', 'orgname'],
   roleIdField: ['id', 'roleid', 'code'],
@@ -59,6 +62,10 @@ const fieldAliases: Record<string, string[]> = {
   emailField: ['emails', 'email', 'mail'],
   telephoneField: ['phonenumbers', 'telephone', 'phone', 'mobile', 'tel'],
   activeField: ['active', 'enabled', 'status'],
+  activeValue: [],
+  usersListPath: [],
+  groupsListPath: [],
+  rolesListPath: [],
   usersTotalPath: ['totalresults', 'total', 'totalcount', 'count'],
 }
 
@@ -76,24 +83,24 @@ export function suggestMappings(
   target: 'groups' | 'roles' | 'users',
   result: InspectResult | undefined,
   currentListPath: string,
-) {
+): Partial<Record<SuggestedMappingKey, string>> {
   if (!result?.connected) return {}
   const detectedPath = currentListPath.trim() || result.detectedListPaths?.[0] || ''
   const parsed = inspectFields(result, detectedPath)
-  const listKey = target === 'groups' ? 'groupsListPath' : target === 'roles' ? 'rolesListPath' : 'usersListPath'
-  const keys = target === 'groups'
+  const listKey: MappingStringKey = target === 'groups' ? 'groupsListPath' : target === 'roles' ? 'rolesListPath' : 'usersListPath'
+  const keys: SuggestedMappingKey[] = target === 'groups'
     ? ['groupIdField', 'groupNameField']
     : target === 'roles'
       ? ['roleIdField', 'roleNameField']
       : ['externalIdField', 'usernameField', 'displayNameField', 'emailField', 'telephoneField', 'activeField']
-  const matched: Record<string, string> = {}
+  const matched: Partial<Record<SuggestedMappingKey, string>> = {}
   if (detectedPath) matched[listKey] = detectedPath
   if (target === 'users') {
     const total = matchAlias(parsed.totals, fieldAliases.usersTotalPath)
     if (total) matched.usersTotalPath = total
   }
   for (const key of keys) {
-    const value = matchAlias(parsed.fields, fieldAliases[key] ?? [])
+    const value = matchAlias(parsed.fields, fieldAliases[key])
     if (value) matched[key] = value
   }
   return matched
