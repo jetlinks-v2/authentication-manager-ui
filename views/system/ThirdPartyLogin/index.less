@@ -115,11 +115,6 @@
   color: var(--text-color-secondary);
 }
 
-.entry-time {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-color-secondary);
-}
-
 .status-toggle-btn {
   padding: 2px 6px;
   height: auto;
@@ -129,6 +124,19 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
+
+  :deep(.ant-switch-checked) {
+    background: var(--shell-btn-primary-bg, var(--ink-1, var(--text-color)));
+
+    &:hover:not(.ant-switch-disabled) {
+      background: var(--shell-btn-primary-hover, var(--shell-btn-primary-bg, var(--ink-1, var(--text-color))));
+    }
+
+    .ant-switch-handle::before {
+      background: var(--shell-btn-primary-ink, #ffffff);
+    }
+  }
 }
 
 .status-toggle__switch {

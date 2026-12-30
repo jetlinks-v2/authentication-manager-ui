@@ -59,7 +59,7 @@
               :data-source="pageRecords"
               :loading="loading"
               :pagination="false"
-              :scroll="{ x: 920 }"
+              :scroll="{ x: 760 }"
               row-key="id"
               class="config-table"
             >
@@ -140,9 +140,6 @@
                       </span>
                     </span>
                   </j-permission-button>
-                </template>
-                <template v-else-if="column.key === 'createdAt'">
-                  <span class="entry-time">{{ record.createdAt }}</span>
                 </template>
                 <template v-else-if="column.key === 'actions'">
                   <TableActions>
@@ -255,8 +252,7 @@ const columns = computed(() => [
   { title: t('ThirdPartyLogin.name'), key: 'name' },
   { title: t('ThirdPartyLogin.type'), key: 'method', width: 100 },
   { title: t('ThirdPartyLogin.userSync'), key: 'userSync', width: 110 },
-  { title: t('ThirdPartyLogin.status'), key: 'status', width: 96 },
-  { title: t('ThirdPartyLogin.createdAt'), key: 'createdAt', dataIndex: 'createdAt', width: 165 },
+  { title: t('ThirdPartyLogin.status'), key: 'status', width: 116 },
   { title: t('ThirdPartyLogin.actions'), key: 'actions', width: 92, fixed: 'right' as const, align: 'right' as const },
 ])
 
