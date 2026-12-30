@@ -497,7 +497,15 @@ test('query and header tokens need valid names and support default provider and 
   const check = config => api.testUserSyncConnection('', config)
   for (const [authType, tokenParamName] of [['query_token', 'access_token'], ['header_token', 'X-Api-Key']]) {
     const config = { ...userSync, provider: '', usersUrl: 'https://example.com/{groupId}/members?page={page}', authType, tokenParamName }
+    assert.equal((await check(config)).usersConnected, false)
+    config.mapping = { ...config.mapping, groupVariables: { groupId: 'id' } }
+    config.variables = { tenant: 'acme' }
+    config.groupsUrl = 'https://example.com/{tenant}/groups'
+    config.fetchRoles = true
+    config.rolesUrl = 'https://example.com/{tenant}/roles'
     assert.equal((await check(config)).connected, true)
+    assert.equal((await check({ ...config, rolesUrl: 'https://roles-fail.example.com/{tenant}' })).supportsRoles, false)
+    assert.equal((await check({ ...config, groupsUrl: 'https://groups-fail.example.com/{tenant}' })).supportsGroups, false)
     assert.equal((await check({ ...config, fetchGroups: false })).usersConnected, false)
     assert.equal((await check({ ...config, hasSecret: false })).connected, false)
     for (const invalid of ['', 'name=value', 'token name']) {

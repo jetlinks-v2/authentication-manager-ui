@@ -514,6 +514,10 @@ async function checkLogin(context, width) {
   await previewUserSync(page, width, 'bearer-preview')
   await groups.click()
   await field('groupsUrl').fill('https://gitee.com/api/v5/user/orgs')
+  await addGroupVariable(card('groups'), 'login')
+  await field('usersUrl').fill('https://gitee.com/api/v5/orgs/')
+  await card('members').getByText('{groupId}', { exact: true }).click()
+  await expect(field('usersUrl')).toHaveValue('https://gitee.com/api/v5/orgs/{groupId}')
   await field('usersUrl').fill('https://gitee.com/api/v5/orgs/{groupId}/members?page={page}&per_page={pageSize}')
   for (const [label, token] of [['查询参数令牌', 'access_token'], ['请求头令牌', 'X-Api-Key']]) {
     await selectOption(authType, label)
@@ -939,6 +943,52 @@ async function checkProvisioning(context, width) {
   await expect(page.locator('.ant-result-403')).toContainText('没有新增用户的权限')
   await expect(page.locator('.sync-page')).toHaveCount(0)
 }
+
+async function addGroupVariable(groups, path) {
+  await groups.getByRole('button', { name: '新增变量' }).click()
+  await groups.getByPlaceholder('变量名').fill('groupId')
+  await groups.locator('.variable-row .ant-select input').fill(path)
+  await groups.locator('.variable-row .ant-select input').press('Tab')
+}
+
+test('user sync variable insertion across endpoints', async context => {
+  const api = applicationApi({
+    id: 'corp', provider: 'third-party', name: '集团登录', state: 'enabled',
+    sso: {
+      configuration: { type: 'oidc', oidc: { client: { secretRef: 'saved-ref' } } },
+      userSync: {
+        enabled: true, fetchGroups: true, fetchRoles: true, authType: 'bearer_token',
+        groupsUrl: 'https://corp.example/groups/', rolesUrl: 'https://corp.example/roles/', usersUrl: 'https://corp.example/users/',
+      },
+    },
+  })
+  const page = await openPage(context, 1280, login, api.request)
+  await page.getByRole('button', { name: '编辑' }).click()
+  await page.locator('.ant-tabs-tab').filter({ hasText: '外部通讯录' }).click()
+  const card = key => page.locator(`[data-section="${key}"]`)
+  const members = card('members')
+  await expect(members.locator('.variable-tag')).toHaveText(['{page}', '{pageSize}', '{keyword}'])
+  const connection = card('connection')
+  await connection.getByText('公共静态变量', { exact: true }).click()
+  await connection.getByRole('button', { name: '新增变量' }).click()
+  await expect(page.locator('.variable-tag').filter({ hasText: '{}' })).toHaveCount(0)
+  await connection.getByPlaceholder('变量名').fill('tenant')
+  await connection.getByPlaceholder('固定值').fill('acme')
+  for (const target of ['groups', 'roles', 'users']) {
+    const section = target === 'users' ? members : card(target)
+    const tag = section.getByText('{tenant}', { exact: true })
+    await expect(tag).toHaveAttribute('title', 'acme')
+    if (target === 'roles') await tag.press('Enter')
+    else await tag.click()
+    await expect(section.locator(`input[id$="userSync_${target}Url"]`)).toHaveValue(`https://corp.example/${target}/{tenant}`)
+  }
+  await addGroupVariable(card('groups'), 'id')
+  await members.getByText('{groupId}', { exact: true }).click()
+  await expect(members.locator('input[id$="userSync_usersUrl"]')).toHaveValue('https://corp.example/users/{tenant}{groupId}')
+  await card('groups').getByRole('switch').click()
+  await expect(members.getByText('{groupId}', { exact: true })).toHaveCount(0)
+  await capture(page, 'variable-insertion')
+})
 
 test('editing a raw application never fills the user sync secret input', async context => {
   const api = applicationApi({

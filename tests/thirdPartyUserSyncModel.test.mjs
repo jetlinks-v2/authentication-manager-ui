@@ -116,18 +116,38 @@ test('variable maps round trip independently and whitelist by source and authori
   for (const url of ['{tenant}://example.com', 'https://{tenant}/list', 'https://example.com:{tenant}', 'https://example.com/{unknown}']) {
     assert.equal(isUserSyncUrl(url, 'users', config), false)
   }
-  for (const name of ['page', 'pageSize', 'keyword', 'roleId', 'groupId', '1bad', 'bad-name', '_x', '']) {
+  assert.equal(validVariableNames(['groupId', 'roleId']), true)
+  for (const name of ['page', 'pageSize', 'keyword', '1bad', 'bad-name', '_x', '']) {
     assert.equal(validVariableNames([name]), false)
   }
   config.mapping.roleVariables.org = 'id'
   assert.equal(isUserSyncUrl(config.usersUrl, 'users', config), false)
 })
 
+test('list templates validate only static variables and pagination, users validate all sources', () => {
+  const config = createUserSyncConfig()
+  config.usersUrl = 'https://example.com/{groupId}/{roleId}'
+  assert.equal(isUserSyncUrl(config.usersUrl, 'users', config), false)
+  config.variables = { groupId: 'fixed', roleId: 'fixed' }
+  assert.equal(isUserSyncUrl(config.usersUrl, 'users', config), true)
+  assert.equal(missingUserSyncDimension(config), undefined)
+  const list = config.usersUrl + '?p={page}&size={pageSize}'
+  assert.equal(isUserSyncUrl(list + '&q={keyword}', 'list', config), false)
+  for (const exports of [{ groupId: 'id' }, { dept: '  ' }, { '': 'id' }]) {
+    config.mapping.groupVariables = exports
+    assert.equal(isUserSyncUrl(list, 'list', config), true)
+    assert.equal(isUserSyncUrl(config.usersUrl, 'users', config), false)
+  }
+  config.variables.roleId = ' '
+  assert.equal(isUserSyncUrl(list, 'list', config), false)
+})
+
 test('inspection checks saved secret origins only for actual requests, while saving checks all', () => {
   const saved = application().sso.userSync
   const config = { ...userSyncDraft(saved), fetchGroups: true, groupsUrl: 'https://example.com/g',
     fetchRoles: true, rolesUrl: 'https://other.test/r', usersUrl: '' }
-  config.mapping.roleVariables = { code: 'code' }
+  config.mapping.groupVariables = { groupId: 'id' }
+  config.mapping.roleVariables = { code: 'code', roleId: 'id' }
   assert.equal(canKeepUserSyncSecret(config, saved, 'groups'), true)
   assert.equal(canKeepUserSyncSecret(config, saved, 'roles'), false)
   config.usersUrl = 'https://example.com/{groupId}'
@@ -155,7 +175,9 @@ test('Gitee-style templates, existing query parameters and nested response field
   const draft = fromApplication(current, true)
   const usersUrl = 'https://gitee.com/api/v5/orgs/{groupId}/members?type=all&page={page}&per_page={pageSize}&q={keyword}'
   const groupsUrl = 'https://gitee.com/api/v5/user/orgs'
-  assert.equal(isUserSyncUrl(usersUrl), true)
+  assert.equal(isUserSyncUrl(usersUrl), false)
+  draft.userSync.mapping.groupVariables = { groupId: 'login' }
+  assert.equal(isUserSyncUrl(usersUrl, 'users', draft.userSync), true)
   Object.assign(draft.userSync, {
     usersUrl: ` ${usersUrl} `, fetchGroups: true, groupsUrl: ` ${groupsUrl} `, rolesUrl: 'unused',
     authType: 'query_token', tokenParamName: ' access_token ', clientSecret: 'replacement', externalIdField: ' uid ',
@@ -170,7 +192,7 @@ test('Gitee-style templates, existing query parameters and nested response field
   assert.equal(config.externalIdField, 'uid')
   assert.equal(config.clientSecret, 'replacement')
   assert.equal(config.hasSecret, true)
-  assert.deepEqual(config.mapping, { ...createUserSyncConfig().mapping, usernameField: 'login', displayNameField: 'name', groupIdField: 'login', activeValue: '0' })
+  assert.deepEqual(config.mapping, { ...createUserSyncConfig().mapping, groupVariables: { groupId: 'login' }, usernameField: 'login', displayNameField: 'name', groupIdField: 'login', activeValue: '0' })
   for (const key of ['tokenUrl', 'clientId', 'scope']) assert.equal(config[key], '')
   const reopened = fromApplication(saved, true)
   assert.deepEqual(reopened.userSync.mapping, config.mapping)
@@ -181,6 +203,9 @@ test('Gitee-style templates, existing query parameters and nested response field
 for (const [variable, toggle, field] of [['groupId', 'fetchGroups', 'groupsUrl'], ['roleId', 'fetchRoles', 'rolesUrl']]) {
   test(`${variable} requires the corresponding switch and an absolute endpoint`, () => {
     const config = { ...createUserSyncConfig(), usersUrl: `https://example.com/{${variable}}/members`, [field]: 'https://example.com/list' }
+    assert.equal(isUserSyncUrl(config.usersUrl, 'users', config), false)
+    config.mapping[variable === 'groupId' ? 'groupVariables' : 'roleVariables'] = { [variable]: 'id' }
+    assert.equal(isUserSyncUrl(config.usersUrl, 'users', config), true)
     assert.equal(missingUserSyncDimension(config), variable)
     config[toggle] = true
     assert.equal(missingUserSyncDimension(config), undefined)
