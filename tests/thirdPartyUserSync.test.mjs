@@ -12,14 +12,30 @@ const bundleOptions = {
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'user-sync-io', setup(plugin) {
-    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/(locales|utils))$/ },
+    plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/(locales|utils|utils\/ndjson))$/ },
       () => ({ path: 'userSync', namespace: 'fixture' }))
-    plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
-      export const fixture = { tenant: 'tenant', project: 'project', applications: [], channels: [], accounts: [], calls: [] }
+    plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ resolveDir: moduleRoot, contents: `
+      import { from, throwError } from 'rxjs'
+      export const fixture = { tenant: 'tenant', project: 'project', applications: [], channels: [], accounts: [], calls: [], streamEvents: [], streamError: null }
       export const getRequestTenantDomain = () => fixture.tenant
       export const getProjectIdFromPathname = () => fixture.project
       export default { global: { t: key => key } }
       export const ndJson = {}
+      export const createRuntimeNdJson = () => {
+        const interceptors = []
+        return {
+          interceptors: { request: { use: fn => interceptors.push(fn) } },
+          post(path, body) {
+            const headers = new Headers({ 'Content-Type': 'application/json' })
+            const next = interceptors.reduce((cfg, fn) => fn(cfg), { headers })
+            fixture.calls.push('NDJSON ' + path)
+            fixture.lastStreamHeaders = next.headers
+            fixture.lastStreamBody = body
+            if (fixture.streamError) return throwError(() => fixture.streamError)
+            return from(fixture.streamEvents)
+          },
+        }
+      }
       export const request = { async get(path) {
         fixture.calls.push('GET ' + path)
         if (fixture.offline) throw new Error('offline')
@@ -216,6 +232,47 @@ test('real bindings route uses user-sync prefix, accounts return raw status, and
   await api.parsePreProvisionFile('corp/id', file, 'bind_existing')
   assert.ok(api.fixture.calls.includes('/user/third-party/corp%2Fid/pre-provision/_parse?mode=bind_existing'))
   assert.equal(api.fixture.lastPostConfig, undefined)
+
+  api.fixture.streamEvents = [
+    { stage: 'progress', processed: 0, total: 2, successCount: 0, errorCount: 0 },
+    { stage: 'complete', processed: 2, total: 2, successCount: 1, errorCount: 1, detailFile: '/file/temp/err.xlsx' },
+  ]
+  const received = []
+  await new Promise((resolve, reject) => {
+    api.streamImportManualExternalUsers('corp/id', file, { autoCreateOrganizations: true, autoCreateRoles: false }).subscribe({
+      next: event => received.push(event),
+      error: reject,
+      complete: resolve,
+    })
+  })
+  assert.ok(api.fixture.calls.includes('NDJSON /user/third-party/corp%2Fid/pre-provision/_import-stream?autoCreateOrganizations=true&autoCreateRoles=false'))
+  assert.equal(api.fixture.lastStreamHeaders.has('Content-Type'), false)
+  assert.equal(received.length, 2)
+  assert.equal(received[1].detailFile, '/file/temp/err.xlsx')
+
+  api.fixture.streamEvents = [{ success: false, status: 400, message: '导入文件表头与模板不匹配' }]
+  await assert.rejects(
+    new Promise((resolve, reject) => {
+      api.streamImportManualExternalUsers('corp/id', file).subscribe({ next: () => {}, error: reject, complete: resolve })
+    }),
+    err => err instanceof api.StreamImportServerError && err.message === '导入文件表头与模板不匹配',
+  )
+
+  api.fixture.streamError = new Response(JSON.stringify({ status: 403, message: '没有组织新增权限' }), {
+    status: 403,
+    headers: { 'Content-Type': 'application/json' },
+  })
+  await assert.rejects(
+    new Promise((resolve, reject) => {
+      api.streamImportManualExternalUsers('corp/id', file, { autoCreateOrganizations: true }).subscribe({
+        next: () => {},
+        error: reject,
+        complete: resolve,
+      })
+    }),
+    err => err instanceof api.StreamImportServerError && err.status === 403 && err.message === '没有组织新增权限',
+  )
+  api.fixture.streamError = null
 })
 
 test('real user sync access rejects unsuccessful responses instead of reporting empty or successful operations', async context => {

@@ -54,6 +54,9 @@ function fixture({ secure = true, denied = false, legacy = () => true, standalon
     'ant-design-vue': { message: {
       success: key => messages.push(['success', key]), error: key => messages.push(['error', key]),
     } },
+    '@jetlinks-web-core/utils': {
+      onlyMessage: (key, type = 'success') => messages.push([type, key]),
+    },
     './consts': { edgeDefaultUrl: '/edge/' },
     './project-storage': { isProjectStorageEnabled: () => false },
     './useThirdPartyLogin': { useThirdPartyLogin: () => ({}) },

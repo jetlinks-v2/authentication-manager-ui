@@ -1,10 +1,10 @@
 <template>
   <JlDrawerShell
     open
-    :width="820"
+    :width="920"
     :title="$t('PreProvision.manualOrExact')"
     :sub="drawerSubtitle"
-    :closable="!saving"
+    :closable="!busy"
     :mask-closable="false"
     @update:open="close"
   >
@@ -16,30 +16,64 @@
     <a-spin v-else :spinning="saving">
       <div class="manual-sync-body">
         <div class="channel-bar">
-          <div class="channel-bar__header">
-            <span class="field-label">{{ $t('PreProvision.source') }}</span>
-            <a-button v-if="channel && canConfigureLogin" size="small" :disabled="saving" @click="goConfigure(channel.id)">
-              {{ $t(channel.userSync.enabled ? 'PreProvision.directorySettings' : 'PreProvision.enableDirectory') }}
-            </a-button>
-          </div>
-          <a-select
-            v-model:value="channelId"
-            class="channel-select"
-            :disabled="saving || importing"
-            :aria-label="$t('PreProvision.source')"
-            :placeholder="$t('PreProvision.channel')"
-            option-label-prop="label"
-          >
-            <a-select-option v-for="option in channels" :key="option.id" :value="option.id" :label="option.name">
-              <SelectOption :label="option.name" :description="$t(option.userSync.enabled ? 'PreProvision.exact' : 'PreProvision.manual')">
-                <template #icon>
-                  <span class="channel-option-avatar">
-                    <img :src="getFileReadUrl(option.logoUrl) || methodIcons[option.method]" alt="" />
-                  </span>
+          <span class="field-label">{{ $t('PreProvision.source') }}</span>
+          <div class="channel-bar__row">
+            <a-select
+              v-model:value="channelId"
+              class="channel-select"
+              :disabled="busy"
+              :aria-label="$t('PreProvision.source')"
+              :placeholder="$t('PreProvision.channel')"
+              option-label-prop="label"
+            >
+              <a-select-option v-for="option in channels" :key="option.id" :value="option.id" :label="option.name">
+                <SelectOption :label="option.name" :description="$t(option.userSync.enabled ? 'PreProvision.exact' : 'PreProvision.manual')">
+                  <template #icon>
+                    <span class="channel-option-avatar">
+                      <img :src="getFileReadUrl(option.logoUrl) || methodIcons[option.method]" alt="" />
+                    </span>
+                  </template>
+                </SelectOption>
+              </a-select-option>
+            </a-select>
+            <div v-if="channel && (showManualImport || canConfigureLogin)" class="channel-bar__actions">
+              <a-dropdown v-if="showManualImport" :disabled="busy">
+                <a-button :loading="importing" :disabled="saving">
+                  {{ $t('PreProvision.batchImportAction') }}
+                  <AIcon type="DownOutlined" />
+                </a-button>
+                <template #overlay>
+                  <a-menu>
+                    <a-menu-item key="import" @click="openStreamImportView">
+                      <template #icon><AIcon type="UploadOutlined" /></template>
+                      {{ $t('PreProvision.excelImport') }}
+                    </a-menu-item>
+                    <a-menu-divider />
+                    <a-menu-item key="xlsx" @click="handleDownloadTemplate('xlsx')">
+                      <template #icon><AIcon type="DownloadOutlined" /></template>
+                      {{ $t('PreProvision.downloadExcelTemplate') }}
+                    </a-menu-item>
+                    <a-menu-item key="csv" @click="handleDownloadTemplate('csv')">
+                      <template #icon><AIcon type="DownloadOutlined" /></template>
+                      {{ $t('PreProvision.downloadCsvTemplate') }}
+                    </a-menu-item>
+                  </a-menu>
                 </template>
-              </SelectOption>
-            </a-select-option>
-          </a-select>
+              </a-dropdown>
+              <a-button v-if="canConfigureLogin" :disabled="busy" @click="goConfigure(channel.id)">
+                {{ $t(channel.userSync.enabled ? 'PreProvision.directorySettings' : 'PreProvision.enableDirectory') }}
+              </a-button>
+            </div>
+            <input
+              v-if="showManualImport"
+              ref="importFileInput"
+              hidden
+              type="file"
+              accept=".xlsx,.csv"
+              :disabled="busy"
+              @change="handleFileInputChange"
+            />
+          </div>
         </div>
 
         <div v-if="!channel" class="channel-picker">
@@ -80,157 +114,226 @@
           </div>
         </div>
 
-        <template v-else-if="channel.userSync.enabled">
-          <a-input-search
-            v-model:value="keyword"
-            class="exact-search"
-            allow-clear
-            :loading="loading"
-            :placeholder="$t('PreProvision.exactHint')"
-            :enter-button="$t('PreProvision.lookup')"
-            @search="lookup"
-          />
-          <a-alert v-if="notice" show-icon type="warning" :message="notice" />
-          <div class="section-block">
-            <div class="section-header">
-              <span class="section-title">
-                {{ $t('PreProvision.pendingList') }}
-                <span class="section-count" :class="{ 'is-zero': !selected.length }">{{ selected.length }}</span>
-              </span>
-              <a-button v-if="selected.length" size="small" @click="selected = []">
-                {{ $t('PreProvision.clear') }}
-              </a-button>
-            </div>
-            <a-table :row-key="userSelectionKey" :data-source="selected" :columns="columns" :pagination="false" size="small">
-              <template #emptyText>
-                <CloudEmpty type="compact" :heading="$t('PreProvision.exactEmptyHeading')" :description="$t('PreProvision.exactEmptyDesc')" />
-              </template>
-              <template #bodyCell="{ column, index }">
-                <a-button v-if="column.key === 'remove'" type="link" danger @click="selected.splice(index, 1)">
-                  {{ $t('User.index.673867-8') }}
-                </a-button>
-              </template>
-            </a-table>
-          </div>
-        </template>
-
-        <template v-else-if="finished">
-          <div class="section-block">
-            <a-alert
-              show-icon
-              :type="failedCount ? 'warning' : 'success'"
-              :message="$t('PreProvision.summary', { success: results.length - failedCount, failed: failedCount })"
-            />
-            <a-table row-key="externalUserId" :data-source="results" :pagination="false" size="small" :columns="resultColumns">
-              <template #bodyCell="{ column, record }">
-                <StatusTag
-                  v-if="column.key === 'success'"
-                  :bordered="false"
-                  :status="record.success ? 'success' : 'error'"
-                  :text="$t(record.success ? 'PreProvision.success' : 'PreProvision.failure')"
-                />
-                <template v-else-if="column.key === 'detail'">
-                  {{ record.success ? $t('PreProvision.boundTo', { username: record.username || record.userId }) : record.error }}
-                </template>
-              </template>
-            </a-table>
-          </div>
-        </template>
-
         <template v-else>
-          <div class="section-block">
-            <div class="mode-bar">
-              <a-segmented v-model:value="manualMode" :disabled="saving || importing" :options="manualModeOptions" />
-              <div v-if="manualMode === 'create'" class="mode-bar__actions">
-                <a-dropdown :disabled="importing">
-                  <a-button size="small" :disabled="importing">
-                    <template #icon><AIcon type="DownloadOutlined" /></template>
-                    {{ $t('PreProvision.downloadTemplate') }}
-                  </a-button>
-                  <template #overlay>
-                    <a-menu>
-                      <a-menu-item key="xlsx" @click="handleDownloadTemplate('xlsx')">Excel (.xlsx)</a-menu-item>
-                      <a-menu-item key="csv" @click="handleDownloadTemplate('csv')">CSV (.csv)</a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
-                <a-button size="small" :loading="importing" @click="createFileInput?.click()">
-                  <template #icon><AIcon type="UploadOutlined" /></template>
-                  {{ $t('PreProvision.excelImport') }}
+          <div v-if="channel.userSync.enabled" class="entry-mode-bar">
+            <a-segmented v-model:value="entryTab" :disabled="saving || importing" :options="entryTabOptions" />
+          </div>
+
+          <template v-if="entryTab === 'exact' && channel.userSync.enabled">
+            <a-input-search
+              v-model:value="keyword"
+              class="exact-search"
+              allow-clear
+              :loading="loading"
+              :placeholder="$t('PreProvision.exactHint')"
+              :enter-button="$t('PreProvision.lookup')"
+              @search="lookup"
+            />
+            <a-alert v-if="notice" show-icon type="warning" :message="notice" />
+            <div class="section-block">
+              <div class="section-header">
+                <span class="section-title">
+                  {{ $t('PreProvision.pendingList') }}
+                  <span class="section-count" :class="{ 'is-zero': !selected.length }">{{ selected.length }}</span>
+                </span>
+                <a-button v-if="selected.length" @click="selected = []">
+                  {{ $t('PreProvision.clear') }}
                 </a-button>
-                <input
-                  ref="createFileInput"
-                  hidden
-                  type="file"
-                  accept=".xlsx,.csv"
-                  :disabled="importing"
-                  @change="handleCreateFileChange"
-                />
+              </div>
+              <a-table :row-key="userSelectionKey" :data-source="selected" :columns="columns" :pagination="false" size="small">
+                <template #emptyText>
+                  <CloudEmpty type="compact" :heading="$t('PreProvision.exactEmptyHeading')" :description="$t('PreProvision.exactEmptyDesc')" />
+                </template>
+                <template #bodyCell="{ column, index }">
+                  <a-button v-if="column.key === 'remove'" type="link" danger @click="selected.splice(index, 1)">
+                    {{ $t('User.index.673867-8') }}
+                  </a-button>
+                </template>
+              </a-table>
+            </div>
+          </template>
+
+          <template v-else>
+            <div v-if="bindFinished" class="section-block">
+              <a-alert
+                show-icon
+                :type="bindFailedCount ? 'warning' : 'success'"
+                :message="$t('PreProvision.summary', { success: bindResults.length - bindFailedCount, failed: bindFailedCount })"
+              />
+              <VirtualTable
+                row-key="externalUserId"
+                :data-source="bindResults"
+                :pagination="false"
+                :scroll="{ y: 360 }"
+                :virtual="{ itemHeight: 44, overscan: 6, threshold: VIRTUAL_SCROLL_THRESHOLD }"
+                size="small"
+                :columns="bindResultColumns"
+              >
+                <template #bodyCell="{ column, record }">
+                  <StatusTag
+                    v-if="column.key === 'success'"
+                    :bordered="false"
+                    :status="record.success ? 'success' : 'error'"
+                    :text="$t(record.success ? 'PreProvision.success' : 'PreProvision.failure')"
+                  />
+                  <template v-else-if="column.key === 'detail'">
+                    {{ record.success ? $t('PreProvision.boundTo', { username: record.username || record.userId }) : record.error }}
+                  </template>
+                </template>
+              </VirtualTable>
+            </div>
+
+            <div v-else-if="manualView === 'import'" class="manual-section">
+              <div class="section-header">
+                <span class="section-title">{{ $t('PreProvision.streamImportTitle') }}</span>
+                <a-button :disabled="busy" @click="returnToBindList">
+                  {{ $t('PreProvision.backToPlatformAccounts') }}
+                </a-button>
+              </div>
+
+              <div class="stream-import-card">
+                <div class="stream-import-card__tools">
+                  <a-button :disabled="busy" @click="importFileInput?.click()">
+                    <template #icon><AIcon type="UploadOutlined" /></template>
+                    {{ importFile ? $t('PreProvision.reselectImportFile') : $t('PreProvision.selectImportFile') }}
+                  </a-button>
+                  <span v-if="importFile" class="stream-import-card__filename" :title="importFile.name">
+                    {{ importFile.name }}
+                  </span>
+                  <div class="stream-import-card__templates">
+                    <a-button type="link" :disabled="busy" @click="handleDownloadTemplate('xlsx')">
+                      {{ $t('PreProvision.downloadExcelTemplate') }}
+                    </a-button>
+                    <a-button type="link" :disabled="busy" @click="handleDownloadTemplate('csv')">
+                      {{ $t('PreProvision.downloadCsvTemplate') }}
+                    </a-button>
+                  </div>
+                </div>
+
+                <div class="stream-import-card__rules">
+                  {{ $t('PreProvision.streamImportRuleHint') }}
+                </div>
+
+                <div class="stream-import-card__checks">
+                  <a-checkbox v-model:checked="autoCreateOrganizations" :disabled="busy">
+                    {{ $t('PreProvision.streamAutoCreateOrgs') }}
+                  </a-checkbox>
+                  <a-checkbox v-model:checked="autoCreateRoles" :disabled="busy">
+                    {{ $t('PreProvision.streamAutoCreateRoles') }}
+                  </a-checkbox>
+                </div>
+
+                <div v-if="importing" class="stream-import-card__progress" aria-live="polite">
+                  <template v-if="streamProgress">
+                    <div class="stream-import-card__progress-text">
+                      {{
+                        $t('PreProvision.streamImportProgress', {
+                          processed: streamProgress.processed,
+                          total: streamProgress.total,
+                          success: streamProgress.successCount,
+                          failed: streamProgress.errorCount,
+                        })
+                      }}
+                    </div>
+                    <a-progress :percent="streamPercent" status="active" />
+                  </template>
+                  <div v-else class="stream-import-card__progress-text">
+                    <a-spin size="small" /> {{ $t('PreProvision.streamImportReading') }}
+                  </div>
+                </div>
+
+                <a-alert v-if="streamError" type="error" show-icon :message="streamError" />
+
+                <template v-if="streamResult">
+                  <a-alert
+                    show-icon
+                    :type="streamResult.errorCount ? (streamResult.successCount ? 'warning' : 'error') : 'success'"
+                    :message="streamResultMessage"
+                  >
+                    <template v-if="streamResult.detailFile" #action>
+                      <a-button type="link" @click="downloadStreamErrorFile">
+                        {{ $t('PreProvision.downloadErrorDetailFile') }}
+                      </a-button>
+                    </template>
+                  </a-alert>
+                  <div
+                    v-if="streamResult.createdOrganizations?.length || streamResult.createdRoles?.length"
+                    class="stream-import-card__created"
+                  >
+                    <span v-if="streamResult.createdOrganizations?.length">
+                      {{ $t('PreProvision.streamCreatedOrgs', { count: streamResult.createdOrganizations.length }) }}
+                    </span>
+                    <span v-if="streamResult.createdRoles?.length">
+                      {{ $t('PreProvision.streamCreatedRoles', { count: streamResult.createdRoles.length }) }}
+                    </span>
+                  </div>
+                </template>
               </div>
             </div>
 
-            <ManualBindAccountsPanel
-              v-if="manualMode === 'bind_existing'"
-              :key="channelId"
-              :accounts="accounts"
-              :bound-map="boundMap"
-              :other-bindings="otherBindings"
-              :inputs="bindInputs"
-              :duplicates="bindDuplicates"
-              :loading="accountsLoading"
-              :load-failed="accountsFailed"
-              :importing="importing"
-              :import-notice="importNotice"
-              @retry-load="loadBindData"
-              @download-template="handleDownloadTemplate"
-              @import-file="handleImportFile"
-              @clear-import-notice="importNotice = ''"
-            />
-
-            <template v-else>
-              <div class="grants-bar">
-                <div class="grants-field">
-                  <span class="grants-field__label">{{ $t('PreProvision.platformOrg') }}</span>
-                  <form-item-org v-model:value="createGrants.orgIdList" :extra-props="multiple" :show-add="false" />
-                </div>
-                <div class="grants-field">
-                  <span class="grants-field__label">{{ $t('PreProvision.platformRole') }}</span>
-                  <form-item-role v-model:value="createGrants.roleIdList" :extra-props="multiple" :show-add="false" />
-                </div>
-              </div>
-              <a-alert
-                v-if="importNotice"
-                show-icon
-                closable
-                type="info"
-                :message="importNotice"
-                @close="importNotice = ''"
+            <div v-else class="manual-section">
+              <a-alert show-icon type="info" :message="$t('PreProvision.manualBindGuide')" />
+              <ManualBindAccountsPanel
+                :key="channelId"
+                :accounts="accounts"
+                :bound-map="boundMap"
+                :other-bindings="otherBindings"
+                :inputs="bindInputs"
+                :duplicates="bindDuplicates"
+                :loading="accountsLoading"
+                :load-failed="accountsFailed"
+                @retry-load="loadBindData"
               />
-              <UserSyncManualTable :rows="manual" :duplicates="duplicates" />
-            </template>
-          </div>
+            </div>
+          </template>
         </template>
       </div>
     </a-spin>
     <template #foot>
-      <template v-if="isManualDirect && finished">
+      <template v-if="showManualImport && bindFinished">
         <span class="drawer-foot-hint">
-          {{ $t('PreProvision.summary', { success: results.length - failedCount, failed: failedCount }) }}
+          {{ $t('PreProvision.summary', { success: bindResults.length - bindFailedCount, failed: bindFailedCount }) }}
         </span>
-        <a-button v-if="failedCount" @click="retryFailed">{{ $t('PreProvision.retryFailed') }}</a-button>
+        <a-button v-if="bindFailedCount" @click="retryFailedBind">{{ $t('PreProvision.retryFailed') }}</a-button>
         <a-button type="primary" @click="close">{{ $t('PreProvision.finish') }}</a-button>
       </template>
-      <template v-else-if="isManualDirect">
-        <span class="drawer-foot-hint">{{ manualFootHint }}</span>
+      <template v-else-if="showManualImport && manualView === 'import'">
+        <span class="drawer-foot-hint">{{ streamFootHint }}</span>
+        <template v-if="streamResult">
+          <a-button v-if="streamResult.detailFile" @click="downloadStreamErrorFile">
+            {{ $t('PreProvision.downloadErrorDetailFile') }}
+          </a-button>
+          <a-button :disabled="busy" @click="importFileInput?.click()">
+            {{ $t('PreProvision.reselectImportFile') }}
+          </a-button>
+          <a-button type="primary" :disabled="busy" @click="close">
+            {{ $t('PreProvision.finish') }}
+          </a-button>
+        </template>
+        <template v-else>
+          <a-button :disabled="busy" @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
+          <j-permission-button
+            type="primary"
+            :has-permission="THIRD_PARTY_PERMISSION.userAdd"
+            :loading="importing"
+            :disabled="busy || !importFile"
+            @click="startStreamImport"
+          >
+            {{ $t('PreProvision.startStreamImport') }}
+          </j-permission-button>
+        </template>
+      </template>
+      <template v-else-if="showManualImport">
+        <span class="drawer-foot-hint">{{ bindFootHint }}</span>
         <a-button :disabled="saving" @click="close">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
         <j-permission-button
           type="primary"
           :has-permission="THIRD_PARTY_PERMISSION.userAdd"
           :loading="saving"
-          :disabled="saving || importing || !manualItems.length"
-          @click="submitManual"
+          :disabled="saving || importing || !bindItems.length"
+          @click="submitBind"
         >
-          {{ $t(manualMode === PRE_PROVISION_MODE.bindExisting ? 'PreProvision.confirmBind' : 'PreProvision.confirmCreate') }}
+          {{ $t('PreProvision.confirmBind') }}
         </j-permission-button>
       </template>
       <template v-else>
@@ -252,49 +355,45 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { SelectOption, StatusTag } from '@jetlinks-web-core/components'
+import { lastValueFrom, Subject, takeUntil, tap } from 'rxjs'
+import { SelectOption, StatusTag, VirtualTable } from '@jetlinks-web-core/components'
 import { onlyMessage } from '@jetlinks-web-core/utils'
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { downloadFileByUrl } from '@jetlinks-web-core/utils/shared/document'
+import { getFileDownloadUrl, getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import {
   downloadPreProvisionTemplate,
   listChannelBindings,
   listPreProvisionAccounts,
-  parsePreProvisionFile,
   preProvisionExternalUsers,
   queryUserSyncExternalUsers,
+  streamImportManualExternalUsers,
+  StreamImportServerError,
   type OtherChannelBinding,
   type PreProvisionAccount,
   type PreProvisionBatchResult,
   type PreProvisionChannel,
-  type PreProvisionImportMode,
   type PreProvisionSheetFormat,
   type PreProvisionUserItem,
+  type StreamImportEvent,
   type UserSyncSnapshotUser,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import { downloadFile } from '../../Department/directoryFiles'
 import {
-  ERROR_PREVIEW_LIMIT,
   MAX_IMPORT_FILE_BYTES,
-  PRE_PROVISION_MODE,
+  STREAM_IMPORT_STAGE,
   THIRD_PARTY_PERMISSION,
   THIRD_PARTY_ROUTE,
   USER_SYNC_QUERY_MODE,
+  VIRTUAL_SCROLL_THRESHOLD,
 } from '../../ThirdPartyLogin/constants'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
 import ManualBindAccountsPanel from '../components/ManualBindAccountsPanel.vue'
-import UserSyncManualTable from '../components/UserSyncManualTable.vue'
 import {
-  applyParsedBindRows,
   bindDuplicateIds,
-  copyGrants,
-  duplicateIds,
-  emptyUser,
   filterManageablePreProvisionAccounts,
   manualBindItems,
-  manualCreateItems,
-  mergeParsedCreateRows,
   selectable,
   snapshotUser,
   submitPreProvisionChunks,
@@ -305,80 +404,110 @@ import {
 defineOptions({ name: 'ManualOrExactSyncDrawer' })
 
 const props = defineProps<{ channels: PreProvisionChannel[] }>()
-const emit = defineEmits<{ close: []; confirm: [users: UserSyncSnapshotUser[]]; synced: [keys: string[]] }>()
+const emit = defineEmits<{
+  close: []
+  confirm: [users: UserSyncSnapshotUser[], initialGrantsByKey?: Record<string, Grants>]
+  synced: [keys: string[]]
+}>()
 const { t } = useI18n()
 const auth = useAuthStore()
 const menu = useMenuStore()
 const canConfigureLogin = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.save))
-const multiple = { multiple: true, maxTagCount: 3 }
 
 const channelId = ref<string>()
 const channel = computed(() => props.channels.find(option => option.id === channelId.value))
-const isManualDirect = computed(() => Boolean(channel.value && !channel.value.userSync.enabled))
+const entryTab = ref<'exact' | 'manual'>('manual')
+const showManualImport = computed(() => Boolean(channel.value) && !(entryTab.value === 'exact' && channel.value?.userSync.enabled))
+const entryTabOptions = computed(() => [
+  { value: 'exact', label: t('PreProvision.exact') },
+  { value: 'manual', label: t('PreProvision.manualMode') },
+])
 
 const drawerSubtitle = computed(() => {
   if (!channel.value) return t('PreProvision.guideDesc')
-  if (channel.value.userSync.enabled) {
+  if (entryTab.value === 'exact' && channel.value.userSync.enabled) {
     return t('PreProvision.exactBanner', { field: channel.value.userSync.externalIdField || 'id' })
   }
   return t('PreProvision.manualBanner')
 })
 
-const manualMode = ref<PreProvisionImportMode>(PRE_PROVISION_MODE.bindExisting)
-const manualModeOptions = computed(() => [
-  { value: PRE_PROVISION_MODE.bindExisting, label: t('PreProvision.manualBindTab') },
-  { value: PRE_PROVISION_MODE.create, label: t('PreProvision.manualCreateTab') },
-])
-
-// Manual bind existing accounts state
+// Manual platform-account binding state (default view in manual mode)
+const manualView = ref<'bind' | 'import'>('bind')
 const accounts = ref<PreProvisionAccount[]>([])
 const boundMap = ref<Record<string, string>>({})
 const otherBindings = ref<Record<string, OtherChannelBinding[]>>({})
 const bindInputs = reactive<Record<string, string>>({})
 const accountsLoading = ref(false)
 const accountsFailed = ref(false)
+const boundLoadedChannelId = ref('')
 const bindDuplicates = computed(() => bindDuplicateIds(bindInputs, boundMap.value))
-
-// Manual create accounts state
-const manual = ref([emptyUser(0)])
-const createGrants = reactive<Grants>({ orgIdList: [], roleIdList: [] })
-const duplicates = computed(() => duplicateIds(manual.value))
-const createFileInput = ref<HTMLInputElement>()
-
-// Import & submit state
-const importing = ref(false)
-const importNotice = ref('')
-const saving = ref(false)
-const finished = ref(false)
-const results = ref<PreProvisionBatchResult[]>([])
-const lastSubmittedItems = ref<PreProvisionUserItem[]>([])
-
-const manualItems = computed(() => {
-  const source = channel.value
-  if (!source || source.userSync.enabled) return []
-  return manualMode.value === 'bind_existing'
-    ? manualBindItems(accounts.value, bindInputs, boundMap.value, bindDuplicates.value)
-    : manualCreateItems(manual.value, source, createGrants, duplicates.value)
-})
-
-const manualFootHint = computed(() => {
-  if (manualMode.value === 'bind_existing') {
-    return bindDuplicates.value.size
-      ? t('PreProvision.duplicate')
-      : t('PreProvision.bindReadyCount', { count: manualItems.value.length })
-  }
-  return duplicates.value.size
-    ? t('PreProvision.duplicate')
-    : t('PreProvision.createReadyCount', { count: manualItems.value.length })
-})
-
-const failedCount = computed(() => results.value.filter(item => !item.success).length)
-const resultColumns = computed(() => [
+const bindItems = computed(() => channel.value
+  ? manualBindItems(accounts.value, bindInputs, boundMap.value, bindDuplicates.value)
+  : [])
+const bindFootHint = computed(() => bindDuplicates.value.size
+  ? t('PreProvision.duplicate')
+  : t('PreProvision.bindReadyCount', { count: bindItems.value.length }))
+const bindFinished = ref(false)
+const bindResults = ref<PreProvisionBatchResult[]>([])
+const lastSubmittedBindItems = ref<PreProvisionUserItem[]>([])
+const bindFailedCount = computed(() => bindResults.value.filter(item => !item.success).length)
+const bindResultColumns = computed(() => [
   { dataIndex: 'displayName', title: t('User.index.673867-10'), ellipsis: true },
   { dataIndex: 'externalUserId', title: t('PreProvision.externalId'), ellipsis: true },
   { key: 'success', title: t('User.index.673867-14'), width: 112 },
   { key: 'detail', title: t('PreProvision.detail'), width: '40%' },
 ])
+
+// Streaming external account import state
+const importFileInput = ref<HTMLInputElement>()
+const importFile = ref<File>()
+const importing = ref(false)
+const saving = ref(false)
+const busy = computed(() => saving.value || importing.value)
+const autoCreateOrganizations = ref(false)
+const autoCreateRoles = ref(false)
+const streamProgress = ref<StreamImportEvent>()
+const streamResult = ref<StreamImportEvent>()
+const streamError = ref('')
+const disposed = new Subject<void>()
+let unmounted = false
+
+const streamPercent = computed(() => {
+  if (!streamProgress.value?.total) return 0
+  return Math.min(100, Math.round((streamProgress.value.processed / streamProgress.value.total) * 100))
+})
+
+const streamResultMessage = computed(() => {
+  const result = streamResult.value
+  if (!result) return ''
+  if (!result.errorCount) {
+    return t('PreProvision.streamImportAllSuccess', { success: result.successCount })
+  }
+  return t(result.detailFile ? 'PreProvision.streamImportPartial' : 'PreProvision.streamImportPartialNoFile', {
+    success: result.successCount,
+    failed: result.errorCount,
+  })
+})
+
+const streamFootHint = computed(() => {
+  if (importing.value && streamProgress.value) {
+    return t('PreProvision.streamImportProgress', {
+      processed: streamProgress.value.processed,
+      total: streamProgress.value.total,
+      success: streamProgress.value.successCount,
+      failed: streamProgress.value.errorCount,
+    })
+  }
+  if (streamResult.value) {
+    return t('PreProvision.summary', {
+      success: streamResult.value.successCount,
+      failed: streamResult.value.errorCount,
+    })
+  }
+  return importFile.value
+    ? t('PreProvision.streamFileSelected', { name: importFile.value.name })
+    : t('PreProvision.streamSelectFileHint')
+})
 
 // Exact lookup state
 const selected = ref<UserSyncSnapshotUser[]>([])
@@ -400,23 +529,39 @@ function resetBindInputs() {
   for (const key of Object.keys(bindInputs)) delete bindInputs[key]
 }
 
-function goConfigure(id?: string) {
-  if (saving.value) return
-  emit('close')
-  if (id) {
-    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: { id, tab: 'userSync' } })
-  } else {
-    menu.jumpPage(THIRD_PARTY_ROUTE.list, {})
+function resetStreamImport(resetOptions = true) {
+  importFile.value = undefined
+  streamProgress.value = undefined
+  streamResult.value = undefined
+  streamError.value = ''
+  if (resetOptions) {
+    autoCreateOrganizations.value = false
+    autoCreateRoles.value = false
   }
 }
 
-function close() {
-  if (!saving.value) emit('close')
+function openStreamImportView() {
+  if (busy.value) return
+  bindFinished.value = false
+  if (manualView.value === 'import') {
+    importFileInput.value?.click()
+    return
+  }
+  manualView.value = 'import'
+}
+
+function returnToBindList() {
+  if (busy.value) return
+  manualView.value = 'bind'
+  resetStreamImport()
+  if (channel.value && !accounts.value.length && !accountsLoading.value) {
+    void loadBindData()
+  }
 }
 
 async function loadBindData() {
   const source = channel.value
-  if (!source || source.userSync.enabled) return
+  if (!source) return
   const req = ++bindLoadVersion
   accountsLoading.value = true
   accountsFailed.value = false
@@ -429,11 +574,26 @@ async function loadBindData() {
     accounts.value = accountList
     boundMap.value = bindings.current
     otherBindings.value = bindings.others
+    boundLoadedChannelId.value = source.id
   } catch {
     if (req === bindLoadVersion) accountsFailed.value = true
   } finally {
     if (req === bindLoadVersion) accountsLoading.value = false
   }
+}
+
+function goConfigure(id?: string) {
+  if (busy.value) return
+  emit('close')
+  if (id) {
+    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: { id, tab: 'userSync' } })
+  } else {
+    menu.jumpPage(THIRD_PARTY_ROUTE.list, {})
+  }
+}
+
+function close() {
+  if (!busy.value) emit('close')
 }
 
 watch(channelId, () => {
@@ -444,30 +604,23 @@ watch(channelId, () => {
   importing.value = false
   keyword.value = ''
   selected.value = []
-  manual.value = [emptyUser(0)]
-  manualMode.value = 'bind_existing'
+  manualView.value = 'bind'
   resetBindInputs()
   boundMap.value = {}
   otherBindings.value = {}
-  importNotice.value = ''
-  finished.value = false
-  results.value = []
-  lastSubmittedItems.value = []
-  const source = channel.value
-  if (source && !source.userSync.enabled) {
-    Object.assign(createGrants, copyGrants(source))
+  boundLoadedChannelId.value = ''
+  bindFinished.value = false
+  bindResults.value = []
+  lastSubmittedBindItems.value = []
+  resetStreamImport()
+  entryTab.value = channel.value?.userSync.enabled ? 'exact' : 'manual'
+  if (channel.value && !channel.value.userSync.enabled) {
     void loadBindData()
-  } else {
-    createGrants.orgIdList = []
-    createGrants.roleIdList = []
   }
 })
 
-watch(manualMode, mode => {
-  importVersion++
-  importing.value = false
-  importNotice.value = ''
-  if (mode === 'bind_existing' && channel.value && !channel.value.userSync.enabled && !accounts.value.length && !accountsLoading.value) {
+watch(entryTab, tab => {
+  if (tab === 'manual' && channel.value && boundLoadedChannelId.value !== channel.value.id && !accountsLoading.value) {
     void loadBindData()
   }
 })
@@ -479,6 +632,9 @@ watch([channelId, keyword], () => {
 }, { flush: 'sync' })
 
 onBeforeUnmount(() => {
+  unmounted = true
+  disposed.next()
+  disposed.complete()
   version++
   bindLoadVersion++
   importVersion++
@@ -486,126 +642,153 @@ onBeforeUnmount(() => {
 
 async function handleDownloadTemplate(format: PreProvisionSheetFormat) {
   const source = channel.value
-  if (!source || importing.value) return
+  if (!source || busy.value) return
   try {
-    const blob = await downloadPreProvisionTemplate(source.id, format, manualMode.value)
-    const name = manualMode.value === PRE_PROVISION_MODE.create
-      ? `pre-provision-create-template.${format}`
-      : `pre-provision-bind-template.${format}`
-    downloadFile(blob, name)
+    const blob = await downloadPreProvisionTemplate(source.id, format)
+    downloadFile(blob, `third-party-accounts-template.${format}`)
   } catch {
     onlyMessage(t('PreProvision.downloadTemplateFailed'), 'error')
   }
 }
 
-function handleCreateFileChange(event: Event) {
+function handleFileInputChange(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const picked = input.files?.[0]
   input.value = ''
-  if (file) void handleImportFile(file)
-}
-
-async function handleImportFile(file: File) {
-  const source = channel.value
-  const mode = manualMode.value
-  if (!source || importing.value) return
-  if (mode === PRE_PROVISION_MODE.bindExisting && (accountsLoading.value || accountsFailed.value)) return
-  if (!/\.(xlsx|csv)$/i.test(file.name) || !file.size || file.size > MAX_IMPORT_FILE_BYTES) {
+  if (!picked) return
+  if (!/\.(xlsx|csv)$/i.test(picked.name) || !picked.size || picked.size > MAX_IMPORT_FILE_BYTES) {
     onlyMessage(t('PreProvision.invalidImportFile'), 'error')
     return
   }
+  importFile.value = picked
+  streamProgress.value = undefined
+  streamResult.value = undefined
+  streamError.value = ''
+  bindFinished.value = false
+  manualView.value = 'import'
+}
+
+function downloadStreamErrorFile() {
+  const fileUrl = streamResult.value?.detailFile
+  if (!fileUrl) return
+  const resolved = getFileDownloadUrl(fileUrl) || fileUrl
+  const pathPart = fileUrl.split('?')[0]
+  const rawName = pathPart.split('/').pop() || ''
+  const extMatch = (rawName || importFile.value?.name || '').match(/\.(xlsx|csv)$/i)
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'xlsx'
+  downloadFileByUrl(resolved, `third-party-accounts-errors.${ext}`)
+}
+
+async function startStreamImport() {
+  const source = channel.value
+  const picked = importFile.value
+  if (!source || !picked || busy.value) return
+  if (!auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd)) {
+    onlyMessage(t('PreProvision.denied'), 'error')
+    return
+  }
   const req = ++importVersion
+  let partialSuccessCount = 0
   importing.value = true
-  importNotice.value = ''
+  streamProgress.value = undefined
+  streamResult.value = undefined
+  streamError.value = ''
   try {
-    const parsed = await parsePreProvisionFile(source.id, file, mode)
-    if (req !== importVersion || channel.value?.id !== source.id || manualMode.value !== mode) return
-    if (!parsed.rows.length) {
-      onlyMessage(t('PreProvision.importEmpty'), 'warning')
-      return
+    const finalEvent = await lastValueFrom(
+      streamImportManualExternalUsers(source.id, picked, {
+        autoCreateOrganizations: autoCreateOrganizations.value,
+        autoCreateRoles: autoCreateRoles.value,
+      }).pipe(
+        takeUntil(disposed),
+        tap(event => {
+          if (req === importVersion) {
+            partialSuccessCount = Math.max(partialSuccessCount, event.successCount)
+            streamProgress.value = event
+          }
+        }),
+      ),
+    )
+    if (unmounted || req !== importVersion || channel.value?.id !== source.id) return
+    if (finalEvent.stage !== STREAM_IMPORT_STAGE.complete) {
+      throw new Error('Incomplete import stream')
     }
-    if (mode === PRE_PROVISION_MODE.bindExisting) {
-      const summary = applyParsedBindRows(parsed.rows, accounts.value, boundMap.value, bindInputs)
-      const parts = [t('PreProvision.importBindMatched', { count: summary.matched })]
-      if (summary.alreadyBound) parts.push(t('PreProvision.importAlreadyBound', { count: summary.alreadyBound }))
-      if (summary.notFound.length) {
-        const preview = summary.notFound.slice(0, ERROR_PREVIEW_LIMIT).join(t('PreProvision.listSeparator'))
-        parts.push(t('PreProvision.importNotFound', {
-          count: summary.notFound.length,
-          names: summary.notFound.length > ERROR_PREVIEW_LIMIT ? `${preview}...` : preview,
-        }))
-      }
-      importNotice.value = parts.join(t('PreProvision.semicolonSeparator'))
+    streamResult.value = finalEvent
+    if (finalEvent.successCount > 0) {
+      emit('synced', [])
+    }
+  } catch (error) {
+    if (unmounted || req !== importVersion) return
+    if (partialSuccessCount > 0) {
+      emit('synced', [])
+    }
+    if (error instanceof StreamImportServerError) {
+      streamError.value = error.message
+        || (error.status === 403 ? t('PreProvision.denied') : t('PreProvision.importParseFailed'))
     } else {
-      const maxKey = Math.max(0, ...manual.value.map(row => row.key))
-      const merged = mergeParsedCreateRows(manual.value, parsed.rows, maxKey)
-      manual.value = merged.rows
-      importNotice.value = t('PreProvision.importCreateLoaded', { count: parsed.rows.length })
+      streamError.value = t('PreProvision.importParseFailed')
     }
-  } catch {
-    if (req === importVersion) onlyMessage(t('PreProvision.importParseFailed'), 'error')
   } finally {
-    if (req === importVersion) importing.value = false
+    if (req === importVersion) {
+      importing.value = false
+      streamProgress.value = undefined
+    }
   }
 }
 
-async function submitManual() {
+async function runBindSubmission(items: PreProvisionUserItem[]) {
   const source = channel.value
-  const items = manualItems.value
   if (!source || saving.value || !items.length) return
   if (!auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd)) {
     onlyMessage(t('PreProvision.denied'), 'error')
     return
   }
   saving.value = true
-  lastSubmittedItems.value = items
   try {
     const response = await submitPreProvisionChunks(source.id, items, preProvisionExternalUsers)
+    if (unmounted) return
     const byId = new Map(response.map(item => [item.externalUserId, item]))
-    const successKeys: string[] = []
-    results.value = items.map(item => {
-      const hit = byId.get(item.externalUserId)
-      if (hit?.success) {
-        successKeys.push(userSelectionKey({ channelId: source.id, externalUserId: item.externalUserId }))
-        if (item.mode === 'bind_existing' && item.targetUserId) {
-          boundMap.value = { ...boundMap.value, [item.targetUserId]: item.externalUserId }
+    const normalized = items.map(item => byId.get(item.externalUserId) ?? {
+      externalUserId: item.externalUserId,
+      displayName: item.name || item.externalUserId,
+      success: false,
+      error: t('PreProvision.submitError'),
+    })
+    lastSubmittedBindItems.value = items
+    bindResults.value = normalized
+    const succeededKeys = normalized
+      .filter(item => item.success)
+      .map(item => userSelectionKey({ channelId: source.id, externalUserId: item.externalUserId }))
+    if (succeededKeys.length) {
+      const succeededSet = new Set(normalized.filter(item => item.success).map(item => item.externalUserId))
+      for (const item of items) {
+        if (item.targetUserId && succeededSet.has(item.externalUserId)) {
+          boundMap.value[item.targetUserId] = item.externalUserId
           delete bindInputs[item.targetUserId]
         }
       }
-      return hit ?? {
-        externalUserId: item.externalUserId,
-        displayName: item.name || item.externalUserId,
-        success: false,
-        error: t('PreProvision.submitError'),
-      }
-    })
-    if (manualMode.value === 'create' && successKeys.length) {
-      accounts.value = []
+      emit('synced', succeededKeys)
     }
-    finished.value = true
-    if (successKeys.length) emit('synced', successKeys)
+    if (normalized.every(item => item.success)) {
+      onlyMessage(t('PreProvision.summary', { success: normalized.length, failed: 0 }))
+      emit('close')
+    } else {
+      bindFinished.value = true
+    }
+  } catch {
+    if (!unmounted) onlyMessage(t('PreProvision.submitError'), 'error')
   } finally {
-    saving.value = false
+    if (!unmounted) saving.value = false
   }
 }
 
-function retryFailed() {
-  const failedIds = new Set(results.value.filter(item => !item.success).map(item => item.externalUserId))
-  if (manualMode.value === 'create') {
-    const failedRows = manual.value.filter(row => failedIds.has(row.externalUserId.trim()))
-    manual.value = failedRows.length ? failedRows : [emptyUser(0)]
-  } else {
-    const failedUserIds = new Set(
-      lastSubmittedItems.value
-        .filter(item => failedIds.has(item.externalUserId) && item.targetUserId)
-        .map(item => item.targetUserId as string),
-    )
-    for (const userId of Object.keys(bindInputs)) {
-      if (!failedUserIds.has(userId)) delete bindInputs[userId]
-    }
-  }
-  finished.value = false
-  results.value = []
+async function submitBind() {
+  await runBindSubmission(bindItems.value)
+}
+
+async function retryFailedBind() {
+  const failedIds = new Set(bindResults.value.filter(item => !item.success).map(item => item.externalUserId))
+  const retryItems = lastSubmittedBindItems.value.filter(item => failedIds.has(item.externalUserId))
+  if (retryItems.length) await runBindSubmission(retryItems)
 }
 
 async function lookup() {
@@ -660,21 +843,31 @@ async function lookup() {
   gap: var(--space-2);
 }
 
-.channel-bar__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
 .field-label {
-  color: var(--ink-1);
+  color: var(--text-color);
   font-size: var(--fs-13);
   font-weight: 500;
+  line-height: 1.4;
+}
+
+.channel-bar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .channel-select {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.channel-bar__actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
 }
 
 .channel-option-avatar,
@@ -737,10 +930,10 @@ async function lookup() {
   min-width: 0;
   padding: var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--line);
-  border-radius: var(--r-2);
+  border-radius: var(--r-3);
   background: var(--bg);
   cursor: pointer;
-  transition: background-color var(--duration-fast) ease;
+  transition: background-color var(--duration-fast) var(--ease-out);
 
   &:last-child {
     border-bottom: 0;
@@ -751,7 +944,7 @@ async function lookup() {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--ink-1);
+    outline: 2px solid var(--primary-color);
     outline-offset: -2px;
   }
 }
@@ -773,9 +966,10 @@ async function lookup() {
 
 .channel-row__name {
   min-width: 0;
-  color: var(--ink-1);
+  color: var(--text-color);
   font-size: var(--fs-14);
   font-weight: 500;
+  line-height: 1.4;
 }
 
 .channel-row__protocol {
@@ -791,6 +985,17 @@ async function lookup() {
   line-height: 1.5;
 }
 
+.entry-mode-bar {
+  display: flex;
+  align-items: center;
+}
+
+.manual-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .section-block {
   display: flex;
   flex-direction: column;
@@ -799,71 +1004,95 @@ async function lookup() {
   border-top: 1px solid var(--line);
 }
 
-.section-header,
-.mode-bar {
+.section-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-}
-
-.mode-bar__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.grants-bar {
-  display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-2);
-  background: var(--bg-hover);
-}
-
-.grants-field {
-  flex: 1 1 240px;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-
-  > :deep(.directory-field) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  :deep(.directory-field .ant-select) {
-    width: 100%;
-  }
-}
-
-.grants-field__label {
-  flex: none;
-  color: var(--text-color-secondary);
-  font-size: var(--fs-12);
-  white-space: nowrap;
 }
 
 .section-title {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--ink-1);
+  color: var(--text-color);
   font-size: var(--fs-14);
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .section-count {
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color-secondary);
+}
+
+.stream-import-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-4);
+  background: var(--bg);
+}
+
+.stream-import-card__tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.stream-import-card__filename {
+  flex: 1;
+  min-width: 120px;
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stream-import-card__templates {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.stream-import-card__rules {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.6;
+}
+
+.stream-import-card__checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.stream-import-card__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.stream-import-card__progress-text {
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+}
+
+.stream-import-card__created {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-
-  &.is-zero {
-    color: var(--text-color-disabled);
-  }
 }
 </style>

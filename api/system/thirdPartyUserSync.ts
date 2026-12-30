@@ -1,5 +1,7 @@
 import { request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
+import { createRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson'
+import { catchError, from, map, mergeMap, throwError } from 'rxjs'
 import { queryUserListNoPaging } from './user'
 
 export type UserSyncAuthType = 'reuse_sso_credentials' | 'oauth2_client_credentials' | 'bearer_token' | 'query_token' | 'header_token'
@@ -108,6 +110,7 @@ export interface ThirdPartyUserSyncChannel {
   method: 'oauth2' | 'oidc'
   logoUrl?: string
   usernamePrefix: string
+  hasDefaultPassword?: boolean
   orgIdList: string[]
   roleIdList: string[]
   userSync: ThirdPartyUserSyncConfig
@@ -125,6 +128,7 @@ export interface PreProvisionUserItem {
   targetUserId?: string
   orgIdList: string[]
   roleIdList: string[]
+  password?: string
 }
 
 export interface PreProvisionOptions {
@@ -200,17 +204,85 @@ export interface ChannelBindingsResponse {
 
 export type PreProvisionImportMode = 'bind_existing' | 'create'
 export type PreProvisionSheetFormat = 'xlsx' | 'csv'
+export type SyncListMatchState = 'none_in_list' | 'partial_in_list' | 'all_in_list'
+export type SyncListRowStatus = 'not_in_list' | 'in_list_unbound' | 'in_list_bound'
 
 export interface PreProvisionParsedRow {
   line: number
   externalUserId: string
   displayName: string
   username: string
+  organizations?: string[]
+  roles?: string[]
+  syncListStatus?: SyncListRowStatus
+  boundUserId?: string
+  boundUsername?: string
+  matchedOrgIds?: string[]
+  missingOrganizations?: string[]
+  matchedRoleIds?: string[]
+  missingRoles?: string[]
 }
 
 export interface PreProvisionParseResult {
   rows: PreProvisionParsedRow[]
   skippedEmpty: number
+  matchState?: SyncListMatchState
+  notInListCount?: number
+  inListUnboundCount?: number
+  inListBoundCount?: number
+  missingOrganizations?: string[]
+  missingRoles?: string[]
+}
+
+export interface ManualImportItem {
+  externalUserId: string
+  username?: string
+  displayName?: string
+  organizations: string[]
+  roles: string[]
+}
+
+export interface ManualImportRequest {
+  items: ManualImportItem[]
+  autoCreateOrganizations: boolean
+  autoCreateRoles: boolean
+}
+
+export interface ManualImportResult {
+  importedCount: number
+  createdOrganizations: string[]
+  createdRoles: string[]
+  rows: UserSyncSnapshotUser[]
+  resolvedOrgIdsByExternalId: Record<string, string[]>
+  resolvedRoleIdsByExternalId: Record<string, string[]>
+}
+
+export type StreamImportStage = 'progress' | 'complete'
+
+export interface StreamImportEvent {
+  stage: StreamImportStage
+  processed: number
+  total: number
+  successCount: number
+  errorCount: number
+  detailFile?: string
+  createdOrganizations?: string[]
+  createdRoles?: string[]
+}
+
+export interface StreamImportOptions {
+  autoCreateOrganizations?: boolean
+  autoCreateRoles?: boolean
+}
+
+export class StreamImportServerError extends Error {
+  readonly status?: number
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'StreamImportServerError'
+    this.status = status
+  }
 }
 
 type UserPage = { data: UserSyncExternalUser[]; total: number }
@@ -294,6 +366,15 @@ export async function unbindExternalUsers(
   })
 }
 
+export async function resetSyncedUserPasswords(
+  appId: string, externalUserIds: string[], password: string,
+): Promise<PreProvisionBatchResult[]> {
+  return post(`${snapshotsPath}/${encodeURIComponent(appId)}/_reset-password`, {
+    externalUserIds,
+    password,
+  })
+}
+
 export async function listPreProvisionChannels(options?: { hiddenError: boolean }): Promise<PreProvisionChannel[]> {
   const response: AxiosResponseRewrite<PreProvisionChannel[]> = await request.get(`${snapshotsPath}/channels`, undefined, options)
   return resultOf(response)
@@ -317,11 +398,11 @@ export async function listChannelBindings(appId: string): Promise<ChannelBinding
 export async function downloadPreProvisionTemplate(
   appId: string,
   format: PreProvisionSheetFormat,
-  mode: PreProvisionImportMode,
+  mode?: PreProvisionImportMode,
 ): Promise<Blob> {
   const blob: unknown = await request.get(
     `/user/third-party/${encodeURIComponent(appId)}/pre-provision/template.${format}`,
-    { mode },
+    mode ? { mode } : undefined,
     { hiddenError: true, responseType: 'blob' as const },
   )
   if (!(blob instanceof Blob) || !blob.size || /json|html/i.test(blob.type)) {
@@ -333,13 +414,79 @@ export async function downloadPreProvisionTemplate(
 export async function parsePreProvisionFile(
   appId: string,
   file: File,
-  mode: PreProvisionImportMode,
+  mode?: PreProvisionImportMode,
 ): Promise<PreProvisionParseResult> {
   const form = new FormData()
   form.append('file', file, file.name)
+  const query = mode ? `?mode=${encodeURIComponent(mode)}` : ''
   const response: AxiosResponseRewrite<PreProvisionParseResult> = await request.post(
-    `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_parse?mode=${encodeURIComponent(mode)}`,
+    `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_parse${query}`,
     form,
   )
   return resultOf(response)
+}
+
+export async function importManualExternalUsers(
+  appId: string,
+  payload: ManualImportRequest,
+): Promise<ManualImportResult> {
+  return post(`/user/third-party/${encodeURIComponent(appId)}/pre-provision/_import`, payload)
+}
+
+export function streamImportManualExternalUsers(
+  appId: string,
+  file: File,
+  options: StreamImportOptions = {},
+) {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  const params = new URLSearchParams({
+    autoCreateOrganizations: String(Boolean(options.autoCreateOrganizations)),
+    autoCreateRoles: String(Boolean(options.autoCreateRoles)),
+  })
+  const stream = createRuntimeNdJson()
+  stream.interceptors.request.use(config => {
+    const headers = new Headers(config.headers)
+    headers.delete('Content-Type')
+    return { ...config, headers }
+  })
+  return stream.post<StreamImportEvent | { result?: StreamImportEvent; success?: boolean; status?: number; message?: string }>(
+    `/user/third-party/${encodeURIComponent(appId)}/pre-provision/_import-stream?${params.toString()}`,
+    form,
+  ).pipe(
+    map(response => {
+      const event = 'stage' in response ? response : response.result
+      if (!('stage' in response) && (response.success === false || (response.status ?? 200) >= 400)) {
+        if (response.message?.trim()) {
+          throw new StreamImportServerError(response.message.trim(), response.status)
+        }
+        throw new StreamImportServerError('', response.status)
+      }
+      if (!event || !['progress', 'complete'].includes(event.stage)
+        || !Number.isInteger(event.total) || event.total < 1
+        || !Number.isInteger(event.processed) || event.processed < 0 || event.processed > event.total
+        || !Number.isInteger(event.successCount) || event.successCount < 0
+        || !Number.isInteger(event.errorCount) || event.errorCount < 0) {
+        throw new Error('Invalid import progress')
+      }
+      return event
+    }),
+    catchError(error => {
+      if (typeof Response !== 'undefined' && error instanceof Response) {
+        return from(error.text().catch(() => '')).pipe(
+          mergeMap(body => {
+            let serverMessage = ''
+            try {
+              const parsed = JSON.parse(body) as { message?: string }
+              serverMessage = parsed?.message?.trim() || ''
+            } catch {
+              // ignore non-JSON body
+            }
+            return throwError(() => new StreamImportServerError(serverMessage, error.status))
+          }),
+        )
+      }
+      return throwError(() => error)
+    }),
+  )
 }

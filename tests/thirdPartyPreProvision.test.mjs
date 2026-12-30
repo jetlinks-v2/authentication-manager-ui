@@ -406,17 +406,95 @@ test('mergeParsedCreateRows replaces initial blank row and appends onto existing
   assert.notEqual(second.rows[0].key, second.rows[1].key)
 })
 
-test('manual table removes email and telephone columns and manual drawer submits directly without a second drawer', () => {
+test('manual table uses VirtualTable with external 4 columns and manual drawer supports streaming external import with error download', () => {
   const tableSource = readFileSync(new URL('../views/system/User/components/UserSyncManualTable.vue', import.meta.url), 'utf8')
-  assert.ok(!tableSource.includes("key: 'email'") && !tableSource.includes("key: 'telephone'"))
+  assert.ok(tableSource.includes('VirtualTable'))
+  assert.ok(tableSource.includes('organizationsText') && tableSource.includes('rolesText') && tableSource.includes('syncListStatus'))
   const drawerSource = readFileSync(new URL('../views/system/User/Sync/ManualOrExactSyncDrawer.vue', import.meta.url), 'utf8')
-  assert.ok(drawerSource.includes('ManualBindAccountsPanel'))
-  assert.ok(drawerSource.includes('otherBindings'))
-  assert.ok(drawerSource.includes('preProvisionExternalUsers'))
+  assert.ok(drawerSource.includes('streamImportManualExternalUsers'))
   assert.ok(drawerSource.includes('downloadPreProvisionTemplate'))
-  assert.ok(drawerSource.includes('parsePreProvisionFile'))
-  const panelSource = readFileSync(new URL('../views/system/User/components/ManualBindAccountsPanel.vue', import.meta.url), 'utf8')
-  assert.ok(panelSource.includes('boundOtherSingle') && panelSource.includes('boundOtherMultiple'))
+  assert.ok(drawerSource.includes('getFileDownloadUrl') && drawerSource.includes('downloadStreamErrorFile'))
+  assert.ok(drawerSource.includes('autoCreateOrganizations') && drawerSource.includes('autoCreateRoles'))
+  assert.ok(drawerSource.includes('a-progress') && drawerSource.includes('PreProvision.downloadErrorDetailFile'))
+  const bindPanelSource = readFileSync(new URL('../views/system/User/components/ManualBindAccountsPanel.vue', import.meta.url), 'utf8')
+  assert.ok(bindPanelSource.includes('VirtualTable'))
+  assert.ok(bindPanelSource.includes(':pagination="false"') && bindPanelSource.includes('VIRTUAL_SCROLL_THRESHOLD'))
+  assert.ok(!bindPanelSource.includes('MANUAL_BIND_PAGE_SIZE'))
+  assert.ok(drawerSource.includes('VirtualTable'))
+  assert.ok(drawerSource.includes('ManualBindAccountsPanel'))
+  assert.ok(drawerSource.includes('PreProvision.manualBindGuide'))
+  assert.ok(drawerSource.includes('PreProvision.batchImportAction') && drawerSource.includes('DownOutlined'))
+  assert.ok(!drawerSource.includes('PreProvision.externalImportTitle'))
+  const syncIndexSource = readFileSync(new URL('../views/system/User/Sync/index.vue', import.meta.url), 'utf8')
+  assert.ok(syncIndexSource.includes('VirtualTable') && syncIndexSource.includes('resetSyncedUserPasswords'))
+  assert.ok(!syncIndexSource.includes('default-pwd-chip'))
+  assert.ok(syncIndexSource.includes('THIRD_PARTY_PERMISSION.userUpdate') && syncIndexSource.includes('Modal.confirm'))
+  const preAccountsSource = readFileSync(new URL('../views/system/User/components/PreProvisionAccounts.vue', import.meta.url), 'utf8')
+  assert.ok(preAccountsSource.includes('VirtualTable') && preAccountsSource.includes('PreProvision.batchGuide'))
+  assert.ok(!preAccountsSource.includes('applyToEmpty'))
+  const confirmDrawerSource = readFileSync(new URL('../views/system/User/Sync/SyncConfirmDrawer.vue', import.meta.url), 'utf8')
+  assert.ok(confirmDrawerSource.includes('VirtualTable') && confirmDrawerSource.includes('generateRandomPrefix') && confirmDrawerSource.includes('applyBatchPasswordToGroups'))
+})
+
+test('prefix toggle reuses channel prefix or random 6-char fallback without clobbering manually edited rows', () => {
+  const random = model.generateRandomPrefix(6)
+  assert.match(random, /^[a-z0-9]{6}_$/)
+  const noPrefixChannel = { ...channel, id: 'plain', name: 'Plain', usernamePrefix: '' }
+  const users = [{ ...user('u1'), username: 'alice' }, { ...user('u2', noPrefixChannel), username: 'bob' }]
+  const groups = model.syncGroups(users, [channel, noPrefixChannel], { prefixEnabled: true, fallbackPrefix: 'abc123_' })
+  assert.equal(groups[0].items[0].username, 'corp_alice')
+  assert.equal(groups[1].items[0].username, 'abc123_bob')
+
+  const edited = new Set(['plain::u2'])
+  groups[1].items[0].username = 'custom_bob'
+  model.applyPrefixToGroups(groups, users, { enabled: false, fallbackPrefix: 'abc123_', editedKeys: edited })
+  assert.equal(groups[0].items[0].username, 'alice')
+  assert.equal(groups[1].items[0].username, 'custom_bob')
+})
+
+test('applyRowGrantsToEmptyRows fills only unconfigured empty org/role fields without overwriting existing rows', () => {
+  const emptyChannel = { ...channel, orgIdList: [], roleIdList: [] }
+  const users = [user('u1', emptyChannel), user('u2', emptyChannel), user('u3', emptyChannel), user('u4', emptyChannel)]
+  const groups = model.syncGroups(users, [emptyChannel])
+  const [r1, r2, r3, r4] = groups[0].items
+  r1.orgIdList = ['org-1']
+  r1.roleIdList = ['role-1']
+  r2.orgIdList = ['org-existing']
+  r2.roleIdList = []
+  r3.orgIdList = []
+  r3.roleIdList = []
+  r4.orgIdList = ['org-4']
+  r4.roleIdList = ['role-4']
+
+  assert.equal(model.countEmptyGrantTargets(groups, 'corp::u1', r1), 2)
+  const updated = model.applyRowGrantsToEmptyRows(groups, 'corp::u1', r1)
+  assert.equal(updated, 2)
+  assert.deepEqual(r2.orgIdList, ['org-existing'])
+  assert.deepEqual(r2.roleIdList, ['role-1'])
+  assert.deepEqual(r3.orgIdList, ['org-1'])
+  assert.deepEqual(r3.roleIdList, ['role-1'])
+  assert.deepEqual(r4.orgIdList, ['org-4'])
+  assert.deepEqual(r4.roleIdList, ['role-4'])
+  assert.equal(model.countEmptyGrantTargets(groups, 'corp::u1', r1), 0)
+})
+
+test('batch password applies only to create rows and executeResetPasswordBatches chunks by 500', async () => {
+  const users = [user('u1'), { ...user('u2'), bound: true, boundUserId: 'bound-2' }]
+  const groups = model.syncGroups(users, [channel])
+  model.applyBatchPasswordToGroups(groups, 'Batch@2026')
+  assert.equal(model.toProvisionItem(groups[0].items[0]).password, 'Batch@2026')
+  assert.ok(!('password' in model.toProvisionItem(groups[0].items[1])))
+
+  const targets = Array.from({ length: 505 }, (_, i) => ({ ...user(`b-${i}`), bound: true, boundUserId: `u-${i}` }))
+  const chunkSizes = []
+  const outcome = await model.executeResetPasswordBatches(targets, async (_id, ids, pwd) => {
+    chunkSizes.push(ids.length)
+    assert.equal(pwd, 'Reset@2026')
+    return ids.map(externalUserId => ({ externalUserId, displayName: externalUserId, success: true }))
+  }, 'Reset@2026')
+  assert.deepEqual(chunkSizes, [500, 5])
+  assert.equal(outcome.succeededKeys.length, 505)
+  assert.equal(outcome.failedCount, 0)
 })
 
 test('pre-provision and unbind split batches exceeding 500 items and aggregate partial chunk results', async () => {
@@ -471,4 +549,70 @@ test('filterManageablePreProvisionAccounts excludes disabled, admin, and invalid
   assert.deepEqual(model.filterManageablePreProvisionAccounts(accounts), [
     { id: 'u-ok', username: 'alice', name: 'Alice' },
   ])
+})
+
+test('pre-provision username conflict lookup supports tenant-scoped usernames, bindability, and one-click switch', () => {
+  const accounts = [
+    { id: 'u-yb', username: 'gitee_yangbo_1@pyr7sc28', name: 'yangbo', status: 1 },
+    { id: 'u-lz', username: 'gitee_SuperCarryL@pyr7sc28', name: '刘洲', status: 1 },
+    { id: 'u-off', username: 'old_user@pyr7sc28', name: 'Old', status: 0 },
+    { id: 'u-admin', username: 'admin', name: 'Admin', status: 1 },
+    { id: 'u-plain', username: 'plain_user', name: 'Plain', status: 1 },
+  ]
+  const index = model.buildExistingAccountIndex(accounts)
+  const resolveTenant = raw => (raw.includes('@') ? raw : `${raw}@pyr7sc28`)
+
+  const tenantMatch = model.findExistingPreProvisionAccount(' gitee_yangbo_1 ', index, resolveTenant)
+  assert.deepEqual(tenantMatch, { account: accounts[0], bindable: true })
+
+  const caseInsensitiveMatch = model.findExistingPreProvisionAccount('gitee_supercarryl', index, resolveTenant)
+  assert.deepEqual(caseInsensitiveMatch, { account: accounts[1], bindable: true })
+
+  const disabledMatch = model.findExistingPreProvisionAccount('old_user', index, resolveTenant)
+  assert.deepEqual(disabledMatch, { account: accounts[2], bindable: false })
+
+  // Tenant-scoped create only conflicts with the tenant-resolved username, never an unscoped username.
+  assert.equal(model.findExistingPreProvisionAccount('plain_user', index, resolveTenant), undefined)
+  assert.equal(model.findExistingPreProvisionAccount('admin', index, resolveTenant), undefined)
+
+  const adminMatch = model.findExistingPreProvisionAccount('admin', index)
+  assert.deepEqual(adminMatch, { account: accounts[3], bindable: false })
+
+  const plainMatch = model.findExistingPreProvisionAccount('plain_user', index)
+  assert.deepEqual(plainMatch, { account: accounts[4], bindable: true })
+
+  assert.equal(model.findExistingPreProvisionAccount('brand_new', index, resolveTenant), undefined)
+  assert.equal(model.findExistingPreProvisionAccount('   ', index, resolveTenant), undefined)
+
+  const groups = model.syncGroups([user('1996259')], [channel])
+  const item = groups[0].items[0]
+  groups[0].errors.set('1996259', '平台账号已存在')
+  model.switchCreateRowToBindExisting(item, 'u-yb', groups[0].errors)
+  assert.equal(item.mode, 'bind_existing')
+  assert.equal(item.targetUserId, 'u-yb')
+  assert.equal(groups[0].errors.has('1996259'), false)
+  assert.equal(model.canSubmit(item), true)
+  assert.deepEqual(model.toProvisionItem(item), {
+    externalUserId: '1996259',
+    mode: 'bind_existing',
+    targetUserId: 'u-yb',
+    orgIdList: ['org'],
+    roleIdList: ['role'],
+  })
+
+  const preAccountsSource = readFileSync(new URL('../views/system/User/components/PreProvisionAccounts.vue', import.meta.url), 'utf8')
+  assert.match(preAccountsSource, /row\.item\.mode !== PRE_PROVISION_MODE\.updateGrants/)
+  assert.match(preAccountsSource, /findExistingPreProvisionAccount\(row\.item\.username,\s*accountIndex\.value,\s*resolveProjectValidationUsername\)/)
+  assert.match(preAccountsSource, /record\.existingMatch/)
+  assert.match(preAccountsSource, /switchRowToBindExisting/)
+  assert.match(preAccountsSource, /onUsernameInput\(record\)/)
+  assert.match(preAccountsSource, /clearRowError\(record\)/)
+  assert.match(preAccountsSource, /itemHeight:\s*116/)
+
+  for (const locale of ['zh', 'en', 'ja']) {
+    const messages = JSON.parse(readFileSync(new URL(`../locales/lang/${locale}.json`, import.meta.url), 'utf8'))
+    assert.ok(messages['PreProvision.usernameExistsHint']?.trim())
+    assert.ok(messages['PreProvision.usernameExistsUnbindableHint']?.trim())
+    assert.ok(messages['PreProvision.switchToBindExisting']?.trim())
+  }
 })

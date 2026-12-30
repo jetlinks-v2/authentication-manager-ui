@@ -59,10 +59,20 @@
           <template #extra><a-button @click="load(true)">{{ t('PreProvision.retry') }}</a-button></template>
         </a-result>
         <div v-else ref="tableArea" class="table-area">
-          <a-table :columns="columns" :data-source="page?.data || []" :row-key="userSelectionKey" :row-selection="rowSelection"
-            :pagination="false" :loading="loading" :scroll="{ x: 1474, y: Math.max(160, height - 60) }" table-layout="fixed">
+          <VirtualTable
+            ref="syncTable"
+            :columns="columns"
+            :data-source="page?.data || []"
+            :row-key="userSelectionKey"
+            :row-selection="rowSelection"
+            :pagination="false"
+            :loading="loading"
+            :scroll="{ x: 1560, y: Math.max(200, height - 60) }"
+            :virtual="{ itemHeight: 62, overscan: 6, threshold: VIRTUAL_SCROLL_THRESHOLD }"
+            table-layout="fixed"
+          >
             <template #emptyText>
-              <CloudEmpty v-if="sources.length" type="compact" :description="t('PreProvision.noMatches')" />
+              <CloudEmpty v-if="hasAnyDirectory" type="compact" :description="t('PreProvision.noMatches')" />
               <CloudEmpty v-else-if="!channels.length" type="compact" :heading="t('PreProvision.noChannels')" :description="t('PreProvision.configure')">
                 <a-button v-if="canConfigureLogin" type="primary" @click="goThirdPartyLogin">
                   {{ t('PreProvision.goConfigureChannels') }}
@@ -166,7 +176,7 @@
                     v-if="selectable(record as UserSyncSnapshotUser)"
                     size="small"
                     :has-permission="THIRD_PARTY_PERMISSION.userAdd"
-                    :disabled="refreshing || unbinding"
+                    :disabled="refreshing || unbinding || resettingPassword"
                     @click="openConfirm([record as UserSyncSnapshotUser])"
                   >
                     {{ t(record.bound ? 'PreProvision.adjustGrants' : 'PreProvision.sync') }}
@@ -177,7 +187,7 @@
                     size="small"
                     danger
                     :has-permission="THIRD_PARTY_PERMISSION.userAdd"
-                    :disabled="refreshing || unbinding"
+                    :disabled="refreshing || unbinding || resettingPassword"
                     @click="openUnbind([record as UserSyncSnapshotUser])"
                   >
                     {{ t('PreProvision.unbind') }}
@@ -186,21 +196,37 @@
                 <template v-else>-</template>
               </template>
             </template>
-          </a-table>
+          </VirtualTable>
         </div>
-        <CorePagination v-if="page?.total" :current="query.pageIndex + 1" :page-size="query.pageSize" :total="page.total" @change="paginate" />
+        <CorePagination
+          v-if="page?.total"
+          :current="query.pageIndex + 1"
+          :page-size="query.pageSize"
+          :page-size-options="SYNC_PAGE_SIZE_OPTIONS"
+          :total="page.total"
+          show-size-changer
+          @change="paginate"
+        />
         <StickyActionBar v-if="selected.length">
           <template #hint>
             <span class="selection-hint">
               {{ t('PreProvision.selection', { count: selected.length, channels: selectedChannelCount }) }}
-              <a-button size="small" @click="selected = []">{{ t('PreProvision.clear') }}</a-button>
+              <a-button type="link" @click="selected = []">{{ t('PreProvision.clear') }}</a-button>
             </span>
           </template>
           <j-permission-button
             v-if="selectedUnbindable.length"
+            :has-permission="THIRD_PARTY_PERMISSION.userUpdate"
+            :disabled="refreshing || loading || unbinding || resettingPassword"
+            @click="openResetPassword(selectedUnbindable)"
+          >
+            {{ t('PreProvision.batchResetPassword') }} ({{ selectedUnbindable.length }})
+          </j-permission-button>
+          <j-permission-button
+            v-if="selectedUnbindable.length"
             danger
             :has-permission="THIRD_PARTY_PERMISSION.userAdd"
-            :disabled="refreshing || loading || unbinding"
+            :disabled="refreshing || loading || unbinding || resettingPassword"
             @click="openUnbind(selectedUnbindable)"
           >
             {{ t('PreProvision.batchUnbind') }} ({{ selectedUnbindable.length }})
@@ -209,17 +235,24 @@
             v-if="selectedSyncable.length"
             type="primary"
             :has-permission="THIRD_PARTY_PERMISSION.userAdd"
-            :disabled="refreshing || loading || unbinding"
+            :disabled="refreshing || loading || unbinding || resettingPassword"
             @click="openConfirm(selectedSyncable)"
           >
             {{ t('PreProvision.syncToPlatform') }}
           </j-permission-button>
         </StickyActionBar>
         <ManualOrExactSyncDrawer v-if="manual" :channels="channels" @close="manual = false" @confirm="openConfirm" @synced="synced" />
-        <SyncConfirmDrawer v-if="confirmUsers.length" :channels="channels" :users="confirmUsers" @close="confirmUsers = []" @synced="synced" />
+        <SyncConfirmDrawer
+          v-if="confirmUsers.length"
+          :channels="channels"
+          :users="confirmUsers"
+          :initial-grants-by-key="confirmInitialGrants"
+          @close="closeConfirm"
+          @synced="synced"
+        />
         <a-modal
           :open="unbindTargets.length > 0"
-          :width="480"
+          :width="520"
           :title="unbindModalTitle"
           :mask-closable="false"
           :closable="!unbinding"
@@ -247,6 +280,57 @@
             </a-checkbox>
           </div>
         </a-modal>
+        <a-modal
+          :open="resetPwdTargets.length > 0"
+          :width="520"
+          :title="resetPwdModalTitle"
+          :mask-closable="false"
+          :closable="!resettingPassword"
+          :confirm-loading="resettingPassword"
+          :ok-text="t('PreProvision.resetPasswordOk')"
+          :ok-button-props="{ danger: true, disabled: !canConfirmResetPassword }"
+          :cancel-text="t('ThirdPartyLogin.cancel')"
+          @ok="promptResetPasswordConfirm"
+          @cancel="closeResetPassword"
+        >
+          <div class="unbind-modal">
+            <a-alert show-icon type="warning" :message="t('PreProvision.resetPasswordWarning')" />
+            <ul class="unbind-modal__list">
+              <li v-for="item in resetPwdTargets.slice(0, UNBIND_PREVIEW_LIMIT)" :key="userSelectionKey(item)" class="unbind-modal__item">
+                <span class="unbind-modal__name">{{ item.displayName || item.externalUserId }}</span>
+                <span class="unbind-modal__arrow">→</span>
+                <span class="unbind-modal__bound">{{ item.boundUsername || item.boundUserId }}</span>
+              </li>
+              <li v-if="resetPwdTargets.length > UNBIND_PREVIEW_LIMIT" class="unbind-modal__more">
+                {{ t('PreProvision.unbindMore', { count: resetPwdTargets.length }) }}
+              </li>
+            </ul>
+            <div class="reset-pwd-field">
+              <span class="reset-pwd-field__label">{{ t('PreProvision.newPassword') }}</span>
+              <a-input-password
+                v-model:value="resetPwdValue"
+                :maxlength="64"
+                :disabled="resettingPassword"
+                :status="resetPwdError ? 'error' : undefined"
+                :placeholder="t('PreProvision.newPasswordPlaceholder')"
+                autocomplete="new-password"
+              />
+              <div v-if="resetPwdError" class="reset-pwd-field__error">{{ resetPwdError }}</div>
+            </div>
+            <div class="reset-pwd-field">
+              <span class="reset-pwd-field__label">{{ t('PreProvision.confirmNewPassword') }}</span>
+              <a-input-password
+                v-model:value="resetPwdConfirm"
+                :maxlength="64"
+                :disabled="resettingPassword"
+                :status="resetPwdConfirmError ? 'error' : undefined"
+                :placeholder="t('PreProvision.confirmNewPasswordPlaceholder')"
+                autocomplete="new-password"
+              />
+              <div v-if="resetPwdConfirmError" class="reset-pwd-field__error">{{ resetPwdConfirmError }}</div>
+            </div>
+          </div>
+        </a-modal>
       </section>
     </FullPage>
   </j-page-container>
@@ -256,12 +340,13 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
-import type { TableColumnsType } from 'ant-design-vue'
+import { Modal, type TableColumnsType } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { StatusTag } from '@jetlinks-web-core/components'
+import { StatusTag, VirtualTable } from '@jetlinks-web-core/components'
 import { onlyMessage } from '@jetlinks-web-core/utils'
+import { passwordRegEx } from '@jetlinks-web-core/utils/validate'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import type { ConditionFieldSchema, ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
@@ -270,19 +355,23 @@ import { collectTerms } from '@authentication-manager-ui/views/system/conditionF
 import {
   DEFAULT_LIST_PAGE_SIZE,
   ERROR_PREVIEW_LIMIT,
+  SYNC_BINDING_STATUS,
+  SYNC_PAGE_SIZE_OPTIONS,
   THIRD_PARTY_PERMISSION,
   THIRD_PARTY_ROUTE,
   UNBIND_PREVIEW_LIMIT,
   USER_STATUS,
   USER_SYNC_QUERY_MODE,
+  VIRTUAL_SCROLL_THRESHOLD,
 } from '../../ThirdPartyLogin/constants'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
 import {
-  listPreProvisionChannels, queryUserSyncSnapshots, refreshUserSyncSnapshots, unbindExternalUsers,
+  listPreProvisionChannels, queryUserSyncSnapshots, refreshUserSyncSnapshots, resetSyncedUserPasswords, unbindExternalUsers,
   type UserSyncSnapshotPage, type UserSyncSnapshotQuery, type UserSyncSnapshotUser, type PreProvisionChannel,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import {
-  canSelectForBatch, executeUnbindBatches, externalRoleNames, selectable, unbindable, updateBatchSelection, userSelectionKey,
+  canSelectForBatch, executeResetPasswordBatches, executeUnbindBatches, externalRoleNames, selectable,
+  toggleBatchSelectionPage, toggleBatchSelectionRow, unbindable, userSelectionKey, type Grants,
 } from '../preProvision'
 import ManualOrExactSyncDrawer from './ManualOrExactSyncDrawer.vue'
 import SyncConfirmDrawer from './SyncConfirmDrawer.vue'
@@ -292,6 +381,7 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const menu = useMenuStore()
 const permitted = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd))
+const canResetPassword = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.userUpdate))
 const canConfigureLogin = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.save))
 const back = () => menu.jumpPage(THIRD_PARTY_ROUTE.user, {})
 const goThirdPartyLogin = () => menu.jumpPage(THIRD_PARTY_ROUTE.list, {})
@@ -366,10 +456,18 @@ async function loadBoundUserDetail(userId?: string, force = false) {
 
 const channels = shallowRef<PreProvisionChannel[]>([])
 const sources = computed(() => channels.value.filter(({ userSync }) => userSync.enabled && userSync.queryMode === USER_SYNC_QUERY_MODE.listAndSearch))
-const query = reactive<UserSyncSnapshotQuery>({ syncStatus: 'all', pageIndex: 0, pageSize: DEFAULT_LIST_PAGE_SIZE })
-const filterTerms = ref<ConditionTerm[]>([])
 const page = shallowRef<UserSyncSnapshotPage>()
-const sourceKey = computed(() => sources.value.map(source => `${source.id}:${source.name}`).join('\n'))
+const visibleChannels = computed(() => {
+  const statusIds = new Set((page.value?.channelStatuses ?? []).map(item => item.channelId))
+  return channels.value.filter(channel =>
+    (channel.userSync.enabled && channel.userSync.queryMode === USER_SYNC_QUERY_MODE.listAndSearch) || statusIds.has(channel.id),
+  )
+})
+const hasAnyDirectory = computed(() => visibleChannels.value.length > 0 || (page.value?.total ?? 0) > 0)
+
+const query = reactive<UserSyncSnapshotQuery>({ syncStatus: SYNC_BINDING_STATUS.all, pageIndex: 0, pageSize: DEFAULT_LIST_PAGE_SIZE })
+const filterTerms = ref<ConditionTerm[]>([])
+const sourceKey = computed(() => visibleChannels.value.map(source => `${source.id}:${source.name}`).join('\n'))
 const groupKey = computed(() => (page.value?.groups ?? []).map(group => `${group.id}:${group.displayName}`).join('\n'))
 const roleKey = computed(() => (page.value?.roles ?? []).map(role => `${role.id}:${role.displayName}`).join('\n'))
 const filterFields = computed<ConditionFieldSchema[]>(() => {
@@ -388,7 +486,7 @@ const filterFields = computed<ConditionFieldSchema[]>(() => {
         type: 'select',
         defaultTermType: 'eq',
         termTypeOptions: ['eq'],
-        options: () => Promise.resolve(sources.value.map(source => ({ label: source.name, value: source.id }))),
+        options: () => Promise.resolve(visibleChannels.value.map(source => ({ label: source.name, value: source.id }))),
       },
     })
   }
@@ -419,10 +517,11 @@ const filterFields = computed<ConditionFieldSchema[]>(() => {
   return fields
 })
 const lastRefresh = computed(() => page.value?.lastSyncedAt ? dayjs(page.value.lastSyncedAt).format('YYYY-MM-DD HH:mm:ss') : '—')
-const statusOptions = computed(() => (['all', 'unbound', 'bound'] as const).map(value => ({
+const statusOptions = computed(() => ([SYNC_BINDING_STATUS.all, SYNC_BINDING_STATUS.unbound, SYNC_BINDING_STATUS.bound] as const).map(value => ({
   value, payload: { label: t(`PreProvision.${value}`), count: page.value?.counts[value] },
 })))
 const tableArea = ref<HTMLElement>()
+const syncTable = ref<{ scrollTo?: (offset: number) => void }>()
 const { height } = useElementSize(tableArea)
 const columns = computed<TableColumnsType<UserSyncSnapshotUser>>(() => [
   { key: 'user', title: t('PreProvision.user'), fixed: 'left', width: 250 },
@@ -432,7 +531,7 @@ const columns = computed<TableColumnsType<UserSyncSnapshotUser>>(() => [
   { key: 'role', className: 'external-role', title: t('PreProvision.externalRole'), ellipsis: true, width: 130 },
   { key: 'contact', title: t('PreProvision.contact'), width: 180 },
   { key: 'status', title: t('PreProvision.syncStatus'), width: 200 },
-  { key: 'action', title: t('PreProvision.action'), fixed: 'right', width: 176 },
+  { key: 'action', title: t('PreProvision.action'), fixed: 'right', width: 184 },
 ])
 const identity = (username: string, employeeNumber: string) => [username, employeeNumber].filter(Boolean).join(' · ')
 const selected = shallowRef<UserSyncSnapshotUser[]>([])
@@ -441,18 +540,55 @@ const selectedUnbindable = computed(() => selected.value.filter(unbindable))
 const selectedChannelCount = computed(() => new Set(selected.value.map(user => user.channelId)).size)
 const manual = ref(false)
 const confirmUsers = shallowRef<UserSyncSnapshotUser[]>([])
+const confirmInitialGrants = shallowRef<Record<string, Grants> | undefined>()
 const unbindTargets = shallowRef<UserSyncSnapshotUser[]>([])
 const unbindDisableUser = ref(false)
 const unbinding = ref(false)
 const unbindModalTitle = computed(() => unbindTargets.value.length === 1
   ? t('PreProvision.unbindConfirmTitle', { name: unbindTargets.value[0].displayName || unbindTargets.value[0].externalUserId })
   : t('PreProvision.unbindConfirmBatchTitle', { count: unbindTargets.value.length }))
+
+const resetPwdTargets = shallowRef<UserSyncSnapshotUser[]>([])
+const resetPwdValue = ref('')
+const resetPwdConfirm = ref('')
+const resettingPassword = ref(false)
+const resetPwdConfirming = ref(false)
+const resetPwdModalTitle = computed(() => resetPwdTargets.value.length === 1
+  ? t('PreProvision.resetPasswordTitle', { name: resetPwdTargets.value[0].displayName || resetPwdTargets.value[0].externalUserId })
+  : t('PreProvision.resetPasswordBatchTitle', { count: resetPwdTargets.value.length }))
+const resetPwdError = computed(() => {
+  const value = resetPwdValue.value
+  if (!value) return ''
+  if (value.length < 8) return t('components.EditForm.949962-88')
+  if (value.length > 64) return t('components.EditForm.949962-2')
+  return passwordRegEx(value) ? '' : t('components.EditForm.949962-89')
+})
+const resetPwdConfirmError = computed(() => {
+  if (!resetPwdConfirm.value) return ''
+  return resetPwdConfirm.value === resetPwdValue.value ? '' : t('PreProvision.passwordMismatch')
+})
+const canConfirmResetPassword = computed(() => Boolean(
+  canResetPassword.value
+  && resetPwdValue.value
+  && resetPwdConfirm.value
+  && !resetPwdError.value
+  && !resetPwdConfirmError.value
+  && !resettingPassword.value,
+))
+
 const rowSelection = computed(() => ({
-  fixed: true, columnWidth: 52, preserveSelectedRowKeys: true,
+  fixed: true,
+  columnWidth: 52,
+  preserveSelectedRowKeys: true,
   selectedRowKeys: selected.value.map(userSelectionKey),
-  getCheckboxProps: (user: UserSyncSnapshotUser) => ({ disabled: !canSelectForBatch(user) || refreshing.value || unbinding.value }),
-  onChange(keys: (number | string)[]) {
-    selected.value = updateBatchSelection(selected.value, page.value?.data ?? [], keys)
+  getCheckboxProps: (user: UserSyncSnapshotUser) => ({
+    disabled: !canSelectForBatch(user) || refreshing.value || unbinding.value || resettingPassword.value,
+  }),
+  onSelect(record: UserSyncSnapshotUser, checked: boolean) {
+    selected.value = toggleBatchSelectionRow(selected.value, record, checked)
+  },
+  onSelectAll(checked: boolean) {
+    selected.value = toggleBatchSelectionPage(selected.value, page.value?.data ?? [], checked)
   },
 }))
 
@@ -461,9 +597,23 @@ const refreshing = ref(false)
 const loadError = ref('')
 const active = ref(true)
 let revision = 0
+let resetPwdConfirmModal: { destroy: () => void } | null = null
+
+function destroyResetPwdConfirmModal() {
+  resetPwdConfirmModal?.destroy()
+  resetPwdConfirmModal = null
+  resetPwdConfirming.value = false
+}
+
 onActivated(() => { active.value = true })
-onDeactivated(() => { active.value = false })
-onBeforeUnmount(() => { revision++ })
+onDeactivated(() => {
+  active.value = false
+  destroyResetPwdConfirmModal()
+})
+onBeforeUnmount(() => {
+  revision++
+  destroyResetPwdConfirmModal()
+})
 function stripFilterColumns(columns: string[]) {
   if (!filterTerms.value.length) return
   const drop = new Set(columns)
@@ -475,16 +625,23 @@ watch([active, permitted], ([visible, allowed]) => {
   revision++
   selected.value = []
   confirmUsers.value = []
+  confirmInitialGrants.value = undefined
   unbindTargets.value = []
   unbindDisableUser.value = false
   unbinding.value = false
+  destroyResetPwdConfirmModal()
+  resetPwdTargets.value = []
+  resetPwdValue.value = ''
+  resetPwdConfirm.value = ''
+  resettingPassword.value = false
+  resetPwdConfirming.value = false
   manual.value = false
   clearBoundUserCache()
   page.value = undefined
   channels.value = []
   filterTerms.value = []
   query.keyword = query.channelId = query.groupId = query.roleId = undefined
-  query.syncStatus = 'all'
+  query.syncStatus = SYNC_BINDING_STATUS.all
   query.pageIndex = 0
   refreshing.value = false
   if (visible && allowed) void load(true)
@@ -500,7 +657,7 @@ async function load(initialize = false) {
       const result = await listPreProvisionChannels()
       if (request !== revision) return
       channels.value = result
-      if (query.channelId && !sources.value.some(source => source.id === query.channelId)) {
+      if (query.channelId && !channels.value.some(source => source.id === query.channelId)) {
         query.channelId = query.groupId = query.roleId = undefined
         stripFilterColumns(['channelId', 'groupId', 'roleId'])
       }
@@ -522,7 +679,7 @@ async function load(initialize = false) {
     }
     if (query.pageIndex && query.pageIndex * query.pageSize >= result.total) return firstPage()
     page.value = result
-    tableArea.value?.scrollTo(0, 0)
+    syncTable.value?.scrollTo?.(0)
   } catch {
     if (request !== revision) return
     page.value = undefined
@@ -537,7 +694,7 @@ function firstPage() {
   void load()
 }
 function setStatus(value: string | number) {
-  if (value !== 'bound' && value !== 'unbound' && value !== 'all') return
+  if (value !== SYNC_BINDING_STATUS.bound && value !== SYNC_BINDING_STATUS.unbound && value !== SYNC_BINDING_STATUS.all) return
   query.syncStatus = value
   firstPage()
 }
@@ -583,21 +740,28 @@ async function refresh() {
     query.pageIndex = 0
     page.value = result
     loadError.value = ''
-    tableArea.value?.scrollTo(0, 0)
+    syncTable.value?.scrollTo?.(0)
   } catch {
     if (request === revision) loadError.value = t('PreProvision.queryError')
   } finally {
     if (request === revision) refreshing.value = false
   }
 }
-function openConfirm(users: UserSyncSnapshotUser[]) {
+function openConfirm(users: UserSyncSnapshotUser[], initialGrants?: Record<string, Grants>) {
   if (!permitted.value) return
   manual.value = false
+  confirmInitialGrants.value = initialGrants
   confirmUsers.value = users
 }
+function closeConfirm() {
+  confirmUsers.value = []
+  confirmInitialGrants.value = undefined
+}
 function synced(keys: string[]) {
-  const success = new Set(keys)
-  selected.value = selected.value.filter(user => !success.has(userSelectionKey(user)))
+  if (keys.length) {
+    const success = new Set(keys)
+    selected.value = selected.value.filter(user => !success.has(userSelectionKey(user)))
+  }
   clearBoundUserCache()
   void load()
 }
@@ -647,6 +811,83 @@ async function confirmUnbind() {
     if (req === revision) unbinding.value = false
   }
 }
+
+function openResetPassword(users: UserSyncSnapshotUser[]) {
+  if (!canResetPassword.value) {
+    onlyMessage(t('PreProvision.resetPasswordDenied'), 'error')
+    return
+  }
+  if (!permitted.value || resettingPassword.value) return
+  const targets = users.filter(unbindable)
+  if (!targets.length) return
+  resetPwdTargets.value = targets
+  resetPwdValue.value = ''
+  resetPwdConfirm.value = ''
+}
+function closeResetPassword() {
+  if (!resettingPassword.value) {
+    destroyResetPwdConfirmModal()
+    resetPwdTargets.value = []
+    resetPwdValue.value = ''
+    resetPwdConfirm.value = ''
+  }
+}
+function promptResetPasswordConfirm() {
+  if (!canResetPassword.value) {
+    onlyMessage(t('PreProvision.resetPasswordDenied'), 'error')
+    return
+  }
+  if (!permitted.value || !canConfirmResetPassword.value || !resetPwdTargets.value.length || resetPwdConfirming.value) return
+  destroyResetPwdConfirmModal()
+  resetPwdConfirming.value = true
+  resetPwdConfirmModal = Modal.confirm({
+    title: t('PreProvision.resetPasswordSecondConfirmTitle', { count: resetPwdTargets.value.length }),
+    content: t('PreProvision.resetPasswordSecondConfirmContent', { count: resetPwdTargets.value.length }),
+    okText: t('PreProvision.resetPasswordOk'),
+    okType: 'danger',
+    cancelText: t('ThirdPartyLogin.cancel'),
+    onOk: () => {
+      resetPwdConfirmModal = null
+      return confirmResetPassword().finally(() => { resetPwdConfirming.value = false })
+    },
+    onCancel: () => {
+      resetPwdConfirmModal = null
+      resetPwdConfirming.value = false
+    },
+  })
+}
+async function confirmResetPassword() {
+  if (!canResetPassword.value || !permitted.value || !canConfirmResetPassword.value || !resetPwdTargets.value.length) return
+  const req = revision
+  const targets = [...resetPwdTargets.value]
+  const password = resetPwdValue.value
+  resettingPassword.value = true
+  try {
+    const outcome = await executeResetPasswordBatches(
+      targets,
+      resetSyncedUserPasswords,
+      password,
+      () => req !== revision || !active.value,
+    )
+    if (!outcome || req !== revision || !active.value) return
+    const { succeededKeys, failedCount, errors } = outcome
+    const detail = errors.length
+      ? `${t('PreProvision.colonSeparator')}${errors.slice(0, ERROR_PREVIEW_LIMIT).join(t('PreProvision.semicolonSeparator'))}`
+      : ''
+    if (succeededKeys.length && !failedCount) {
+      onlyMessage(t('PreProvision.resetPasswordSuccess', { count: succeededKeys.length }))
+    } else if (succeededKeys.length && failedCount) {
+      onlyMessage(`${t('PreProvision.resetPasswordPartial', { success: succeededKeys.length, failed: failedCount })}${detail}`, 'warning')
+    } else {
+      onlyMessage(`${t('PreProvision.resetPasswordFailed')}${detail}`, 'error')
+    }
+    resetPwdTargets.value = []
+    resetPwdValue.value = ''
+    resetPwdConfirm.value = ''
+  } finally {
+    if (req === revision) resettingPassword.value = false
+  }
+}
 </script>
 
 <style scoped lang="less">
@@ -692,6 +933,11 @@ async function confirmUnbind() {
   width: 100%;
   flex: none;
 }
+.table-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
 .source-cell { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .source-avatar {
   width: 2rem;
@@ -702,7 +948,7 @@ async function confirmUnbind() {
   justify-content: center;
   border-radius: var(--r-2);
   border: 1px solid var(--line);
-  background: var(--bg-hover);
+  background: var(--bg);
   overflow: hidden;
 
   img {
@@ -720,11 +966,12 @@ async function confirmUnbind() {
   border: 0;
   background: transparent;
   font-size: var(--fs-12);
-  color: var(--ink-1);
+  color: var(--text-color);
   text-align: left;
   cursor: pointer;
 
   &:hover {
+    color: var(--primary-color);
     text-decoration: underline;
   }
 }
@@ -798,32 +1045,37 @@ async function confirmUnbind() {
 .unbind-modal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 .unbind-modal__desc {
   margin: 0;
   color: var(--text-color-secondary);
   font-size: var(--fs-13);
-  line-height: 1.6;
+  line-height: 1.5;
 }
 .unbind-modal__list {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   list-style: none;
-  border-radius: var(--r-2);
   border: 1px solid var(--line);
+  border-radius: var(--r-4);
+  background: var(--bg);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .unbind-modal__item {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--fs-12);
+  font-size: var(--fs-13);
+  line-height: 1.5;
 }
 .unbind-modal__name {
-  color: var(--ink-1);
+  color: var(--text-color);
   font-weight: 500;
 }
 .unbind-modal__arrow {
@@ -832,11 +1084,32 @@ async function confirmUnbind() {
 .unbind-modal__bound {
   color: var(--text-color-secondary);
   font-family: var(--font-mono);
+  font-size: var(--fs-12);
 }
 .unbind-modal__more {
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
+  line-height: 1.5;
 }
-.truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table-area { flex: 1 1 0; min-height: 14rem; overflow: auto; }
+.reset-pwd-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.reset-pwd-field__label {
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.reset-pwd-field__error {
+  color: var(--danger);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 </style>

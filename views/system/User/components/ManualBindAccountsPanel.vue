@@ -12,42 +12,7 @@
       <a-checkbox v-model:checked="onlyUnbound" class="bind-toolbar__check">
         {{ t('PreProvision.onlyUnbound') }}
       </a-checkbox>
-      <div class="bind-toolbar__actions">
-        <a-dropdown :disabled="importing">
-          <a-button size="small" :disabled="importing">
-            <template #icon><AIcon type="DownloadOutlined" /></template>
-            {{ t('PreProvision.downloadTemplate') }}
-          </a-button>
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="xlsx" @click="emit('downloadTemplate', 'xlsx')">Excel (.xlsx)</a-menu-item>
-              <a-menu-item key="csv" @click="emit('downloadTemplate', 'csv')">CSV (.csv)</a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown>
-        <a-button size="small" :loading="importing" :disabled="loading || loadFailed" @click="fileInput?.click()">
-          <template #icon><AIcon type="UploadOutlined" /></template>
-          {{ t('PreProvision.excelImport') }}
-        </a-button>
-        <input
-          ref="fileInput"
-          hidden
-          type="file"
-          accept=".xlsx,.csv"
-          :disabled="importing"
-          @change="handleFileChange"
-        />
-      </div>
     </div>
-
-    <a-alert
-      v-if="importNotice"
-      show-icon
-      closable
-      type="info"
-      :message="importNotice"
-      @close="emit('clearImportNotice')"
-    />
 
     <a-alert v-if="loadFailed" show-icon type="error" :message="t('PreProvision.loadAccountsFailed')">
       <template #action>
@@ -55,15 +20,19 @@
       </template>
     </a-alert>
 
-    <a-table
+    <VirtualTable
       v-else
+      ref="bindTable"
       class="bind-table"
       size="small"
       row-key="id"
+      table-layout="fixed"
       :loading="loading"
       :columns="columns"
       :data-source="filteredAccounts"
-      :pagination="pagination"
+      :pagination="false"
+      :scroll="{ y: 420 }"
+      :virtual="{ itemHeight: 64, overscan: 6, threshold: VIRTUAL_SCROLL_THRESHOLD }"
     >
       <template #emptyText>
         <CloudEmpty type="compact" :description="t('PreProvision.noPlatformAccounts')" />
@@ -115,18 +84,18 @@
           </div>
         </template>
       </template>
-    </a-table>
+    </VirtualTable>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { StatusTag } from '@jetlinks-web-core/components'
+import { StatusTag, VirtualTable } from '@jetlinks-web-core/components'
 import type {
-  OtherChannelBinding, PreProvisionAccount, PreProvisionSheetFormat,
+  OtherChannelBinding, PreProvisionAccount,
 } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
-import { MANUAL_BIND_PAGE_SIZE } from '../../ThirdPartyLogin/constants'
+import { VIRTUAL_SCROLL_THRESHOLD } from '../../ThirdPartyLogin/constants'
 
 defineOptions({ name: 'ManualBindAccountsPanel' })
 
@@ -138,21 +107,16 @@ const props = defineProps<{
   duplicates: Set<string>
   loading: boolean
   loadFailed: boolean
-  importing: boolean
-  importNotice: string
 }>()
 
 const emit = defineEmits<{
   retryLoad: []
-  downloadTemplate: [format: PreProvisionSheetFormat]
-  importFile: [file: File]
-  clearImportNotice: []
 }>()
 
 const { t } = useI18n()
+const bindTable = ref<{ scrollTo?: (offset: number) => void }>()
 const keyword = ref('')
 const onlyUnbound = ref(false)
-const fileInput = ref<HTMLInputElement>()
 
 const columns = computed(() => [
   { key: 'account', title: t('PreProvision.platformAccountCol'), width: 200 },
@@ -160,33 +124,32 @@ const columns = computed(() => [
   { key: 'externalUserId', title: t('PreProvision.externalId') },
 ])
 
+const sortedAccounts = computed(() =>
+  [...props.accounts].sort((left, right) => {
+    const leftBound = Boolean(props.boundMap[left.id])
+    const rightBound = Boolean(props.boundMap[right.id])
+    if (leftBound !== rightBound) return leftBound ? 1 : -1
+    return (left.username || '').localeCompare(right.username || '')
+  }),
+)
+
 const filteredAccounts = computed(() => {
   const term = keyword.value.trim().toLowerCase()
-  return props.accounts
-    .filter(account => {
-      if (onlyUnbound.value && props.boundMap[account.id]) return false
-      if (!term) return true
-      const boundId = props.boundMap[account.id] || ''
-      const inputId = props.inputs[account.id] || ''
-      const otherText = (props.otherBindings[account.id] ?? [])
-        .flatMap(item => [item.channelName, item.externalUserId])
-      return [account.name, account.username, boundId, inputId, ...otherText]
-        .some(value => value?.toLowerCase().includes(term))
-    })
-    .sort((left, right) => {
-      const leftBound = Boolean(props.boundMap[left.id])
-      const rightBound = Boolean(props.boundMap[right.id])
-      if (leftBound !== rightBound) return leftBound ? 1 : -1
-      return (left.username || '').localeCompare(right.username || '')
-    })
+  return sortedAccounts.value.filter(account => {
+    if (onlyUnbound.value && props.boundMap[account.id]) return false
+    if (!term) return true
+    const boundId = props.boundMap[account.id] || ''
+    const inputId = props.inputs[account.id] || ''
+    const otherText = (props.otherBindings[account.id] ?? [])
+      .flatMap(item => [item.channelName, item.externalUserId])
+    return [account.name, account.username, boundId, inputId, ...otherText]
+      .some(value => value?.toLowerCase().includes(term))
+  })
 })
 
-const pagination = computed(() => ({
-  pageSize: MANUAL_BIND_PAGE_SIZE,
-  size: 'small' as const,
-  hideOnSinglePage: true,
-  showSizeChanger: false,
-}))
+watch([keyword, onlyUnbound], () => {
+  bindTable.value?.scrollTo?.(0)
+})
 
 function otherChannelSummary(userId: string) {
   const list = props.otherBindings[userId] ?? []
@@ -197,13 +160,6 @@ function otherChannelSummary(userId: string) {
 function isDuplicate(userId: string) {
   const value = props.inputs[userId]?.trim()
   return Boolean(value && props.duplicates.has(value))
-}
-
-function handleFileChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) emit('importFile', file)
 }
 </script>
 
@@ -218,7 +174,7 @@ function handleFileChange(event: Event) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .bind-toolbar__search {
@@ -231,13 +187,6 @@ function handleFileChange(event: Event) {
   margin-inline-start: 0;
 }
 
-.bind-toolbar__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: auto;
-}
-
 .account-meta {
   display: flex;
   flex-direction: column;
@@ -246,15 +195,17 @@ function handleFileChange(event: Event) {
 }
 
 .account-meta__name {
-  color: var(--ink-1);
-  font-size: var(--fs-13);
+  color: var(--text-color);
+  font-size: var(--fs-14);
   font-weight: 500;
+  line-height: 1.4;
 }
 
 .account-meta__username {
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
   font-family: var(--font-mono);
+  line-height: 1.5;
 }
 
 .status-cell {
@@ -267,9 +218,10 @@ function handleFileChange(event: Event) {
 .other-channel-tag {
   display: inline-block;
   max-width: 100%;
-  padding: 1px var(--space-1);
-  border-radius: var(--r-1);
-  background: var(--bg-hover);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg);
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
   line-height: 18px;
@@ -301,7 +253,7 @@ function handleFileChange(event: Event) {
 }
 
 .other-channel-item__name {
-  color: var(--ink-1);
+  color: var(--text-color);
   font-size: var(--fs-12);
   font-weight: 500;
   line-height: 1.4;

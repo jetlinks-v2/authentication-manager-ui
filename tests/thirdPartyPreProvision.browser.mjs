@@ -14,6 +14,7 @@ const fixtures = {
     export {
       preProvisionExternalUsers, inspectUserSyncEndpoint, unbindExternalUsers,
       listChannelBindings, downloadPreProvisionTemplate, parsePreProvisionFile,
+      streamImportManualExternalUsers, StreamImportServerError,
     } from './api/system/thirdPartyUserSync'
     import * as mock from './tests/mocks/thirdPartyUserSync.mock'
     import * as api from './api/system/thirdPartyUserSync'
@@ -58,7 +59,7 @@ const fixtures = {
   '@jetlinks-web-core/store/menu': `export const useMenuStore = () => ({
     jumpPage: (name, options) => window.router.push({name, ...options}),
   })`,
-  '@jetlinks-web-core/api/comm': `export const getFileReadUrl = value => value, fileUpload = async () => { throw Error('offline') }`,
+  '@jetlinks-web-core/api/comm': `export const getFileReadUrl = value => value, getFileDownloadUrl = value => value, fileUpload = async () => { throw Error('offline') }`,
   '@jetlinks-web-core/utils/project-runtime': `export const createCurrentRuntimeHref = path => path`,
   '@jetlinks-web-core/components/ConditionFilter': `export default () => null`,
   '@jetlinks-web-core/locales': `import { createI18n } from 'vue-i18n'; import zh from './locales/lang/zh.json';
