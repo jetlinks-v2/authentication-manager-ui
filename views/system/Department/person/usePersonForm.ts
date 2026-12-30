@@ -154,26 +154,42 @@ export function usePersonForm(
 
   async function confirm() {
     if (!form.value || saving.value) return
+    saving.value = true
     try {
       await form.value.validate()
     } catch {
+      saving.value = false
       return
     }
-    await submit()
+    await submitLocked()
   }
 
   async function submit() {
-    if (saving.value || disposed || !auth.hasPermission(personPermissions.save) || (!person && !draft.organizationIds.length)) return
+    if (saving.value) return
+    saving.value = true
+    await submitLocked()
+  }
+
+  async function submitLocked() {
+    if (disposed || !auth.hasPermission(personPermissions.save) || (!person && !draft.organizationIds.length)) {
+      saving.value = false
+      return
+    }
     if (loadingPositions.value || (positionLoadFailed.value &&
-      (!person || initialOrgIds.some(id => !draft.organizationIds.includes(id))))) return
-    if (accountMode.value === 'new' && (!canCreateAccount.value || !account.username.trim() || !account.password)) return
+      (!person || initialOrgIds.some(id => !draft.organizationIds.includes(id))))) {
+      saving.value = false
+      return
+    }
+    if (accountMode.value === 'new' && (!canCreateAccount.value || !account.username.trim() || !account.password)) {
+      saving.value = false
+      return
+    }
     const data = {
       name: trim(draft.name),
       telephone: trim(draft.telephone),
       email: trim(draft.email),
       description: person?.description ?? trim(draft.description),
     }
-    saving.value = true
     saveError.value = undefined
     try {
       const positionIds = [...draft.positionIds]

@@ -1,131 +1,136 @@
 <template>
-
   <DefineEmptyCreate>
     <j-permission-button
-        class="ownership-primary"
-        :hasPermission="`${permission}:assert`"
-        type="primary"
-        shape="round"
-        :disabled="!organizationIds?.length"
-        @click="requestAssignment(orgId => table.clickAdd('handle', orgId))"
+      class="ownership-primary"
+      :has-permission="`${permission}:assert`"
+      type="primary"
+      :disabled="!organizationIds?.length"
+      @click="requestAssignment((orgId) => table.clickAdd('handle', orgId))"
     >
-        <AIcon type="PlusOutlined"/>
-        {{ $t('Department.organization.allocateDevice') }}
+      <template #icon><AIcon type="PlusOutlined" /></template>
+      {{ $t('Department.organization.allocateDevice') }}
     </j-permission-button>
   </DefineEmptyCreate>
-  <div v-bind="$attrs" class="product-container">
-      <a-alert v-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
-        <template #action><a-button @click="tableRef?.reload()">{{ $t('Department.person.retry') }}</a-button></template>
+
+  <div v-bind="$attrs" class="ownership-table-page">
+    <div class="ownership-table-page__toolbar">
+      <ResponsiveToolbar>
+        <template #leading>
+          <div class="ownership-table-page__leading">
+            <slot name="categories" />
+            <OwnershipSegments
+              v-model:value="status"
+              :label="$t('Department.organization.assignmentStatus')"
+              :options="statuses"
+            />
+          </div>
+        </template>
+
+        <template #search>
+          <ConditionFilter
+            ref="searchRef"
+            class="ownership-table-page__search"
+            :columns="displayColumns"
+            :placeholder="$t('Department.organization.deviceSearch')"
+            target="category-device"
+            no-margin
+            @change="updateSearch"
+          />
+        </template>
+
+        <template #actions>
+          <div class="ownership-table-page__actions">
+            <EmptyCreateButton />
+            <a-dropdown :trigger="['click']" placement="bottomRight">
+              <a-button>
+                {{ $t('Department.organization.batch') }}
+                <AIcon type="DownOutlined" />
+              </a-button>
+              <template #overlay>
+                <a-menu @click="handleBatchMenuClick">
+                  <a-menu-item key="unbind" :disabled="!canBind || status !== 'assigned' || !batchOwner">
+                    <AIcon type="DisconnectOutlined" /> {{ $t('device.index.988419-3') }}
+                  </a-menu-item>
+                  <a-menu-item key="edit" :disabled="!canAssert || status !== 'assigned' || !batchOwner">
+                    <AIcon type="EditOutlined" /> {{ $t('device.index.988419-4') }}
+                  </a-menu-item>
+                  <a-menu-divider />
+                  <a-menu-item key="import" :disabled="!canAssert || !parentId">
+                    <AIcon type="ImportOutlined" /> {{ $t('Department.device.398213-0') }}
+                  </a-menu-item>
+                  <a-menu-item key="export" :disabled="!canAssert || !parentId || status !== 'assigned'">
+                    <AIcon type="ExportOutlined" /> {{ $t('Department.device.398213-1') }}
+                  </a-menu-item>
+                </a-menu>
+              </template>
+            </a-dropdown>
+          </div>
+        </template>
+      </ResponsiveToolbar>
+    </div>
+
+    <div v-if="loadError" class="ownership-table-page__alert">
+      <a-alert type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+        <template #action>
+          <a-button size="small" @click="tableRef?.reload()">{{ $t('Department.person.retry') }}</a-button>
+        </template>
       </a-alert>
-      <j-pro-table @request-error="loadError = true"
+    </div>
+
+    <div class="ownership-table-page__results">
+      <j-pro-table
         ref="tableRef"
         class="pro-table__no-padding"
-        :body-style="{ padding: 0, background: 'transparent' }"
-          :request="requestPage"
         mode="TABLE"
-        mode-value="TABLE"
-        :gridColumn="2"
-        :gridColumns="[1, 2, 2]"
+        :body-style="{ padding: 0, background: 'transparent' }"
+        :scroll="{ x: 760 }"
+        :request="requestPage"
         :params="queryParams"
-        :rowSelection="{
-            selectedRowKeys: table._selectedRowKeys.value,
-            onSelect: table.onSelect,
-            onSelectAll: table.onSelectAll,
-            onSelectNone: table.cancelSelect,
+        :row-selection="{
+          selectedRowKeys: table._selectedRowKeys.value,
+          onSelect: table.onSelect,
+          onSelectAll: table.onSelectAll,
+          onSelectNone: table.cancelSelect,
         }"
         :columns="displayColumns"
+        @request-error="loadError = true"
       >
         <template #emptyText>
           <div>
-            <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="queryParams?.terms" :search-name="$t('Department.index.945805-1')">
+            <CloudEmpty
+              v-if="loadedSuccessfully && !loadError"
+              :search="queryParams?.terms"
+              :search-name="$t('Department.index.945805-1')"
+            >
+              <EmptyCreateButton v-if="!queryParams?.terms?.length" />
             </CloudEmpty>
           </div>
         </template>
-        <template #headerLeftRender>
-            <DepartmentToolbar>
-                <slot name="categories" />
-                <OwnershipSegments v-model:value="status" :label="$t('Department.organization.assignmentStatus')" :options="statuses" />
-                <ConditionFilter
-                    class="department-toolbar-search"
-                    :columns="displayColumns"
-                    :placeholder="$t('Department.organization.deviceSearch')"
-                    target="category-device"
-                    noMargin
-                    @change="updateSearch"
-                    ref="searchRef"
-                />
-              <template #actions>
-                <EmptyCreateButton />
-              <a-dropdown :trigger="['click']">
-                  <a-button shape="round">{{ $t('Department.organization.batch') }} <AIcon type="DownOutlined" /></a-button>
-                  <template #overlay>
-                    <a-menu>
-                      <a-menu-item>
-                        <j-permission-button
-                          :hasPermission="`${permission}:bind`"
-                          :disabled="status !== 'assigned' || !batchOwner"
-                          :popConfirm="{
-                            title: $t('device.index.988419-2'),
-                            onConfirm: () =>
-                              table.clickUnBind(),
-                          }"
-                        >
-                          <AIcon
-                            type="DisconnectOutlined"
-                          />
-                          {{ $t('device.index.988419-3') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                      <a-menu-item>
-                        <j-permission-button
-                          :hasPermission="`${permission}:assert`"
-                          :disabled="status !== 'assigned' || !batchOwner"
-                          @click="table.clickEdit()"
-                        >
-                          <AIcon
-                            type="EditOutlined"
-                          />
-                          {{ $t('device.index.988419-4') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                      <a-menu-item>
-                        <j-permission-button
-                          :hasPermission="`${permission}:assert`"
-                          :disabled="!parentId"
-                          @click="batchImportVisible = true"
-                        >
-                          <AIcon type="ImportOutlined"/>
-                          {{ $t('Department.device.398213-0') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                      <a-menu-item>
-                        <j-permission-button
-                          :hasPermission="`${permission}:assert`"
-                          :disabled="!parentId || status !== 'assigned'"
-                          @click="handleBatchExport"
-                        >
-                          <AIcon type="ExportOutlined"/>
-                          {{ $t('Department.device.398213-1') }}
-                        </j-permission-button>
-                      </a-menu-item>
-                    </a-menu>
-                  </template>
-              </a-dropdown>
-              </template>
-            </DepartmentToolbar>
-        </template>
 
         <template #name="row">
-          <a-button type="link" class="ownership-name" @click="openDeviceDetail(row.id)">{{ row.name }}</a-button>
+          <a-button type="link" class="ownership-name" @click="openDeviceDetail(row.id)">
+            {{ row.name }}
+          </a-button>
         </template>
-        <template #spaceLabel="row">{{ row.spaceLabel || '-' }}</template>
-        <template #organizationLabel="row">{{ row.organizationLabel || '-' }}</template>
+        <template #spaceLabel="row">{{ row.spaceLabel || '—' }}</template>
+        <template #organizationLabel="row">{{ row.organizationLabel || '—' }}</template>
         <template #action="slotProps">
           <TableActions v-if="status === 'assigned' && matchingOwner([slotProps], parentId)">
-            <TableActionsItem v-for="action in table.getActions(slotProps, 'table')" :key="action.key"
-              :common="action.key === 'edit'" :close-on-click="!action.popConfirm" v-slot="{ placement }">
-              <j-permission-button :has-permission="action.permission" type="link" :tooltip="action.tooltip"
-                :aria-label="action.text" :pop-confirm="action.popConfirm" @click="action.onClick">
+            <TableActionsItem
+              v-for="action in table.getActions(slotProps, 'table')"
+              :key="action.key"
+              :common="action.key === 'edit'"
+              :close-on-click="!action.popConfirm"
+              v-slot="{ placement }"
+            >
+              <j-permission-button
+                :has-permission="action.permission"
+                type="link"
+                :tooltip="action.tooltip"
+                :aria-label="action.text"
+                :pop-confirm="action.popConfirm"
+                @click="action.onClick"
+              >
                 <template #icon><AIcon :type="action.icon" /></template>
                 <template v-if="placement === 'more'">{{ action.text }}</template>
               </j-permission-button>
@@ -133,6 +138,7 @@
           </TableActions>
         </template>
       </j-pro-table>
+    </div>
 
     <div class="dialogs">
       <Assign
@@ -141,7 +147,7 @@
         :query-columns="columns"
         :parent-id="assignmentOrgId"
         :all-permission="table.permissionList.value"
-        :productIds="departmentStore.productId"
+        :product-ids="departmentStore.productId"
         asset-type="device"
         @confirm="onRefresh"
       />
@@ -153,30 +159,34 @@
         :parent-id="dialogs.editOrgId"
         :all-permission="table.permissionList.value"
         asset-type="device"
-        :defaultPermission="table.defaultPermission"
+        :default-permission="table.defaultPermission"
         @confirm="table.refresh"
       />
       <BatchImport
         v-if="batchImportVisible"
-        :downloadUrlBuilder="downloadDeviceAssetsImportTemplate_api"
+        :download-url-builder="downloadDeviceAssetsImportTemplate_api"
         :request="(fileUrl: string) => importDeviceAssets_api(parentId, fileUrl)"
+        :message="$t('Department.index.945805-6')"
         @close="batchImportVisible = false"
         @save="handleBatchImport"
-        :message="$t('Department.index.945805-6')"
       />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { useDepartmentTable } from '../hooks/useDepartmentTable'
-import type { ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
-
+import { computed, nextTick, reactive, ref, watch, watchEffect } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
-
-import Assign from '../property/components/Assign.vue';
-import EditPermissionDialog from '../components/EditPermissionDialog.vue';
-import {onlyMessage} from '@jetlinks-web-core/utils/comm';
+import { Modal } from 'ant-design-vue'
+import { intersection } from 'lodash-es'
+import { useI18n } from 'vue-i18n'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
+import type { ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import { usePermission } from '@jetlinks-web-core/hooks'
+import { useMenuStore } from '@jetlinks-web-core/store'
+import { useDepartmentStore } from '@jetlinks-web-core/store/department'
+import { downloadFileByUrl } from '@jetlinks-web-core/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils/comm'
 import {
   getDeviceList_api,
   getPermissionDict_api,
@@ -184,18 +194,14 @@ import {
   getDeviceProduct_api,
   getBindingsPermission,
   downloadDeviceAssetsImportTemplate_api,
-  importDeviceAssets_api, exportProductAssets_api, exportDeviceAssets_api
-} from '@authentication-manager-ui/api/system/department';
-import {intersection} from 'lodash-es';
-
-import type {dictType} from '../typings';
-import {useDepartmentStore} from '@jetlinks-web-core/store/department';
-import { useI18n } from 'vue-i18n';
-import { downloadFileByUrl } from '@jetlinks-web-core/utils';
-import { watch } from 'vue'
-import { useMenuStore } from '@jetlinks-web-core/store'
+  importDeviceAssets_api,
+  exportDeviceAssets_api,
+} from '@authentication-manager-ui/api/system/department'
 import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
-import DepartmentToolbar from '../components/DepartmentToolbar.vue'
+import { useDepartmentTable } from '../hooks/useDepartmentTable'
+import Assign from '../property/components/Assign.vue'
+import EditPermissionDialog from '../components/EditPermissionDialog.vue'
+import type { dictType } from '../typings'
 import OwnershipSegments from '../property/components/OwnershipSegments.vue'
 import { ownershipAssetTerm, useAssetAssignment, type RequestAssignment } from '../property/components/useAssetAssignment'
 import type { SpaceDirectory } from '../property/components/spaceDirectory'
@@ -203,49 +209,48 @@ import { annotateOwnershipRows, matchingOwner, readOrganizationPermissions } fro
 
 defineOptions({ name: 'device' })
 
-const { t: $t } = useI18n();
-const departmentStore = useDepartmentStore();
+const { t: $t } = useI18n()
+const departmentStore = useDepartmentStore()
 const menuStore = useMenuStore()
+const permission = 'system/Department'
+const { hasPerm: canAssert } = usePermission(`${permission}:assert`)
+const { hasPerm: canBind } = usePermission(`${permission}:bind`)
+
 const deviceDetailCodes = ['iot-user-device-list/Detail', 'iot-user/device/list/Detail', 'device/Instance/Detail'] as const
 const openDeviceDetail = (id: string) => {
   const code = deviceDetailCodes.find((candidate) => menuStore.getMenu(candidate)) || deviceDetailCodes[0]
   menuStore.jumpPage(code, { params: { id } })
 }
 
-const permission = 'system/Department';
-
-const emits = defineEmits(['update:bindBool', 'refresh']);
+const emits = defineEmits(['update:bindBool', 'refresh'])
 const props = defineProps<{
-  parentId: string;
-  bindBool?: boolean;
-  organizationIds?: string[];
-  organizations: PersonOrganization[];
-  assignedCount?: number;
-  spaceDirectory?: SpaceDirectory;
-  requestAssignment: RequestAssignment;
-}>();
+  parentId: string
+  bindBool?: boolean
+  organizationIds?: string[]
+  organizations: PersonOrganization[]
+  assignedCount?: number
+  spaceDirectory?: SpaceDirectory
+  requestAssignment: RequestAssignment
+}>()
+
 const { status, statuses, refreshUnassigned } = useAssetAssignment('device', props)
 const assignmentOrgId = ref('')
+
 const columns = [
   {
     title: 'ID',
     dataIndex: 'id',
     key: 'id',
     ellipsis: true,
-    fixed: 'left',
-    search: {
-      type: 'string',
-    },
+    fixed: 'left' as const,
+    search: { type: 'string' },
   },
   {
     title: $t('device.index.988419-7'),
     dataIndex: 'name',
     key: 'name',
     ellipsis: true,
-    search: {
-      type: 'string',
-      first: true,
-    },
+    search: { type: 'string', first: true },
   },
   {
     title: $t('device.index.988419-8'),
@@ -261,14 +266,14 @@ const columns = [
             paging: false,
             'sorts[0].name': 'createTime',
             'sorts[0].order': 'desc',
-          };
+          }
           getDeviceProduct_api(params).then((resp: any) => {
             const result = resp.result.map((item: any) => ({
               label: item.name,
               value: item.id,
-            }));
-            resolve(result);
-          });
+            }))
+            resolve(result)
+          })
         }),
     },
   },
@@ -287,9 +292,7 @@ const columns = [
     ellipsis: true,
     scopedSlots: true,
     width: 200,
-    search: {
-      type: 'date',
-    },
+    search: { type: 'date' },
   },
   {
     title: $t('device.index.988419-10'),
@@ -299,50 +302,53 @@ const columns = [
     search: {
       type: 'select',
       options: [
-        {label: $t('device.index.988419-11'), value: 'notActive'},
-        {label: $t('device.index.988419-12'), value: 'offline'},
-        {label: $t('device.index.988419-13'), value: 'online'},
+        { label: $t('device.index.988419-11'), value: 'notActive' },
+        { label: $t('device.index.988419-12'), value: 'offline' },
+        { label: $t('device.index.988419-13'), value: 'online' },
       ],
     },
     scopedSlots: true,
-    width: 130
+    width: 130,
   },
   {
     title: $t('product.index.083446-7'),
     dataIndex: 'describe',
     key: 'describe',
     ellipsis: true,
-    search: {
-      type: 'string'
-    }
+    search: { type: 'string' },
   },
   {
     title: $t('device.index.988419-14'),
     dataIndex: 'action',
     key: 'action',
-    fixed: 'right',
-    width: 150,
+    fixed: 'right' as const,
+    width: 110,
     scopedSlots: true,
   },
-];
-const queryParams = ref<{ terms?: ConditionTerm[] }>({});
+]
+
+const queryParams = ref<{ terms?: ConditionTerm[] }>({})
 function updateSearch({ filter }: ConditionFilterChangePayload) {
   queryParams.value = { ...filter }
 }
+
 const displayColumns = [
-  { ...columns[1], title: $t('Department.index.945805-1'), scopedSlots: true }, columns[2],
+  { ...columns[1], title: $t('Department.index.945805-1'), scopedSlots: true },
+  columns[2],
   { title: $t('Department.organization.deviceSpace'), key: 'spaceLabel', scopedSlots: true, ellipsis: true },
   { title: $t('Department.organization.ownerOrg'), key: 'organizationLabel', scopedSlots: true, ellipsis: true },
-  { ...columns.at(-1), width: 68, fixed: undefined },
+  { ...columns.at(-1)!, width: 96, fixed: 'right' as const },
 ]
 
-const batchImportVisible = ref(false);
-const tableRef = ref();
-const searchRef = ref();
+const batchImportVisible = ref(false)
+const tableRef = ref()
+const searchRef = ref()
+
 const batchOwner = computed(() => {
   const keys = table._selectedRowKeys.value
   return keys.length ? matchingOwner(table.selectedRows, props.parentId) : undefined
 })
+
 const table = {
   _selectedRowKeys: ref<string[]>([]),
   selectedRows: [] as any[],
@@ -350,92 +356,87 @@ const table = {
   defaultPermission: [] as string[],
 
   init: () => {
-    table.getPermissionDict();
+    table.getPermissionDict()
     watch(
       () => props.parentId,
       () => {
-        table.refresh();
-        searchRef.value?.reset?.()
+        const hadTerms = Boolean(queryParams.value.terms?.length)
+        table.cancelSelect()
+        if (hadTerms) {
+          queryParams.value = {}
+          searchRef.value?.reset?.()
+        } else {
+          table.refresh()
+        }
       },
-    );
+    )
   },
 
-  getActions: (
-    data: Partial<Record<string, any>>,
-    type: 'card' | 'table',
-  ) => {
-    if (!data) return [];
-    else
-      return [
-        {
-          text: $t('device.index.988419-15'),
-          permission: `${permission}:assert`,
-          key: 'edit',
-          tooltip: {title: $t('device.index.988419-15')},
-          icon: 'EditOutlined',
-          onClick: () => table.clickEdit(data),
+  getActions: (data: Partial<Record<string, any>>, _type: 'card' | 'table') => {
+    if (!data) return []
+    return [
+      {
+        text: $t('device.index.988419-15'),
+        permission: `${permission}:assert`,
+        key: 'edit',
+        tooltip: { title: $t('device.index.988419-15') },
+        icon: 'EditOutlined',
+        onClick: () => table.clickEdit(data),
+      },
+      {
+        text: $t('device.index.988419-16'),
+        permission: `${permission}:bind`,
+        key: 'unbind',
+        tooltip: { title: $t('device.index.988419-16') },
+        popConfirm: {
+          title: $t('device.index.988419-6'),
+          onConfirm: () => table.clickUnBind(data),
         },
-        {
-          text: $t('device.index.988419-16'),
-          permission: `${permission}:bind`,
-          key: 'unbind',
-          tooltip: {title: $t('device.index.988419-16')},
-          popConfirm: {
-            title: $t('device.index.988419-6'),
-            onConfirm: () => table.clickUnBind(data),
-          },
-          icon: 'DisconnectOutlined',
-        },
-      ];
+        icon: 'DisconnectOutlined',
+      },
+    ]
   },
-  // 获取权限数据字典
+
   getPermissionDict: () => {
     getPermissionDict_api().then((resp: any) => {
-      table.permissionList.value = resp.result;
-    });
+      table.permissionList.value = resp.result
+    })
   },
-  // 取消全选
+
   cancelSelect: () => {
-    table._selectedRowKeys.value = [];
-    table.selectedRows = [];
+    table._selectedRowKeys.value = []
+    table.selectedRows = []
   },
+
   onSelect: (record: any, selected: boolean) => {
     const arr = [...table._selectedRowKeys.value]
-    const _index = arr.findIndex(item => item === record?.id)
+    const index = arr.findIndex((item) => item === record?.id)
     if (selected) {
-      if (!(_index > -1)) {
+      if (index === -1) {
         table._selectedRowKeys.value.push(record.id)
         table.selectedRows.push(record)
       }
-    } else {
-      if (_index > -1) { // 去掉数据
-        table._selectedRowKeys.value.splice(_index, 1)
-        table.selectedRows.splice(_index, 1)
-      }
+    } else if (index > -1) {
+      table._selectedRowKeys.value.splice(index, 1)
+      table.selectedRows.splice(index, 1)
     }
   },
-  onSelectAll: (selected: boolean, _: any[], changeRows: any) => {
+
+  onSelectAll: (selected: boolean, _: any[], changeRows: any[]) => {
     if (selected) {
-      changeRows.map((i: any) => {
-        if (!table._selectedRowKeys.value.includes(i.id)) {
-          table._selectedRowKeys.value.push(i.id)
-          table.selectedRows.push(i)
+      changeRows.forEach((row: any) => {
+        if (!table._selectedRowKeys.value.includes(row.id)) {
+          table._selectedRowKeys.value.push(row.id)
+          table.selectedRows.push(row)
         }
       })
     } else {
-      const arr = changeRows.map((item: any) => item.id)
-      const _arr: string[] = [];
-      const _ids: string[] = [];
-      [...table.selectedRows].map((i: any) => {
-        if (!arr.includes(i?.id)) {
-          _arr.push(i)
-          _ids.push(i.id)
-        }
-      })
-      table._selectedRowKeys.value = _ids
-      table.selectedRows = _arr
+      const removed = new Set(changeRows.map((item: any) => item.id))
+      table.selectedRows = table.selectedRows.filter((row: any) => !removed.has(row?.id))
+      table._selectedRowKeys.value = table.selectedRows.map((row: any) => row.id)
     }
   },
+
   requestFun: async (oParams: any) => {
     const currentStatus = status.value
     const ids = props.organizationIds ?? []
@@ -443,48 +444,58 @@ const table = {
     const orgId = props.parentId
     const directory = props.spaceDirectory
     if (currentStatus === 'assigned' && !ids.length) return { success: true, result: { data: [], total: 0 } }
-    const response = await getDeviceList_api({ ...oParams, terms: [
-      ...(oParams.terms?.length ? [{ terms: oParams.terms }] : []), ownershipAssetTerm('device', ids, currentStatus),
-    ] })
-    return annotateOwnershipRows(response, 'device', currentStatus === 'assigned' ? orgs : [],
-      currentStatus === 'assigned' ? orgId : undefined, directory)
+    const response = await getDeviceList_api({
+      ...oParams,
+      terms: [
+        ...(oParams.terms?.length ? [{ terms: oParams.terms }] : []),
+        ownershipAssetTerm('device', ids, currentStatus),
+      ],
+    })
+    return annotateOwnershipRows(
+      response,
+      'device',
+      currentStatus === 'assigned' ? orgs : [],
+      currentStatus === 'assigned' ? orgId : undefined,
+      directory,
+    )
   },
+
   clickAdd: (type?: string, orgId = props.parentId) => {
     if (!orgId) return
-    // 设备资产分配弹窗操作类型: type = 'handle': 手动点击资产分配按钮, !type产品资产分配后, 自动弹出设备资产分配
-    departmentStore.setType(type);
+    departmentStore.setType(type)
     assignmentOrgId.value = orgId
-    dialogs.addShow = true;
+    dialogs.addShow = true
   },
+
   queryPermissionList: async (ids: string[]) => {
     const resp: any = await getBindingsPermission('device', ids)
     if (resp.status === 200) {
-      const arr = resp.result.map((item: any) => {
-        return item?.permissionInfoList?.map((i: any) => i?.id)
-      })
+      const arr = resp.result.map((item: any) => item?.permissionInfoList?.map((i: any) => i?.id))
       return intersection(...arr)
     }
     return []
   },
+
   clickEdit: async (row?: any) => {
-    const ids = row ? [row.id] : [...table._selectedRowKeys.value];
+    const ids = row ? [row.id] : [...table._selectedRowKeys.value]
     const orgId = matchingOwner(row ? [row] : table.selectedRows, props.parentId)
-    if (!orgId || ids.length < 1) return onlyMessage($t('device.index.988419-17'), 'warning');
+    if (!orgId || ids.length < 1) return onlyMessage($t('device.index.988419-17'), 'warning')
 
     const permissions = await readOrganizationPermissions('device', ids, orgId)
-    if (!ids.every(id => permissions.get(id)?.length)) return
-    table.defaultPermission = intersection(...ids.map(id => permissions.get(id) ?? []))
+    if (!ids.every((id) => permissions.get(id)?.length)) return
+    table.defaultPermission = intersection(...ids.map((id) => permissions.get(id) ?? []))
 
-    const _result = await table.queryPermissionList(ids)
-    dialogs.selectIds = ids;
+    const result = await table.queryPermissionList(ids)
+    dialogs.selectIds = ids
     dialogs.editOrgId = orgId
-    dialogs.permissList = _result as string[];
-    dialogs.editShow = true;
+    dialogs.permissList = result as string[]
+    dialogs.editShow = true
   },
-  clickUnBind: (row?: any) => {
-    const ids = row ? [row.id] : [...table._selectedRowKeys.value];
+
+  clickUnBind: async (row?: any) => {
+    const ids = row ? [row.id] : [...table._selectedRowKeys.value]
     const orgId = matchingOwner(row ? [row] : table.selectedRows, props.parentId)
-    if (!orgId || ids.length < 1) return onlyMessage($t('device.index.988419-18'), 'warning');
+    if (!orgId || ids.length < 1) return onlyMessage($t('device.index.988419-18'), 'warning')
     const params = [
       {
         targetType: 'org',
@@ -492,21 +503,27 @@ const table = {
         assetType: 'device',
         assetIdList: ids,
       },
-    ];
-    const response = unBindDeviceOrProduct_api('device', params)
-    response.then(() => {
-      onlyMessage($t('device.index.988419-19'));
+    ]
+    try {
+      const resp: any = await unBindDeviceOrProduct_api('device', params)
+      if (resp && resp.success === false) {
+        onlyMessage($t('Department.organization.unbindFailed'), 'error')
+        return
+      }
+      onlyMessage($t('device.index.988419-19'))
       onRefresh()
-    });
-    return response
+    } catch {
+      onlyMessage($t('Department.organization.unbindFailed'), 'error')
+    }
   },
+
   refresh: () => {
     nextTick(() => {
-      tableRef.value?.reload();
+      tableRef.value?.reload()
       table.cancelSelect()
-    });
+    })
   },
-};
+}
 
 const dialogs = reactive({
   selectIds: [] as string[],
@@ -514,23 +531,21 @@ const dialogs = reactive({
   permissList: [] as string[],
   addShow: false,
   editShow: false,
-});
+})
 
 const onRefresh = () => {
-  emits('refresh', false);
+  emits('refresh', false)
   refreshUnassigned()
   table.refresh()
 }
 
-table.init();
+table.init()
 watch(status, table.refresh)
 
-//批量导入
 const handleBatchImport = () => {
   onRefresh()
 }
 
-//批量导出
 const handleBatchExport = () => {
   exportDeviceAssets_api({
     filter: {
@@ -542,45 +557,106 @@ const handleBatchExport = () => {
           termType: 'dim-assets',
           value: {
             assetType: 'device',
-            targets: [
-              {
-                type: 'org',
-                id: props.parentId,
-              },
-            ],
+            targets: [{ type: 'org', id: props.parentId }],
           },
         },
       ],
-    }
+    },
   }).then((resp: any) => {
-    const blob = new Blob([resp], {type: 'xlsx'});
-    const url = URL.createObjectURL(blob);
-    downloadFileByUrl(url, $t('Department.organization.deviceAssets'), 'xlsx');
+    const blob = new Blob([resp], { type: 'xlsx' })
+    const url = URL.createObjectURL(blob)
+    downloadFileByUrl(url, $t('Department.organization.deviceAssets'), 'xlsx')
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   })
 }
-watchEffect(() => {
-  props.bindBool && table.clickAdd();
-  emits('update:bindBool', false);
-});
 
-watch(() => departmentStore.productId, (newVal) => {
-  if (newVal?.length && props.parentId) table.clickAdd()
-}, {
-  immediate: true,
-  deep: true,
+function handleBatchMenuClick({ key }: { key: string | number }) {
+  if (key === 'unbind' && canBind.value && status.value === 'assigned' && batchOwner.value) {
+    Modal.confirm({
+      title: $t('device.index.988419-2'),
+      onOk: () => table.clickUnBind(),
+    })
+  } else if (key === 'edit' && canAssert.value && status.value === 'assigned' && batchOwner.value) {
+    void table.clickEdit()
+  } else if (key === 'import' && canAssert.value && props.parentId) {
+    batchImportVisible.value = true
+  } else if (key === 'export' && canAssert.value && props.parentId && status.value === 'assigned') {
+    handleBatchExport()
+  }
+}
+
+watchEffect(() => {
+  if (props.bindBool) {
+    table.clickAdd()
+    emits('update:bindBool', false)
+  }
 })
+
+watch(
+  () => departmentStore.productId,
+  (newVal) => {
+    if (newVal?.length && props.parentId) table.clickAdd()
+  },
+  { immediate: true, deep: true },
+)
 
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(table.requestFun)
 </script>
 
 <style lang="less" scoped>
-.product-container {
+.ownership-table-page {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
-.ownership-name { padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+.ownership-table-page__toolbar {
+  flex: none;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+
+.ownership-table-page__leading {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ownership-table-page__search {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: min(100%, 32rem);
+}
+
+.ownership-table-page__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ownership-table-page__alert {
+  flex: none;
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.ownership-table-page__results {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.ownership-name {
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 </style>

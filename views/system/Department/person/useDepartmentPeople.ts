@@ -65,7 +65,7 @@ export function useDepartmentPeople(scope: PersonScope, onChanged?: () => void, 
     ...(!scope.positionId ? [{ title: t('Department.organization.positions'), dataIndex: 'positionId', key: 'positionId', scopedSlots: true }] : []),
     { title: t('Department.organization.qualifications'), dataIndex: 'qualificationCount', key: 'qualificationCount', scopedSlots: true },
     { title: t('Department.organization.loginAccount'), dataIndex: 'accounts', key: 'accounts', scopedSlots: true },
-    { title: t('Department.person.actions'), dataIndex: 'action', key: 'action', scopedSlots: true, width: '11rem' },
+    { title: t('Department.person.actions'), dataIndex: 'action', key: 'action', scopedSlots: true, fixed: 'right' as const, width: 120 },
   ])
 
   function queryPersons(query: PersonQuery, options?: { signal?: AbortSignal }) {

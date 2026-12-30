@@ -8,13 +8,29 @@
 <style lang="less" scoped>
 .department-toolbar,
 .department-toolbar__filters,
-.department-toolbar__actions { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
-.department-toolbar { width: 100%; justify-content: space-between; gap: .5rem 1rem; }
+.department-toolbar__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.department-toolbar {
+  width: 100%;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
 .department-toolbar__filters {
   flex: 1 1 22rem;
-  gap: .5rem;
+  gap: var(--space-2);
 }
-.department-toolbar__actions { gap: .375rem; margin-inline-start: auto; }
+
+.department-toolbar__actions {
+  gap: 0.375rem;
+  margin-inline-start: auto;
+}
+
 .department-toolbar__filters :deep(.department-toolbar-search) {
   flex: 1 1 22rem;
   min-width: 0;

@@ -1,6 +1,13 @@
 <template>
-  <a-modal open :title="title" :width="760" :maskClosable="false" :closable="!busy" :keyboard="!busy"
-    @cancel="!busy && emit('close')">
+  <a-modal
+    open
+    :title="title"
+    width="min(760px, calc(100vw - 48px))"
+    :mask-closable="false"
+    :closable="!busy"
+    :keyboard="!busy"
+    @cancel="!busy && emit('close')"
+  >
     <div class="directory-import">
       <div class="file-tools">
         <a-button :disabled="busy" @click="input?.click()">
