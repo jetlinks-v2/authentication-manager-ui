@@ -50,8 +50,9 @@ function fixture(kind, buttons = []) {
     },
     '@authentication-manager-ui/api/application-center/directApiApplication': { createDirectApplication: api('create') },
     '../applicationUtils': load('../views/application-center/ThirdPartyApplication/applicationUtils.ts'),
+    '@authentication-manager-ui/api/system/thirdPartyUserSync': { listPreProvisionChannels: async () => [] },
     '@authentication-manager-ui/api/system/thirdPartyLogin': {
-      createThirdPartyApplication: api('create'), updateThirdPartyApplication: api('update'),
+      createThirdPartyApplication: api('create', application), updateThirdPartyApplication: api('update', true),
       deleteThirdPartyApplication: api('delete'), updateThirdPartyApplicationState: api('toggle'),
       queryThirdPartyApplications: api('query', { data: [] }), getSystemPaths: api('paths'),
       getThirdPartyApplication: async () => {

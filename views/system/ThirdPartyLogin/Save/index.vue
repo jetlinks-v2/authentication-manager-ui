@@ -13,14 +13,17 @@
       </a-result>
       <ConfigForm
         v-else-if="active"
-        :key="route.fullPath"
+        :key="editorKey"
         :method="method"
         :editing="editing"
+        :initial-tab="initialTab"
+        :can-sync-users="canSyncUsers"
         :saving="saving"
         :callback-base-path="callbackBasePath"
-        :test-connection="testDirectoryConnection"
+        :test-connection="testUserSyncConnection"
         @cancel="back"
         @save="onSave"
+        @go-sync="goSyncUsers"
       />
     </FullPage>
   </j-page-container>
@@ -31,21 +34,28 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } fro
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'
+import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { testDirectoryConnection } from '@authentication-manager-ui/api/system/thirdPartyDirectory'
+import { testUserSyncConnection } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import { loginMethods, type LoginConfigDraft } from '../model'
 import { useLoginEditor } from '../useThirdPartyLogin'
 import ConfigForm from './ConfigForm.vue'
+import type { ConfigTab } from './sections'
 
 defineOptions({ name: 'ThirdPartyLoginSave' })
 
 const route = useRoute()
+const auth = useAuthStore()
 const menu = useMenuStore()
 const { t } = useI18n()
 const { canSave, loading, error, editing, callbackBasePath, saving, load, reset, save } = useLoginEditor()
 const method = computed(() => loginMethods.find(value => value === route.query.method) || loginMethods[0])
+const initialTab = computed<ConfigTab>(() => route.query.tab === 'userSync' ? 'userSync' : 'sso')
+const canSyncUsers = computed(() => auth.hasPermission('system/User:add'))
+const editorKey = computed(() => `${route.query.id ?? ''}:${route.query.method ?? ''}`)
 const active = ref(true)
 const back = () => menu.jumpPage('system/ThirdPartyLogin', {})
+const goSyncUsers = () => menu.jumpPage('system/User/Sync', {})
 
 onActivated(() => { active.value = true })
 onDeactivated(() => { active.value = false })

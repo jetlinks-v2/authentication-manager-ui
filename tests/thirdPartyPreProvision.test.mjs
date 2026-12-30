@@ -21,11 +21,11 @@ test('manual entry rejects duplicate trimmed IDs but respects case and ignores e
   assert.equal(model.duplicateIds(rows).size, 0)
 })
 
-test('user sync is a child route and uses the add grant between import and export', () => {
+test('user sync is a child route and uses the add grant after import and export', () => {
   const entry = readFileSync(new URL('../index.ts', import.meta.url), 'utf8')
   const user = readFileSync(new URL('../views/system/User/index.vue', import.meta.url), 'utf8')
   assert.match(entry, /'system\/User':\s*\[\s*\{\s*code: 'Sync',\s*url: '\/Sync',[\s\S]*?import\('\.\/views\/system\/User\/Sync\/index\.vue'\)/)
-  assert.match(user, /key="import"[\s\S]*?key="sync"\s*>\s*<j-permission-button :hasPermission="`\$\{permission\}:add`" @click="onSyncUsers">[\s\S]*?key="export"/)
+  assert.match(user, /key="import"[\s\S]*?key="export"[\s\S]*?key="sync"\s*>\s*<j-permission-button :hasPermission="`\$\{permission\}:add`" @click="onSyncUsers">/)
   assert.match(user, /menu\.jumpPage\('system\/User\/Sync', \{\}\)/)
 })
 
@@ -41,6 +41,7 @@ test('selection survives page changes, removes unchecked rows and excludes inact
 test('selection keys use the channelId::externalUserId table row contract', () => {
   assert.equal(model.userSelectionKey(user('ext-u-100091')), 'corp::ext-u-100091')
   assert.equal(model.userSelectionKey(user('ext-u-100091', dev)), 'dev::ext-u-100091')
+  assert.equal(model.userSelectionKey(user(' ext-u-100091 ')), 'corp::ext-u-100091')
 })
 
 test('selection and deselection isolate identical external IDs across channels', () => {
@@ -57,6 +58,26 @@ test('confirmation refuses stale, duplicate and unavailable selections without s
   for (const invalid of [user('other', dev), user(' same '), user(' '), { ...user('inactive'), active: false }, { ...user('linked'), bound: true }]) {
     assert.deepEqual(model.syncGroups([first, invalid], [channel]), [])
   }
+})
+
+test('mixed unbound and bound users create separate create and update_grants drafts without duplicating accounts', () => {
+  const unbound = user('ext-new')
+  const bound = {
+    ...user('ext-bound'), bound: true, boundUserId: 'u-bound', boundUsername: 'bound-user',
+    boundOrgIds: ['org-old'], boundRoleIds: ['role-old'],
+  }
+  assert.equal(model.selectable(bound), true)
+  const groups = model.syncGroups([unbound, bound], [channel])
+  assert.equal(groups.length, 1)
+  assert.deepEqual(groups[0].items.map(item => item.mode), ['create', 'update_grants'])
+  assert.deepEqual(groups[0].items[1].orgIdList, ['org-old'])
+  assert.deepEqual(groups[0].items[1].roleIdList, ['role-old'])
+  assert.equal(model.canSubmit(groups[0].items[1]), true)
+  assert.deepEqual(model.toProvisionItem(groups[0].items[1]), {
+    externalUserId: 'ext-bound', mode: 'update_grants', targetUserId: 'u-bound',
+    orgIdList: ['org-old'], roleIdList: ['role-old'],
+  })
+  assert.equal(model.removeFromGroups(groups, model.userSelectionKey(bound))[0].items.length, 1)
 })
 
 test('external sync availability depends on the selected users, not the channel defaults', () => {
@@ -77,6 +98,101 @@ test('external role names prefer the snapshot labels and also support role objec
   assert.deepEqual(model.externalRoleNames(exact), ['Reviewer'])
   assert.deepEqual(model.externalRoleNames({ ...exact, roleNames: ['Preferred'] }), ['Preferred'])
   assert.equal(model.externalSyncAvailability([exact]).roles, true)
+})
+
+test('provision rows follow current group order and retain the matching snapshot, draft and retry error', async () => {
+  const first = { ...user(' same '), departmentNames: ['Support'] }
+  const second = { ...user('same', dev), departmentNames: ['Engineering'] }
+  const users = [first, second, user('other')]
+  const groups = model.syncGroups(users, [channel, dev])
+  const rows = model.provisionRows(groups, users)
+  assert.deepEqual(rows.map(row => row.key), ['corp::same', 'corp::other', 'dev::same'])
+  assert.equal(rows[0].user, first)
+  assert.equal(rows[2].user, second)
+  assert.equal(rows[2].item, groups[1].items[0])
+  rows[2].item.username = 'edited'
+  const success = await model.submitGroups(groups, async (id, items) => items.map(({ externalUserId }) => ({
+    externalUserId, success: id === 'corp', error: id === 'dev' ? 'conflict' : undefined,
+  })), 'failed')
+  assert.deepEqual(success, [model.userSelectionKey(first), 'corp::other'])
+  const retry = model.provisionRows(model.retryGroups(groups), users)
+  assert.deepEqual(retry, [{ key: 'dev::same', user: second, item: rows[2].item, error: 'conflict', initialUsername: 'dev_same' }])
+  assert.equal(retry[0].item.username, 'edited')
+  assert.equal(retry[0].item, rows[2].item)
+  assert.deepEqual(model.filterProvisionRows(retry, { keyword: 'dev_same' }), retry)
+  assert.deepEqual(model.provisionRows([], users), [])
+})
+
+test('filters combine channel, external department and role with stable account searches during edits', () => {
+  const users = [
+    { ...user('ext-42'), username: ' Original ', departmentNames: ['Support', 'Dev'], roleNames: ['Reviewer', 'Admin'] },
+    { ...user('ext-42', dev), displayName: 'Bob', departmentNames: ['DevOps'], roles: [{ displayName: 'Reviewer' }] },
+    { ...user('manual'), displayName: 'Carol', email: 'contact@example.com', employeeNumber: 'EMP-123' },
+  ]
+  const groups = model.syncGroups(users, [channel, dev])
+  const rows = model.provisionRows(groups, users)
+  const [first, manual, second] = rows
+  const filter = filters => model.filterProvisionRows(rows, filters)
+  assert.deepEqual(filter({ channelId: '', keyword: '  ' }), rows)
+  assert.deepEqual(filter({ channelId: 'corp' }), [first, manual])
+  assert.deepEqual(filter({ channelId: 'dev', keyword: 'EXT-42' }), [second])
+  assert.deepEqual(filter({ channelId: 'dev', department: 'Dev' }), [])
+  assert.deepEqual(filter({ department: 'Dev' }), [first])
+  assert.deepEqual(filter({ role: 'Reviewer' }), [first, second])
+  assert.deepEqual(filter({ role: 'Review' }), [])
+  assert.equal(filter({ keyword: 'corp_original' })[0], first)
+  Object.assign(first.item, { username: 'Edited', name: 'Edited name' })
+  for (const keyword of [' alice ', 'EXT-42', 'ORIG', 'corp_original']) {
+    assert.deepEqual(filter({ channelId: 'corp', department: 'Dev', role: 'Admin', keyword }), [first])
+  }
+  assert.deepEqual(filter({ keyword: 'edited' }), [])
+  for (const keyword of ['contact', 'EMP-123']) assert.deepEqual(filter({ keyword }), [manual])
+  assert.deepEqual(filter({ department: 'DevOps', role: 'Admin' }), [])
+  assert.deepEqual(filter({ department: 'Dev', keyword: 'Bob' }), [])
+})
+
+test('same department keys include the source and direct matches only, ignoring blank departments', () => {
+  const source = { ...user(' source '), departmentNames: ['Dev', ' QA ', ' '] }
+  const users = [source, { ...user('source', dev), departmentNames: ['QA', 'Support'] },
+    { ...user('both'), departmentNames: ['Dev', 'QA'] }, { ...user('indirect'), departmentNames: ['Support'] },
+    { ...user('blank'), departmentNames: [' '] }, user('manual')]
+  assert.deepEqual(model.sameDepartmentKeys(users, source), new Set(['corp::source', 'dev::source', 'corp::both']))
+  assert.deepEqual(model.sameDepartmentKeys(users, users[4]), new Set())
+  assert.deepEqual(model.sameDepartmentKeys(users, users[5]), new Set())
+})
+
+test('targeted replacement respects channel keys, empty targets and independent grant arrays', () => {
+  const groups = model.syncGroups([user('same'), user('same', dev), user('other')], [channel, dev])
+  const [first, other] = groups[0].items
+  const [second] = groups[1].items
+  const grants = { orgIdList: ['team'], roleIdList: [] }
+  model.applyGrants(groups, grants, { targetKeys: new Set() })
+  assert.deepEqual(model.copyGrants(first), model.copyGrants(channel))
+  model.applyGrants(groups, grants, { targetKeys: new Set(['dev::same', 'corp::other']), mergeMode: 'replace' })
+  assert.deepEqual(model.copyGrants(first), model.copyGrants(channel))
+  assert.deepEqual(model.copyGrants(second), grants)
+  assert.deepEqual(model.copyGrants(other), grants)
+  second.orgIdList.push('local')
+  assert.deepEqual(other.orgIdList, ['team'])
+  assert.deepEqual(grants.orgIdList, ['team'])
+})
+
+test('append preserves individual grants, deduplicates in order and scopes row copies to department peers', () => {
+  const users = [{ ...user('a'), departmentNames: ['Dev'] }, { ...user('b', dev), departmentNames: ['Dev'] }, user('c')]
+  const groups = model.syncGroups(users, [channel, dev])
+  const [source, unrelated] = groups[0].items
+  const [peer] = groups[1].items
+  source.orgIdList.push('team', 'team')
+  const targetKeys = model.sameDepartmentKeys(users, users[0])
+  targetKeys.delete('corp::a')
+  for (let pass = 0; pass < 2; pass++) model.applyGrants(groups, source, { targetKeys, mergeMode: 'append' })
+  assert.deepEqual(model.copyGrants(peer), { orgIdList: ['org', 'team'], roleIdList: ['developer', 'role'] })
+  assert.deepEqual(model.copyGrants(unrelated), model.copyGrants(channel))
+  assert.deepEqual(source.orgIdList, ['org', 'team', 'team'])
+  model.applyGrants(groups, { orgIdList: [], roleIdList: ['new', 'new'] }, { mergeMode: 'append' })
+  assert.deepEqual(peer.orgIdList, ['org', 'team'])
+  assert.deepEqual(peer.roleIdList, ['developer', 'role', 'new'])
+  assert.deepEqual(unrelated.roleIdList, ['role', 'new'])
 })
 
 test('external sync flags stay at batch level across channels and on a failed-only retry', async () => {
@@ -200,7 +316,7 @@ test('a mixed result retries only failed identities without losing manual settin
   assert.equal(model.toProvisionItem(retry[0]).targetUserId, 'existing')
 })
 
-test('directory and provisioning translations have the same keys and interpolation parameters in all locales', () => {
+test('user sync and provisioning translations have the same keys and interpolation parameters in all locales', () => {
   const shape = locale => {
     const messages = JSON.parse(readFileSync(new URL(`../locales/lang/${locale}.json`, import.meta.url), 'utf8'))
     return Object.fromEntries(Object.entries(messages).filter(([key]) => /^(ScimConfig|Scim|PreProvision)\./.test(key))
@@ -208,9 +324,16 @@ test('directory and provisioning translations have the same keys and interpolati
   }
   const source = shape('zh')
   assert.ok(source['PreProvision.title'] && source['ScimConfig.enabled'] && source['Scim.corp'])
+  assert.deepEqual(source['ScimConfig.variablesHint'], ['{variables}'])
+  for (const key of ['usersUrl', 'groupsUrl', 'rolesUrl', 'queryToken', 'headerToken', 'invalidTokenName', 'mapping']) {
+    assert.deepEqual(source[`ScimConfig.${key}`], [], key)
+  }
   for (const key of ['externalRole', 'syncExternalOrganizations', 'syncExternalOrganizationsHint', 'noExternalOrganizations',
     'syncExternalRoles', 'syncExternalRolesHint', 'noExternalRoles', 'mergeGrantsHint']) {
     assert.deepEqual(source[`PreProvision.${key}`], [], key)
+  }
+  for (const key of ['applySelected', 'applyFiltered', 'applyAll', 'applied', 'copyDepartment', 'copyAll']) {
+    assert.deepEqual(source[`PreProvision.${key}`], ['{count}'], key)
   }
   for (const locale of ['en', 'ja']) assert.deepEqual(shape(locale), source)
 })

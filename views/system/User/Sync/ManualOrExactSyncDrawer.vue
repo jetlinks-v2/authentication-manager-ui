@@ -4,14 +4,14 @@
     <a-flex v-else vertical :gap="16">
       <a-select v-model:value="channelId" :aria-label="$t('PreProvision.source')" :placeholder="$t('PreProvision.channel')" option-label-prop="label">
         <a-select-option v-for="option in channels" :key="option.id" :value="option.id" :label="option.name">
-          <SelectOption :label="option.name" :description="$t(option.directory.enabled ? 'PreProvision.exact' : 'PreProvision.manual')">
+          <SelectOption :label="option.name" :description="$t(option.userSync.enabled ? 'PreProvision.exact' : 'PreProvision.manual')">
             <template #icon>
               <a-avatar shape="square" :size="32" :src="getFileReadUrl(option.logoUrl) || methodIcons[option.method]" />
             </template>
           </SelectOption>
         </a-select-option>
       </a-select>
-      <template v-if="channel?.directory.enabled">
+      <template v-if="channel?.userSync.enabled">
         <a-input-search v-model:value="keyword" allow-clear :loading="loading" :placeholder="$t('PreProvision.exactHint')"
           :enter-button="$t('PreProvision.lookup')" @search="lookup" />
         <a-alert v-if="notice" show-icon type="warning" :message="notice" />
@@ -23,7 +23,7 @@
           </template>
         </a-table>
       </template>
-      <ManualDirectoryUsers v-else-if="channel" :rows="manual" :duplicates="duplicates" />
+      <UserSyncManualTable v-else-if="channel" :rows="manual" :duplicates="duplicates" />
     </a-flex>
     <template #foot>
       <StickyActionBar position="inline" :hint="$t('PreProvision.selected', { count: users.length })">
@@ -42,21 +42,21 @@ import { useI18n } from 'vue-i18n'
 import { SelectOption } from '@jetlinks-web-core/components'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import {
-  queryExternalDirectoryUsers, type DirectorySnapshotUser, type PreProvisionChannel,
-} from '@authentication-manager-ui/api/system/thirdPartyDirectory'
+  queryUserSyncExternalUsers, type UserSyncSnapshotUser, type PreProvisionChannel,
+} from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
-import ManualDirectoryUsers from '../components/ManualDirectoryUsers.vue'
+import UserSyncManualTable from '../components/UserSyncManualTable.vue'
 import { duplicateIds, emptyUser, manualUsers, selectable, snapshotUser, userSelectionKey } from '../preProvision'
 
 const props = defineProps<{ channels: PreProvisionChannel[] }>()
-const emit = defineEmits<{ close: []; confirm: [users: DirectorySnapshotUser[]] }>()
+const emit = defineEmits<{ close: []; confirm: [users: UserSyncSnapshotUser[]] }>()
 const { t } = useI18n()
 const channelId = ref<string>()
 const channel = computed(() => props.channels.find(option => option.id === channelId.value))
 const manual = ref([emptyUser(0)])
 const duplicates = computed(() => duplicateIds(manual.value))
-const selected = ref<DirectorySnapshotUser[]>([])
-const users = computed(() => channel.value && !channel.value.directory.enabled
+const selected = ref<UserSyncSnapshotUser[]>([])
+const users = computed(() => channel.value && !channel.value.userSync.enabled
   ? manualUsers(manual.value, channel.value, duplicates.value) : selected.value)
 const columns = computed(() => [
   { dataIndex: 'displayName', title: t('User.index.673867-10'), ellipsis: true },
@@ -85,13 +85,13 @@ onBeforeUnmount(() => { version++ })
 async function lookup() {
   const source = channel.value
   const term = keyword.value.trim()
-  if (!source?.directory.enabled || !term || loading.value) return
+  if (!source?.userSync.enabled || !term || loading.value) return
   const request = ++version
   loading.value = true
   notice.value = ''
   try {
-    const { data, total } = await queryExternalDirectoryUsers(source.id, {
-      keyword: term, pageIndex: 0, pageSize: 1, queryMode: 'exact_lookup', externalIdField: source.directory.externalIdField,
+    const { data, total } = await queryUserSyncExternalUsers(source.id, {
+      keyword: term, pageIndex: 0, pageSize: 1, queryMode: 'exact_lookup', externalIdField: source.userSync.externalIdField,
     })
     if (request !== version) return
     const [user] = data

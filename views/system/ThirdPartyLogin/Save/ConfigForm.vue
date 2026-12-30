@@ -14,18 +14,37 @@
         :text="$t(editing.enabled ? 'ThirdPartyLogin.enabled' : 'ThirdPartyLogin.disabled')"
       />
     </div>
-    <EqualHeightColumns class="login-save__columns" left-width="14rem" right-width="1fr" :collapsible="false">
-      <template #left>
-        <QuickFilterSidebar class="login-save__nav" :sections="navigation" @select="selectSection">
-          <template #item="{ item }">
-            <span>{{ item.label }}</span>
-            <a-badge :count="Number(item.meta)" size="small" />
-          </template>
-        </QuickFilterSidebar>
-      </template>
-      <template #right>
-        <div ref="scrollArea" class="login-save__scroll">
-          <a-form ref="formRef" :model="draft" layout="vertical" @validate="onValidate" @finish="saveDraft" @finish-failed="showErrors">
+    <a-tabs v-if="hasUserSyncTab" v-model:active-key="activeTab" class="login-save__tabs">
+      <a-tab-pane key="sso">
+        <template #tab>
+          <span class="login-save__tab-label">
+            <span>{{ $t('ThirdPartyLogin.tabSso') }}</span>
+            <a-badge v-if="tabErrorCounts.sso" :count="tabErrorCounts.sso" size="small" />
+          </span>
+        </template>
+      </a-tab-pane>
+      <a-tab-pane key="userSync">
+        <template #tab>
+          <span class="login-save__tab-label">
+            <span>{{ $t('ThirdPartyLogin.userSync') }}</span>
+            <a-tag v-if="draft.userSync.enabled" color="blue" class="login-save__tab-status">{{ $t('ThirdPartyLogin.enabled') }}</a-tag>
+            <a-badge v-if="tabErrorCounts.userSync" :count="tabErrorCounts.userSync" size="small" />
+          </span>
+        </template>
+      </a-tab-pane>
+    </a-tabs>
+    <a-form ref="formRef" :model="draft" layout="vertical" class="login-save__form" @validate="onValidate" @finish="saveDraft" @finish-failed="showErrors">
+      <EqualHeightColumns v-show="activeTab === 'sso'" class="login-save__columns" left-width="14rem" right-width="1fr" :collapsible="false">
+        <template #left>
+          <QuickFilterSidebar class="login-save__nav" :sections="navigation" @select="selectSection">
+            <template #item="{ item }">
+              <span>{{ item.label }}</span>
+              <a-badge :count="Number(item.meta)" size="small" />
+            </template>
+          </QuickFilterSidebar>
+        </template>
+        <template #right>
+          <div ref="scrollArea" class="login-save__scroll">
             <BasisSection plain data-section="basic" :title="$t('ThirdPartyLogin.basic')">
               <a-form-item :label="$t('ThirdPartyLogin.type')" name="method">
                 <div v-if="editing" class="method-locked">
@@ -101,24 +120,6 @@
                 <span>{{ $t('ThirdPartyLogin.customCallbackParams') }}</span>
               </div>
             </BasisSection>
-            <BasisSection v-if="sections.includes('directory')" plain data-section="directory" :title="$t('ThirdPartyLogin.directory')">
-              <div>
-                <div class="login-entry-switch">
-                  <a-switch v-model:checked="draft.directory.enabled" :aria-label="$t('ScimConfig.enabled')" />
-                  <span>{{ $t('ScimConfig.enabled') }}</span>
-                </div>
-                <div class="form-help">{{ $t('ScimConfig.description') }}</div>
-              </div>
-              <DirectoryFields
-                v-if="draft.directory.enabled"
-                :sso="sso"
-                :directory="draft.directory"
-                :saved="editing?.directory"
-                :app-id="editing?.id || ''"
-                :form="formRef"
-                :test-connection="testConnection"
-              />
-            </BasisSection>
             <BasisSection plain data-section="accountBinding" :title="$t('ThirdPartyLogin.accountBinding')">
               <UserCreationFields :draft="draft" />
             </BasisSection>
@@ -126,7 +127,7 @@
               <div v-if="!draft.autoCreateUser" class="form-help">{{ $t('ThirdPartyLogin.defaultPermissionsHint') }}</div>
               <a-row :gutter="16">
                 <a-col :span="12">
-                  <a-form-item :label="$t('ThirdPartyLogin.defaultRole')" name="roleIdList" :rules="roleRules">
+                  <a-form-item :label="$t('ThirdPartyLogin.defaultRole')" name="roleIdList">
                     <form-item-role v-model:value="draft.roleIdList" :extra-props="{ multiple: true }" :show-add="false" />
                   </a-form-item>
                 </a-col>
@@ -137,10 +138,35 @@
                 </a-col>
               </a-row>
             </BasisSection>
-          </a-form>
-        </div>
-      </template>
-    </EqualHeightColumns>
+          </div>
+        </template>
+      </EqualHeightColumns>
+      <EqualHeightColumns v-if="hasUserSyncTab" v-show="activeTab === 'userSync'" class="login-save__columns" left-width="14rem" right-width="1fr" :collapsible="false">
+        <template #left>
+          <QuickFilterSidebar class="login-save__nav" :sections="userSyncNavigation" @select="selectUserSyncSection">
+            <template #item="{ item }">
+              <span>{{ item.label }}</span>
+              <a-badge :count="Number(item.meta)" size="small" />
+            </template>
+          </QuickFilterSidebar>
+        </template>
+        <template #right>
+          <div ref="userSyncScrollArea" class="login-save__scroll">
+            <UserSyncFields
+              :sso="sso"
+              :user-sync="draft.userSync"
+              :saved="editing?.userSync"
+              :app-id="editing?.id || ''"
+              :show-go-sync="showGoSync"
+              :form="formRef"
+              :test-connection="testConnection"
+              :inspect-endpoint="inspectUserSyncEndpoint"
+              @go-sync="emit('go-sync')"
+            />
+          </div>
+        </template>
+      </EqualHeightColumns>
+    </a-form>
     <StickyActionBar class="login-save__actions">
       <a-button :disabled="saving" @click="emit('cancel')">{{ $t('ThirdPartyLogin.cancel') }}</a-button>
       <j-permission-button has-permission="system/ThirdPartyLogin:save" type="primary" :disabled="iconUploading" :loading="saving" @click="submit">
@@ -156,37 +182,48 @@ import { has } from 'lodash-es'
 import { message, type FormInstance, type UploadChangeParam, type UploadProps } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
-import type { DirectorySsoCredentials, testDirectoryConnection } from '@authentication-manager-ui/api/system/thirdPartyDirectory'
-import DirectoryFields from '../components/DirectoryFields.vue'
+import { inspectUserSyncEndpoint, type UserSyncSsoCredentials, type testUserSyncConnection } from '../../../../api/system/thirdPartyUserSync'
+import UserSyncFields from '../components/UserSyncFields.vue'
 import ProviderFields from '../components/ProviderFields.vue'
 import UserCreationFields from '../components/UserCreationFields.vue'
 import { copyText } from '../clipboard'
 import { methodIcons } from '../methodIcons'
 import {
-  createDraft, directoryDraft, loginMethods, type LoginConfig,
+  createDraft, userSyncDraft, loginMethods, type LoginConfig,
   type LoginConfigDraft, type LoginMethod,
 } from '../model'
-import { sectionErrors, sectionsFor, type FieldError, type LoginSection } from './sections'
+import {
+  resolveConfigTab, sectionErrors, sectionsFor, supportsUserSync, tabErrors,
+  userSyncSectionErrors, userSyncSectionsFor,
+  type ConfigTab, type FieldError, type SsoSection, type UserSyncSection,
+} from './sections'
 
 const { t } = useI18n()
 const props = defineProps({
   method: { type: String as PropType<LoginMethod>, required: true },
   editing: { type: Object as PropType<LoginConfig>, default: undefined },
+  initialTab: { type: String as PropType<ConfigTab>, default: 'sso' },
+  canSyncUsers: { type: Boolean, default: false },
   saving: { type: Boolean, default: false },
-  testConnection: Function as PropType<typeof testDirectoryConnection>,
+  testConnection: Function as PropType<typeof testUserSyncConnection>,
   callbackBasePath: { type: String, default: '' },
 })
 const emit = defineEmits<{
   (event: 'cancel'): void
   (event: 'save', value: LoginConfigDraft): void
+  (event: 'go-sync'): void
 }>()
 
 const formRef = ref<FormInstance>()
 const scrollArea = ref<HTMLElement>()
+const userSyncScrollArea = ref<HTMLElement>()
 const draft = reactive<LoginConfigDraft>({
-  ...createDraft(props.method), ...props.editing, directory: directoryDraft(props.editing?.directory),
+  ...createDraft(props.method), ...props.editing, userSync: userSyncDraft(props.editing?.userSync),
 })
-const sso = computed<DirectorySsoCredentials>(() => {
+const hasUserSyncTab = computed(() => supportsUserSync(draft.method))
+const activeTab = ref<ConfigTab>(resolveConfigTab(props.initialTab, draft.method))
+const showGoSync = computed(() => props.canSyncUsers && Boolean(props.editing?.id && props.editing?.userSync?.enabled))
+const sso = computed<UserSyncSsoCredentials>(() => {
   const { method, authenticationMethod, discovery, issuer, tokenUrl, clientId, secret, hasSecretRef } = draft
   return {
     method, authenticationMethod, discovery, issuer: issuer.trim(), tokenUrl: tokenUrl.trim(), clientId: clientId.trim(),
@@ -199,25 +236,27 @@ const title = computed(() => props.editing
   : t('ThirdPartyLogin.createTitle'))
 const iconUploading = ref(false)
 const requiredRules = computed(() => [{ required: true, whitespace: true, message: t('ThirdPartyLogin.required') }])
-const roleRules = computed(() => draft.autoCreateUser ? [{
-  required: true,
-  type: 'array' as const,
-  min: 1,
-  message: t('ThirdPartyLogin.defaultRoleRequired'),
-}] : [])
 const callbackUrl = computed(() => props.editing?.id && props.callbackBasePath
   ? `${props.callbackBasePath}/application/sso/${props.editing.id}/notify`
   : '')
-const activeSection = ref<LoginSection>('basic')
+const activeSection = ref<SsoSection>('basic')
+const activeUserSyncSection = ref<UserSyncSection>('connection')
 const sections = computed(() => sectionsFor(draft.method))
+const syncSections = computed(() => userSyncSectionsFor(draft.userSync.enabled))
 const invalidFields = ref<FieldError[]>([])
 const counts = computed(() => sectionErrors(invalidFields.value))
+const syncCounts = computed(() => userSyncSectionErrors(invalidFields.value))
+const tabErrorCounts = computed(() => tabErrors(counts.value))
 const navigation = computed(() => [{
   key: 'sections', title: '', collapsible: false, activeValue: activeSection.value,
   items: sections.value.map(value => ({ value, label: t(`ThirdPartyLogin.${value}`), meta: String(counts.value[value]) })),
 }])
+const userSyncNavigation = computed(() => [{
+  key: 'userSyncSections', title: '', collapsible: false, activeValue: activeUserSyncSection.value,
+  items: syncSections.value.map(value => ({ value, label: t(`ScimConfig.${value}`), meta: String(syncCounts.value[value]) })),
+}])
 
-function scrollToSection(section: LoginSection) {
+function scrollToSection(section: SsoSection) {
   activeSection.value = section
   scrollArea.value?.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
@@ -227,12 +266,25 @@ function selectSection(_key: string, item: { value?: unknown }) {
   if (selected) scrollToSection(selected)
 }
 
+function scrollToUserSyncSection(section: UserSyncSection) {
+  activeUserSyncSection.value = section
+  userSyncScrollArea.value?.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function selectUserSyncSection(_key: string, item: { value?: unknown }) {
+  const selected = syncSections.value.find(section => section === item.value)
+  if (selected) scrollToUserSyncSection(selected)
+}
+
 function onValidate(name: string | number | (string | number)[], valid: boolean) {
   if (valid) invalidFields.value = invalidFields.value.filter(field => String(field.name) !== String(name))
 }
 
-watch(() => draft.directory.enabled, enabled => {
-  if (!enabled) delete draft.directory.scim2.clientSecret
+watch(() => draft.userSync.enabled, enabled => {
+  if (!enabled) {
+    delete draft.userSync.clientSecret
+    activeUserSyncSection.value = 'connection'
+  }
 })
 
 watch(() => draft.method, method => {
@@ -240,10 +292,15 @@ watch(() => draft.method, method => {
   Object.assign(draft, createDraft(method), { name: draft.name })
   invalidFields.value = []
   activeSection.value = 'basic'
+  if (!supportsUserSync(method)) activeTab.value = 'sso'
   formRef.value?.clearValidate()
 })
 
-watch(() => [draft.autoCreateUser, draft.directory.enabled, draft.directory.fetchGroups, draft.directory.fetchRoles, draft.directory.scim2.authType,
+watch(() => props.initialTab, tab => {
+  activeTab.value = resolveConfigTab(tab, draft.method)
+})
+
+watch(() => [draft.autoCreateUser, draft.userSync.enabled, draft.userSync.fetchGroups, draft.userSync.fetchRoles, draft.userSync.authType,
   draft.discovery, draft.fetchUserInfo, draft.authenticationMethod], () => {
   if (!draft.autoCreateUser) {
     formRef.value?.clearValidate(['roleIdList'])
@@ -312,9 +369,20 @@ async function submit() {
 async function showErrors({ errorFields, outOfDate }: { errorFields: FieldError[]; outOfDate: boolean }) {
   if (!errorFields || outOfDate) return
   invalidFields.value = errorFields
-  const first = sections.value.find(section => counts.value[section])
+  const firstSso = sections.value.find(section => counts.value[section])
+  const hasUserSyncError = counts.value.userSync > 0 && hasUserSyncTab.value
+  if (activeTab.value === 'userSync' && !hasUserSyncError && firstSso) {
+    activeTab.value = 'sso'
+  } else if (activeTab.value === 'sso' && !firstSso && hasUserSyncError) {
+    activeTab.value = 'userSync'
+  }
   await nextTick()
-  if (first) scrollToSection(first)
+  if (activeTab.value === 'sso' && firstSso) {
+    scrollToSection(firstSso)
+  } else if (activeTab.value === 'userSync') {
+    const firstSync = syncSections.value.find(section => syncCounts.value[section])
+    if (firstSync) scrollToUserSyncSection(firstSync)
+  }
 }
 
 function saveDraft() {
@@ -337,7 +405,7 @@ function saveDraft() {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 
   h1 {
     min-width: 0;
@@ -351,7 +419,32 @@ function saveDraft() {
   }
 }
 
-.login-save__columns { flex: 1 1 0; }
+.login-save__tabs {
+  flex: none;
+  margin-bottom: var(--space-3);
+
+  :deep(.ant-tabs-nav) { margin-bottom: 0; }
+}
+
+.login-save__tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.login-save__tab-status {
+  margin-inline-end: 0;
+  line-height: 1.25rem;
+}
+
+.login-save__form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.login-save__columns { flex: 1 1 0; min-height: 0; }
 .login-save__actions { justify-content: flex-end; }
 .login-save__nav {
   width: 100%;
@@ -366,7 +459,7 @@ function saveDraft() {
   padding-inline-end: var(--space-3);
   container-type: inline-size;
 
-  .ant-form { max-width: 80rem; }
+  > * { max-width: 80rem; }
 }
 
 .method-picker {

@@ -2,21 +2,35 @@
 
 ## 第三方登录 · 外部通讯录与同步用户
 
-`views/system/ThirdPartyLogin/Save/sections.ts` 将「账号绑定规则」和「默认权限分配」分开计错、定位。关闭首次登录自动建号时保留前缀和密码草稿但不校验，默认角色及所属组织仍可选作同步预填；开启时仅默认角色必填，所属组织选填。
+「第三方登录」配置渠道如何访问外部通讯录，「用户管理 → 批量操作 → 同步用户」决定预创建或绑定哪些账号。OAuth2/OIDC 渠道的外部通讯录默认关闭。`provider` 为空或 `default` 时使用默认 HTTP 同步，按 SCIM 2.0 解析，也可配置其他响应格式。
 
-第三方登录的新增与编辑统一进入 `system/ThirdPartyLogin/Save`（`views/system/ThirdPartyLogin/Save/index.vue`）。新增沿用列表选中的登录方式，未指定时默认 OAuth2；编辑按 `id` 读取完整应用。基础信息按图标与渠道名称、回调地址与登录入口两列排布。保存时统一校验各分区并定位错误，取消不提交。沿用 `system/ThirdPartyLogin:save` 权限和应用接口。
+### 渠道配置与保存顺序
 
-仅 OAuth2、OIDC 提供「外部通讯录」。`views/system/ThirdPartyLogin/components/DirectoryFields.vue` 按「连接与鉴权」「用户查询与标识对齐」「组织与角色同步（可选）」分区。默认复用单点登录凭据，授权范围可独立填写；OIDC 免密登录不能复用，自动切换至独立 OAuth2 客户端凭据，已有独立凭据或 Bearer Token 配置不变。用户默认从 `{baseUrl}/Users` 获取。`fetchGroups`、`fetchRoles` 独立且默认关闭；开启后 `scim2.groupsUrl` 留空使用 `{baseUrl}/Groups`，`scim2.rolesUrl` 留空读取用户的 `roles` 字段。可填相对路径或完整 HTTPS 地址，关闭对应开关后提交空值。「测试连接并预览」展示脱敏样本和各项状态，组织、角色降级仅警告，用户接口失败才报错。
+`system/ThirdPartyLogin/Save`（`views/system/ThirdPartyLogin/Save/index.vue`）沿用 `system/ThirdPartyLogin:save`。新增沿用列表所选登录方式，未指定时默认 OAuth2。保存时校验各分区并定位错误，取消不提交。`Save/sections.ts` 分开处理「账号绑定规则」和「默认权限分配」：关闭首次登录自动建号后保留前缀和密码草稿但不校验，默认角色和所属组织可用于同步预填；开启时默认角色必填，所属组织选填。
 
-从「用户管理 → 批量操作 → 同步用户」进入 `system/User/Sync`（`views/system/User/Sync/index.vue`，要求 `system/User:add`）。汇总页按需重新拉取，不设定时任务。可按状态、来源渠道、外部部门、外部角色和关键词筛选快照，每页默认 12 条。单渠道失败可重试，有第三方登录保存权限可检查配置。支持单人同步、跨页跨渠道选择，已同步或停用用户不可选；无目录或仅支持精确查询的渠道走「手工录入 / 精准查找」。确认抽屉按各渠道预填账号前缀、平台组织和角色，也可选择已有账号或批量设置授权。
+`views/system/ThirdPartyLogin/useThirdPartyLogin.ts` 通过 `api/system/thirdPartyLogin.ts` 随应用一次读写 `ApplicationEntity.sso.userSync`。用户同步与默认密码、自动建号等同属单点登录扩展配置，不新增表。应用响应可能含同步密钥；页面只显示是否已配置，不应记录完整响应。渠道摘要不含密钥。
 
-快照拉取不写入正式组织或角色。`SyncConfirmDrawer.vue` 默认不勾选外部组织、角色，无对应数据时分别禁用。`preProvisionExternalUsers(appId, items, options?)` 分渠道发送 `{ items, syncExternalOrganizations, syncExternalRoles }`，两个布尔值默认 `false`，仅重试失败项时保留选择。平台组织与角色始终选填。服务端应只同步所选用户的归属，在租户内按渠道和外部 ID 幂等复用，增量合并手选授权；新角色默认零权限，在「角色管理」按需授权。
+1. `components/UserSyncFields.vue` 使用独立完整地址。启用后必填用户接口 `usersUrl`，打开组织或角色开关后分别必填 `groupsUrl`、`rolesUrl`。使用 HTTPS；开发环境的私网 IPv4 HTTP 还需服务端放行。页面不推导路径。
+2. 默认复用单点登录凭据（OIDC 免密除外）。也可选择独立 OAuth2、Bearer、查询参数令牌或请求头令牌。后两种需填写 `tokenParamName`（例如 `access_token` 或 `X-Api-Key`），只允许 `[A-Za-z0-9_.~-]+`，请求头还禁止 `Host`、`Content-Length` 等保留名称。令牌值填在密码框，不写入地址。
+3. `model.ts` 的列表和编辑模型只保留 `hasSecret`，预览和保存都不回传已存密钥。鉴权方式不变且各启用接口与原地址同源（协议、主机、有效端口相同）时，留空沿用密钥；跨源或切换独立鉴权方式须重新输入。关闭已有配置时只停用，不提交本次未保存的编辑。
 
-`api/system/thirdPartyDirectory.ts` 对接认证服务的目录测试、单渠道用户和组查询、多渠道快照查询与刷新、脱敏渠道摘要和预创建七个接口。首次无快照时按需拉取，绑定结果每次查询重新关联；仅测试注入模拟数据。`system/User:add` 对应用户保存权限，不授予应用管理权限。上线须配套部署新版认证服务，验证受限账号、失败重试及预绑定后的登录结果。
+组织、角色、成员地址均可点击标签或按回车追加公共静态变量、`{page}` 和 `{pageSize}`。仅成员地址可用 `{keyword}` 和已开启的组织、角色接口导出的变量。三处自定义变量名须匹配 `^[A-Za-z][A-Za-z0-9_]*$`、全局唯一且不能使用 `page`、`pageSize`、`keyword`，固定值或响应字段路径必填。探测组织、角色列表时无需先填完导出变量。
 
-外部通讯录验证（2026-12-29）：中、英、日 259 个相关键与占位符对齐。`CHROME_CHANNEL=chrome node --test tests/thirdPartyPreProvision.browser.mjs` 在 960×800、1440×800 共 4/4 通过，覆盖五分区、角色读取和降级、日文表头、筛选、跨渠道提交及重试载荷、手工绑定、精准查询与 403。`node --test tests/thirdParty*.test.mjs` 通过 124/125，唯一失败为修改前复现的 `system/Apply` 菜单归属断言（期望 `application-center`，实际 `undefined`）。`vue-tsc --noEmit --pretty false -p tsconfig.json` 仍有 390 条既有诊断，与改前输出一致；模块隔离 Vite 构建通过。无独立 lint 脚本，未联调真实认证服务。
+`groupId`、`roleId` 不再自动提供，已有模板需显式声明。例如 Gitee 组织地址填 `https://gitee.com/api/v5/user/orgs`，组织标识映射为 `login`，另添加导出变量 `groupId`，字段路径填 `login`。成员地址填 `https://gitee.com/api/v5/orgs/{groupId}/members?page={page}&per_page={pageSize}`，用户名映射为 `login`、姓名映射为 `name`。列表路径留空时使用 SCIM `Resources` 或根数组，也可填写 `data.list` 等点分路径。用户唯一标识需与登录返回值一致。「测试连接并预览」不保存配置。
 
-此前独立配置页验证：宿主类型检查及模块隔离 Vite 构建通过；全量单测仍为基线的 21 项失败，模块独立 `vue-tsc` 的 390 条诊断与改前一致，改动文件无诊断。模块未配置独立 lint 脚本。
+### 同步用户与平台授权
+
+`api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道和快照使用 `/user/third-party/user-sync` 下的 `GET /channels`、`POST /users/_query` 和 `POST /_refresh`。渠道返回 `userSync`，预创建仍调用 `POST /user/third-party/{appId}/_pre-provision`。
+
+`system/User/Sync`（`views/system/User/Sync/index.vue`）要求 `system/User:add`，不授予应用管理权限。快照按需拉取，可按状态、来源渠道、外部部门、外部角色和关键词筛选，每页默认 12 条。刷新按本次 `channelStatuses` 展示失败渠道和原因，不以旧快照覆盖失败状态。可单渠道重试，有 `system/ThirdPartyLogin:save` 权限时可「去检查配置」。支持单人或跨页、跨渠道选择；停用、缺少外部标识或已绑定但缺少 `boundUserId` 的用户不可选。未开启外部通讯录或仅支持精准查询的渠道走「手工录入 / 精准查找」。
+
+`SyncConfirmDrawer.vue` 按渠道预填账号前缀、平台组织和角色，可改为绑定已有账号。`preProvisionExternalUsers` 分渠道提交，失败项可单独重试。`orgIdList`、`roleIdList` 指已有平台组织与角色，均选填。`syncExternalOrganizations`、`syncExternalRoles` 默认均为 `false`；勾选后服务端校验相应权限，并按所选成员的快照归属创建或复用组织和角色，与手选授权合并。新角色不自动获得平台权限。
+
+已绑定且可选的用户可「调整权限」。`views/system/User/preProvision.ts` 用 `boundOrgIds` 和 `boundRoleIds` 预填，按 `update_grants` 提交 `targetUserId` 和目标组织、角色集合，不更换绑定。清空选择可能移除可管理范围内的关联；范围外授权及不可分配角色保留。
+
+**历史验证（非本轮）**：模块内 `node --test tests/thirdParty*.test.mjs` 改前 136/138，改后 145/146，仅 `tests/thirdPartyLoginMenu.test.mjs:35` 既有 `system/Apply` 菜单归属断言失败。登录模型、表单、用户同步和预创建定向测试 118/118 通过。`CHROME_CHANNEL=chrome node --test tests/thirdPartyPreProvision.browser.mjs` 在 960px、1440px 下 4/4 通过，覆盖五种鉴权、折叠映射区、编辑回显、跨页选择、失败重试和手工录入。浏览器使用模拟接口，真实租户与身份源仍需联调。
+
+宿主 `vue-tsc --noEmit -p tsconfig.json` 退出码为 0，但 `--listFilesOnly` 未枚举源码；`vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false` 退出码为 2，改前、改后均为 390 条诊断，日志逐字节一致，本次目标文件 0 条。仓外副本中 `vite build --outDir <仓外模块目录>/dist -- --module-name authentication-manager-ui` 通过。模块未配置独立 lint 脚本。
 
 ## 开放平台 · OAuth2 用户授权
 

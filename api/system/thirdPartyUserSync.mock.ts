@@ -1,41 +1,43 @@
 import i18n from '@jetlinks-web-core/locales'
 import { getProjectIdFromPathname, getRequestTenantDomain } from '@jetlinks-web-core/utils'
 import {
-  createDirectoryConfig, fromApplication, isDirectoryGroupsUrl, isDirectoryRolesUrl, isDirectoryUrl, resolveDirectoryGroupsUrl,
+  createUserSyncConfig, fromApplication, isUserSyncTokenName, isUserSyncUrl, missingUserSyncDimension,
 } from '../../views/system/ThirdPartyLogin/model'
 import { queryThirdPartyApplications } from './thirdPartyLogin'
-import { listPreProvisionAccounts as listAccounts } from './thirdPartyDirectory'
+import { listPreProvisionAccounts as listAccounts } from './thirdPartyUserSync'
 import type {
-  DirectorySnapshotPage,
-  DirectorySnapshotQuery,
-  DirectorySsoCredentials,
-  DirectoryTestResult,
-  DirectoryUserQuery,
-  ExternalDirectoryGroup,
-  ExternalDirectoryRole,
-  ExternalDirectoryUser,
+  UserSyncSnapshotPage,
+  UserSyncSnapshotQuery,
+  UserSyncSsoCredentials,
+  ThirdPartyUserSyncTestResult,
+  UserSyncUserQuery,
+  UserSyncExternalGroup,
+  UserSyncExternalRole,
+  UserSyncExternalUser,
   PreProvisionAccount,
   PreProvisionBatchResult,
   PreProvisionChannel,
   PreProvisionOptions,
   PreProvisionUserItem,
-  ThirdPartyDirectoryConfig,
-} from './thirdPartyDirectory'
+  ThirdPartyUserSyncConfig,
+} from './thirdPartyUserSync'
 
 const globalI18n = i18n.global
 
 export function sampleChannels(): PreProvisionChannel[] {
   const channel = (id: string, name: string, method: PreProvisionChannel['method'], enabled: boolean, fetchGroups: boolean): PreProvisionChannel => {
-    const directory = createDirectoryConfig()
+    const userSync = createUserSyncConfig()
     if (enabled) {
-      directory.enabled = true
-      directory.fetchGroups = fetchGroups
-      directory.fetchRoles = id === 'dev'
-      directory.scim2.baseUrl = `https://${id}.example.com/scim/v2`
-      directory.scim2.authType = 'bearer_token'
-      directory.scim2.hasSecret = true
+      userSync.enabled = true
+      userSync.fetchGroups = fetchGroups
+      userSync.fetchRoles = id === 'dev'
+      userSync.usersUrl = `https://${id}.example.com/scim/v2/Users`
+      if (fetchGroups) userSync.groupsUrl = `https://${id}.example.com/scim/v2/Groups`
+      if (userSync.fetchRoles) userSync.rolesUrl = `https://${id}.example.com/scim/v2/Roles`
+      userSync.authType = 'bearer_token'
+      userSync.hasSecret = true
     }
-    return { id, name, method, usernamePrefix: `${id}_`, orgIdList: [], roleIdList: [], directory }
+    return { id, name, method, usernamePrefix: `${id}_`, orgIdList: [], roleIdList: [], userSync }
   }
   return [
     channel('corp', globalI18n.t('Scim.corp'), 'oidc', true, false),
@@ -86,11 +88,16 @@ const developmentUsers = people.map((person, index) => index < 6 ? person : {
 })
 const channelUsers = (appId: string) => appId === 'dev' ? developmentUsers : people
 
-type IdField = ThirdPartyDirectoryConfig['externalIdField']
+type IdField = ThirdPartyUserSyncConfig['externalIdField']
 
-function directoryUser(person: typeof people[number], field: IdField, fetchGroups: boolean, fetchRoles: boolean): ExternalDirectoryUser {
+function sampleId(person: typeof people[number], field: IdField) {
+  if (field === 'login') return person.userName
+  return field === 'externalId' || field === 'userName' ? person[field] : person.id
+}
+
+function userSyncUser(person: typeof people[number], field: IdField, fetchGroups: boolean, fetchRoles: boolean): UserSyncExternalUser {
   return {
-    externalUserId: person[field],
+    externalUserId: sampleId(person, field),
     username: person.userName,
     displayName: person.displayName,
     active: person.active,
@@ -105,16 +112,19 @@ function directoryUser(person: typeof people[number], field: IdField, fetchGroup
   }
 }
 
-function validCredentials(scim2: ThirdPartyDirectoryConfig['scim2'], sso?: DirectorySsoCredentials): boolean {
-  if (scim2.authType !== 'reuse_sso_credentials') {
-    if (!scim2.hasSecret && !scim2.clientSecret?.trim()) return false
-    return scim2.authType === 'bearer_token'
-      || (scim2.authType === 'oauth2_client_credentials' && isDirectoryUrl(scim2.tokenUrl) && !!scim2.clientId.trim())
+function validCredentials(config: ThirdPartyUserSyncConfig, sso?: UserSyncSsoCredentials): boolean {
+  if (config.authType !== 'reuse_sso_credentials') {
+    if (!config.hasSecret && !config.clientSecret?.trim()) return false
+    if (config.authType === 'query_token' || config.authType === 'header_token') {
+      return isUserSyncTokenName(config.tokenParamName, config.authType === 'header_token')
+    }
+    return config.authType === 'bearer_token'
+      || (config.authType === 'oauth2_client_credentials' && isUserSyncUrl(config.tokenUrl, 'token') && !!config.clientId.trim())
   }
   if (!sso?.hasSecret || !sso.clientId.trim()) return false
-  if (sso.method === 'oauth2') return isDirectoryUrl(sso.tokenUrl)
+  if (sso.method === 'oauth2') return isUserSyncUrl(sso.tokenUrl)
   return sso.method === 'oidc' && sso.authenticationMethod !== 'none'
-    && isDirectoryUrl(sso.discovery ? sso.issuer : sso.tokenUrl)
+    && isUserSyncUrl(sso.discovery ? sso.issuer : sso.tokenUrl)
 }
 
 function sampleGroups(records = people) {
@@ -129,21 +139,17 @@ function sampleRoles(records = people) {
   }))
 }
 
-export async function testDirectoryConnection(_appId: string, config: ThirdPartyDirectoryConfig, sso?: DirectorySsoCredentials): Promise<DirectoryTestResult> {
-  const { baseUrl, groupsUrl = '' } = config.scim2
-  const usersConnected = config.enabled && isDirectoryUrl(baseUrl) && validCredentials(config.scim2, sso)
-  const resolvedGroupsUrl = usersConnected && config.fetchGroups && isDirectoryGroupsUrl(groupsUrl)
-    ? resolveDirectoryGroupsUrl(baseUrl, groupsUrl) : undefined
-  const supportsGroups = !!resolvedGroupsUrl && new URL(resolvedGroupsUrl).hostname !== 'groups-fail.example.com'
-  const rolesUrl = config.scim2.rolesUrl?.trim()
-  const resolvedRolesUrl = usersConnected && config.fetchRoles && rolesUrl && isDirectoryRolesUrl(rolesUrl)
-    ? resolveDirectoryGroupsUrl(baseUrl, rolesUrl) : undefined
-  const supportsRoles = usersConnected && config.fetchRoles && (!rolesUrl
-    || (!!resolvedRolesUrl && new URL(resolvedRolesUrl).hostname !== 'roles-fail.example.com'))
+export async function testUserSyncConnection(_appId: string, config: ThirdPartyUserSyncConfig, sso?: UserSyncSsoCredentials): Promise<ThirdPartyUserSyncTestResult> {
+  const usersConnected = config.enabled && (config.provider?.trim().toLowerCase() || 'default') === 'default'
+    && isUserSyncUrl(config.usersUrl, 'users', config) && !missingUserSyncDimension(config) && validCredentials(config, sso)
+  const supportsGroups = usersConnected && config.fetchGroups && isUserSyncUrl(config.groupsUrl, 'list', config)
+    && new URL(config.groupsUrl.replace(/\{\w+\}/g, 'placeholder')).hostname !== 'groups-fail.example.com'
+  const supportsRoles = usersConnected && config.fetchRoles && isUserSyncUrl(config.rolesUrl, 'list', config)
+    && new URL(config.rolesUrl.replace(/\{\w+\}/g, 'placeholder')).hostname !== 'roles-fail.example.com'
   const connected = usersConnected && (!config.fetchGroups || supportsGroups) && (!config.fetchRoles || supportsRoles)
   const samples = usersConnected ? people.slice(0, 3).map(person => ({
-    ...directoryUser(person, config.externalIdField, supportsGroups, supportsRoles),
-    externalUserId: config.externalIdField === 'userName' ? `${person.userName[0]}***` : person[config.externalIdField],
+    ...userSyncUser(person, config.externalIdField, supportsGroups, supportsRoles),
+    externalUserId: config.externalIdField === 'userName' ? `${person.userName[0]}***` : sampleId(person, config.externalIdField),
     username: `${person.userName[0]}***`,
     displayName: `${person.displayName[0]}*`,
     email: `${person.email[0]}***@example.com`,
@@ -151,18 +157,18 @@ export async function testDirectoryConnection(_appId: string, config: ThirdParty
     employeeNumber: `E****${person.externalId.slice(-4)}`,
   })) : []
   return {
-    connected, usersConnected, supportsGroups, resolvedGroupsUrl, samples,
+    connected, usersConnected, supportsGroups, samples,
     groups: supportsGroups ? sampleGroups() : [],
-    supportsRoles, resolvedRolesUrl, roles: supportsRoles ? sampleRoles() : [],
+    supportsRoles, roles: supportsRoles ? sampleRoles() : [],
     message: globalI18n.t(!usersConnected ? 'Scim.connectionFailed' : connected ? 'Scim.connectionOk'
       : config.fetchGroups && !supportsGroups ? 'Scim.groupsConnectionFailed' : 'Scim.rolesConnectionFailed'),
   }
 }
 
 interface PreviewChannel extends Pick<PreProvisionChannel, 'name' | 'method' | 'logoUrl'>,
-  Pick<ThirdPartyDirectoryConfig, 'enabled' | 'fetchGroups' | 'fetchRoles' | 'externalIdField'> {
+  Pick<ThirdPartyUserSyncConfig, 'enabled' | 'fetchGroups' | 'fetchRoles' | 'externalIdField'> {
   exactOnly: boolean
-  baseUrl: string
+  usersUrl: string
   snapshot?: { records: typeof people; syncedAt: number; status: 'success' | 'failed'; failNext: boolean }
 }
 
@@ -177,19 +183,19 @@ function createPreview() {
 
   function setChannels(entries: PreProvisionChannel[]) {
     const current = new Map<string, PreviewChannel>()
-    for (const { id, name, method, logoUrl, directory } of entries) {
-      const { enabled, fetchGroups, fetchRoles, externalIdField, scim2 } = directory
+    for (const { id, name, method, logoUrl, userSync } of entries) {
+      const { enabled, fetchGroups, fetchRoles, externalIdField, usersUrl } = userSync
       const previous = channels.get(id)
-      const cached = previous?.baseUrl === scim2.baseUrl ? previous.snapshot : undefined
-      const exactOnly = scim2.queryMode === 'exact_lookup'
+      const cached = previous?.usersUrl === usersUrl ? previous.snapshot : undefined
+      const exactOnly = userSync.queryMode === 'exact_lookup'
       current.set(id, {
-        name, method, logoUrl, enabled, fetchGroups, fetchRoles, externalIdField, baseUrl: scim2.baseUrl, exactOnly,
+        name, method, logoUrl, enabled, fetchGroups, fetchRoles, externalIdField, usersUrl, exactOnly,
         snapshot: enabled && !exactOnly
-          ? cached ?? captureSnapshot(id, /^https:\/\/fail-once\.example\.com(?:\/|$)/i.test(scim2.baseUrl.trim())) : undefined,
+          ? cached ?? captureSnapshot(id, /^https:\/\/fail-once\.example\.com(?:\/|$)/i.test(usersUrl.trim())) : undefined,
       })
       if (!bindings.has(id)) {
         const initial = new Map<string, PreProvisionAccount>()
-        if (enabled) initial.set(people[3][externalIdField], sampleAccounts[3])
+        if (enabled) initial.set(sampleId(people[3], externalIdField), sampleAccounts[3])
         bindings.set(id, initial)
       }
     }
@@ -202,7 +208,7 @@ function createPreview() {
     return sampleGroups(records)
   }
 
-  function users(appId: string, query: DirectoryUserQuery, records = channelUsers(appId)) {
+  function users(appId: string, query: UserSyncUserQuery, records = channelUsers(appId)) {
     const channel = channels.get(appId)
     const keyword = query.keyword?.trim().toLowerCase() || ''
     const exact = channel?.exactOnly || query.queryMode === 'exact_lookup'
@@ -210,27 +216,28 @@ function createPreview() {
     const field = query.externalIdField ?? channel.externalIdField
     const matches = records.filter(person => {
       if (query.groupId && (!channel.fetchGroups || person.department.id !== query.groupId)) return false
-      const identifiers = [person.userName, person.email, person[field]]
+      if (query.roleId && (!channel.fetchRoles || person.role.id !== query.roleId)) return false
+      const identifiers = [person.userName, person.email, sampleId(person, field)]
       if (exact) return identifiers.some(value => value.toLowerCase() === keyword)
       return [...identifiers, person.displayName, person.externalId].some(value => value.toLowerCase().includes(keyword))
     })
     const start = query.pageIndex * query.pageSize
     const data = matches.slice(start, start + query.pageSize).map(person => {
-      const user = directoryUser(person, field, channel.fetchGroups, channel.fetchRoles)
+      const user = userSyncUser(person, field, channel.fetchGroups, channel.fetchRoles)
       const account = bindings.get(appId)?.get(user.externalUserId)
       return account ? { ...user, bound: true, boundUserId: account.id, boundUsername: account.username } : user
     })
     return { data, total: matches.length }
   }
 
-  function snapshots(query: DirectorySnapshotQuery): DirectorySnapshotPage {
-    const page: DirectorySnapshotPage = {
+  function snapshots(query: UserSyncSnapshotQuery): UserSyncSnapshotPage {
+    const page: UserSyncSnapshotPage = {
       data: [], total: 0, counts: { all: 0, unbound: 0, bound: 0 }, groups: [], channelStatuses: [],
     }
     const { syncStatus = 'all', pageIndex, pageSize } = query
     const start = pageIndex * pageSize
-    const groupCounts = new Map<string, ExternalDirectoryGroup>()
-    const roleCounts = new Map<string, ExternalDirectoryRole>()
+    const groupCounts = new Map<string, UserSyncExternalGroup>()
+    const roleCounts = new Map<string, UserSyncExternalRole>()
     for (const [channelId, channel] of channels) {
       const { snapshot, name: channelName, method, logoUrl } = channel
       if (!snapshot || (query.channelId && query.channelId !== channelId)) continue
@@ -252,11 +259,10 @@ function createPreview() {
         }
       }
       const { data } = users(channelId, {
-        keyword: query.keyword, groupId: query.groupId, queryMode: query.queryMode ?? 'list_and_search',
+        keyword: query.keyword, groupId: query.groupId, roleId: query.roleId, queryMode: query.queryMode ?? 'list_and_search',
         pageIndex: 0, pageSize: snapshot.records.length,
       }, snapshot.records)
       for (const user of data) {
-        if (query.roleId && !user.roles?.some(role => role.id === query.roleId)) continue
         const status = user.bound ? 'bound' : 'unbound'
         page.counts.all++
         page.counts[status]++
@@ -271,10 +277,12 @@ function createPreview() {
     return page
   }
 
-  function refresh(channelIds?: string[]) {
+  function refresh(query: UserSyncSnapshotQuery) {
+    const { channelIds } = query
     for (const [channelId, channel] of channels) {
       const { snapshot } = channel
-      if (!snapshot || (channelIds?.length && !channelIds.includes(channelId))) continue
+      if (!snapshot || (query.channelId && query.channelId !== channelId)) continue
+      if (channelIds?.length && !channelIds.includes(channelId)) continue
       if (snapshot.failNext) {
         snapshot.failNext = false
         snapshot.status = 'failed'
@@ -282,7 +290,7 @@ function createPreview() {
         channel.snapshot = captureSnapshot(channelId)
       }
     }
-    return snapshots({ pageIndex: 0, pageSize: 12, syncStatus: 'all' })
+    return snapshots(query)
   }
 
   function accounts(existing = sampleAccounts) {
@@ -297,7 +305,7 @@ function createPreview() {
     const linked = bindings.get(appId)
     return items.map((item): PreProvisionBatchResult => {
       const externalUserId = item.externalUserId.trim()
-      const person = channel?.enabled ? channelUsers(appId).find(entry => entry[channel.externalIdField] === externalUserId) : undefined
+      const person = channel?.enabled ? channelUsers(appId).find(entry => sampleId(entry, channel.externalIdField) === externalUserId) : undefined
       const displayName = item.name?.trim() || person?.displayName || externalUserId
       const failure = (error: string) => ({ externalUserId, displayName, success: false, error })
       if (!channel || !linked || !externalUserId || (channel.enabled && !person)) return failure(globalI18n.t('Scim.invalidEntry'))
@@ -329,7 +337,7 @@ function createPreview() {
 
 const previews = new Map<string, ReturnType<typeof createPreview>>()
 
-export function directoryPreview() {
+export function userSyncPreview() {
   const scope = JSON.stringify([getRequestTenantDomain(), getProjectIdFromPathname()])
   let preview = previews.get(scope)
   if (!preview) {
@@ -340,14 +348,14 @@ export function directoryPreview() {
 }
 
 export async function listPreProvisionChannels(): Promise<PreProvisionChannel[]> {
-  const preview = directoryPreview()
+  const preview = userSyncPreview()
   const applications = await queryThirdPartyApplications().then(response => response.result.data).catch(() => [])
   const channels: PreProvisionChannel[] = []
   for (const application of applications) {
     const config = fromApplication(application)
     if (!config?.enabled || (config.method !== 'oauth2' && config.method !== 'oidc')) continue
-    const { id, name, method, logoUrl, usernamePrefix, orgIdList, roleIdList, directory } = config
-    channels.push({ id, name, method, logoUrl, usernamePrefix, orgIdList, roleIdList, directory })
+    const { id, name, method, logoUrl, usernamePrefix, orgIdList, roleIdList, userSync } = config
+    channels.push({ id, name, method, logoUrl, usernamePrefix, orgIdList, roleIdList, userSync })
   }
   if (!channels.length) channels.push(...sampleChannels())
   preview.setChannels(channels)
@@ -355,27 +363,27 @@ export async function listPreProvisionChannels(): Promise<PreProvisionChannel[]>
 }
 
 export async function listPreProvisionAccounts() {
-  const preview = directoryPreview()
+  const preview = userSyncPreview()
   const accounts = await listAccounts().catch(() => [])
   return preview.accounts(accounts.length ? accounts : undefined)
 }
 
-export async function queryExternalDirectoryUsers(appId: string, query: DirectoryUserQuery) {
-  return directoryPreview().users(appId, query)
+export async function queryUserSyncExternalUsers(appId: string, query: UserSyncUserQuery) {
+  return userSyncPreview().users(appId, query)
 }
 
-export async function queryExternalDirectoryGroups(appId: string) {
-  return directoryPreview().groups(appId)
+export async function queryUserSyncExternalGroups(appId: string) {
+  return userSyncPreview().groups(appId)
 }
 
-export async function queryDirectorySnapshots(query: DirectorySnapshotQuery) {
-  return directoryPreview().snapshots(query)
+export async function queryUserSyncSnapshots(query: UserSyncSnapshotQuery) {
+  return userSyncPreview().snapshots(query)
 }
 
-export async function refreshDirectorySnapshots(channelIds?: string[]): Promise<DirectorySnapshotPage> {
-  return directoryPreview().refresh(channelIds)
+export async function refreshUserSyncSnapshots(query: Partial<UserSyncSnapshotQuery> = {}): Promise<UserSyncSnapshotPage> {
+  return userSyncPreview().refresh({ pageIndex: 0, pageSize: 12, syncStatus: 'all', ...query })
 }
 
 export async function preProvisionExternalUsers(appId: string, items: PreProvisionUserItem[], options?: PreProvisionOptions) {
-  return directoryPreview().provision(appId, items, await listPreProvisionAccounts(), options)
+  return userSyncPreview().provision(appId, items, await listPreProvisionAccounts(), options)
 }

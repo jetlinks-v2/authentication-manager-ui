@@ -63,17 +63,18 @@
                           {{ $t('User.index.673867-20') }}
                         </j-permission-button>
                       </a-menu-item>
-                      <a-menu-item key="sync">
-                        <j-permission-button :hasPermission="`${permission}:add`" @click="onSyncUsers">
-                          {{ $t('PreProvision.title') }}
-                        </j-permission-button>
-                      </a-menu-item>
                       <a-menu-item key="export">
                         <j-permission-button
                             :hasPermission="`${permission}:export`"
                             @click="onExport"
                         >
                           {{ $t('User.index.673867-21') }}
+                        </j-permission-button>
+                      </a-menu-item>
+                      <a-menu-divider />
+                      <a-menu-item key="sync">
+                        <j-permission-button :hasPermission="`${permission}:add`" @click="onSyncUsers">
+                          {{ $t('PreProvision.title') }}
                         </j-permission-button>
                       </a-menu-item>
                     </a-menu>
@@ -222,6 +223,7 @@
 import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
 
 import { createReusableTemplate } from '@vueuse/core'
+import { useRoute } from 'vue-router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 
 import EditUserDialog from './components/EditUserDialog.vue';
@@ -248,6 +250,7 @@ import { useApplicationRoleSelection } from './useApplicationRoleSelection';
 defineOptions({ name: 'UserMange' })
 
 const {t: $t} = useI18n();
+const route = useRoute();
 const permission = 'system/User';
 const menu = useMenuStore();
 const onSyncUsers = () => menu.jumpPage('system/User/Sync', {});
@@ -395,6 +398,13 @@ if (isNoCommunity) {
 }
 */
 const queryParams = ref<{ terms?: ConditionQueryTerm[] }>({});
+
+watch(() => route.query.username, (value) => {
+  const username = typeof value === 'string' ? value.trim() : '';
+  if (username) {
+    queryParams.value = { terms: [{ column: 'username', termType: 'eq', value: username }] };
+  }
+}, { immediate: true });
 
 const tableRef = ref<Record<string, any>>({}); // 表格实例
 const table = {

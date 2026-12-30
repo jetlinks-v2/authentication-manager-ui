@@ -1,79 +1,224 @@
 <template>
-  <DefineGrants v-slot="{ grants }">
-    <a-form-item :label="$t('ThirdPartyLogin.organization')">
-      <form-item-org v-model:value="grants.orgIdList" :extra-props="{ multiple: true }" :show-add="false" />
-    </a-form-item>
-    <a-form-item :label="$t('User.index.673867-13')">
-      <form-item-role v-model:value="grants.roleIdList" :extra-props="{ multiple: true }" :show-add="false" />
-    </a-form-item>
-  </DefineGrants>
-  <a-form layout="vertical">
-    <div class="drawer-section-title">{{ $t('PreProvision.batch') }}</div>
-    <div class="fields batch">
-      <GrantFields :grants="defaults" />
-      <a-button @click="applyGrants(groups, defaults)">{{ $t('PreProvision.apply') }}</a-button>
+  <div class="batch-panel">
+    <div class="batch-header">
+      <strong>{{ t('PreProvision.batch') }}</strong>
+      <span class="secondary">{{ t(mergeMode === 'replace' ? 'PreProvision.replaceHint' : 'PreProvision.appendHint') }}</span>
+      <template v-if="pending">
+        <span class="pending" role="status">{{ t('PreProvision.pending') }}</span>
+        <a-button type="link" size="small" @click="clearDraft">{{ t('PreProvision.discard') }}</a-button>
+      </template>
     </div>
-    <div class="drawer-section-title">{{ $t('PreProvision.individual') }}</div>
-    <a-collapse accordion :default-active-key="rows[0]?.key" destroy-inactive-panel>
-      <a-collapse-panel v-for="{ key, channel, item, error } in rows" :key="key">
-        <template #header>
-          <div class="account-heading">
-            <j-ellipsis>{{ item.name }} · {{ item.externalUserId }}</j-ellipsis>
-            <j-ellipsis>{{ $t('PreProvision.source') }} · {{ channel.name }}</j-ellipsis>
-            <j-ellipsis>{{ $t(item.mode === 'create' ? 'PreProvision.create' : 'PreProvision.bind') }} ·
-              {{ item.mode === 'create' ? item.username : accounts.find(account => account.id === item.targetUserId)?.username }}
-            </j-ellipsis>
-            <j-badge-status v-if="!canSubmit(item)" status="warning" :text="$t('PreProvision.incomplete')" />
-          </div>
-        </template>
-        <a-alert v-if="error" type="error" show-icon :message="error" />
-        <a-radio-group v-model:value="item.mode" class="mode">
-          <a-radio value="create">{{ $t('PreProvision.create') }}</a-radio>
-          <a-radio value="bind_existing">{{ $t('PreProvision.bind') }}</a-radio>
-        </a-radio-group>
-        <div v-if="item.mode === 'create'" class="fields">
-          <a-form-item :label="$t('User.index.673867-11')" required>
-            <a-input v-model:value="item.username" :maxlength="64" />
-          </a-form-item>
-          <a-form-item :label="$t('User.index.673867-10')" required>
-            <a-input v-model:value="item.name" :maxlength="64" />
-          </a-form-item>
-          <a-form-item :label="$t('User.index.673867-15')">
-            <a-input v-model:value="item.telephone" />
-          </a-form-item>
-          <a-form-item :label="$t('User.index.673867-16')">
-            <a-input v-model:value="item.email" />
-          </a-form-item>
+    <div class="batch">
+      <div class="batch-field">
+        <span class="field-label">{{ t('PreProvision.platformOrg') }}</span>
+        <form-item-org v-model:value="draft.orgIdList" :extra-props="multiple" :show-add="false" />
+      </div>
+      <div class="batch-field">
+        <span class="field-label">{{ t('PreProvision.platformRole') }}</span>
+        <form-item-role v-model:value="draft.roleIdList" :extra-props="multiple" :show-add="false" />
+      </div>
+      <a-segmented v-model:value="mergeMode" :options="mergeModes" />
+      <a-button type="primary" ghost :disabled="!pending || !targetKeys.size" @click="applyBatch">
+        {{ t(applyLabel, { count: targetKeys.size }) }}
+      </a-button>
+    </div>
+  </div>
+  <div class="provision-toolbar">
+    <ConditionFilter
+      v-model="filterTerms"
+      class="provision-filter"
+      :fields="filterFields"
+      :placeholder="t('PreProvision.filterKeyword')"
+      @change="handleFilter"
+    />
+  </div>
+  <a-table class="provision-table" size="small" row-key="key" table-layout="fixed" :columns="columns"
+    :data-source="visibleRows" :pagination="false" :scroll="{ x: 1040, y: 'max(15rem, 100vh - 28rem)' }">
+    <template #emptyText><CloudEmpty :search="filtered" :search-name="t('PreProvision.externalUser')" /></template>
+    <template #bodyCell="{ column, record }">
+      <template v-if="column.key === 'user'">
+        <div class="identity">
+          <j-ellipsis class="name">{{ record.user.displayName || record.item.externalUserId }}</j-ellipsis>
+          <a-tag v-if="groups.length > 1" class="source"
+            :title="`${record.user.channelName} · ${t(`ThirdPartyLogin.${record.user.channelMethod}`)}`">
+            {{ record.user.channelName }}
+          </a-tag>
+          <j-badge-status v-if="!canSubmit(record.item)" status="warning" :text="t('PreProvision.incomplete')" />
         </div>
-        <a-form-item v-else :label="$t('PreProvision.target')" required>
-          <a-select v-model:value="item.targetUserId" show-search allow-clear option-filter-prop="label"
-            :options="accountOptions" :loading="loading" :placeholder="$t('PreProvision.searchAccount')">
+        <j-ellipsis class="secondary" :line-clamp="2">{{ reference(record.user) }}</j-ellipsis>
+        <div v-if="record.error" class="error">{{ record.error }}</div>
+      </template>
+      <div v-else-if="column.key === 'account'" class="account">
+        <template v-if="record.item.mode === 'update_grants'">
+          <a-tag color="processing">{{ t('PreProvision.bound') }}</a-tag>
+          <j-ellipsis class="username">{{ record.user.boundUsername || record.item.targetUserId }}</j-ellipsis>
+        </template>
+        <template v-else>
+          <a-segmented v-model:value="record.item.mode" size="small" :options="accountModes" />
+          <template v-if="record.item.mode === 'create'">
+            <a-input v-model:value="record.item.username" class="username" :maxlength="64" required
+              :status="!record.item.username?.trim() ? 'error' : undefined" :placeholder="t('User.index.673867-11')" />
+            <a-popover trigger="click" :title="t('PreProvision.editProfile')">
+              <template #content>
+                <a-form layout="vertical" class="profile">
+                  <a-form-item :label="t('User.index.673867-10')" required>
+                    <a-input v-model:value="record.item.name" :maxlength="64" :status="!record.item.name?.trim() ? 'error' : undefined" />
+                  </a-form-item>
+                  <a-form-item :label="t('User.index.673867-15')"><a-input v-model:value="record.item.telephone" /></a-form-item>
+                  <a-form-item :label="t('User.index.673867-16')"><a-input v-model:value="record.item.email" /></a-form-item>
+                </a-form>
+              </template>
+              <a-button type="text" size="small" :danger="!record.item.name?.trim()" :aria-label="t('PreProvision.editProfile')">
+                <template #icon><AIcon type="EditOutlined" /></template>
+              </a-button>
+            </a-popover>
+          </template>
+          <a-select v-else v-model:value="record.item.targetUserId" class="account-select" show-search allow-clear
+            option-filter-prop="label" :options="accountOptions" :loading="loading" :placeholder="t('PreProvision.searchAccount')"
+            :status="!record.item.targetUserId ? 'error' : undefined">
             <template v-if="failed" #notFoundContent>
-              <a-button type="link" @click="loadAccounts">{{ $t('ThirdPartyLogin.retry') }}</a-button>
+              <a-button type="link" @click="loadAccounts">{{ t('ThirdPartyLogin.retry') }}</a-button>
             </template>
           </a-select>
-        </a-form-item>
-        <div class="fields"><GrantFields :grants="item" /></div>
-      </a-collapse-panel>
-    </a-collapse>
-    <p v-if="rows.some(row => row.item.mode === 'create')" class="form-help">{{ $t('PreProvision.ssoHint') }}</p>
-  </a-form>
+        </template>
+      </div>
+      <form-item-org v-else-if="column.key === 'org'" v-model:value="record.item.orgIdList" :extra-props="multiple" :show-add="false" />
+      <form-item-role v-else-if="column.key === 'role'" v-model:value="record.item.roleIdList" :extra-props="multiple" :show-add="false" />
+      <a-button v-else-if="column.key === 'action'" type="link" size="small" danger @click="emit('remove', record.key)">
+        {{ t('PreProvision.remove') }}
+      </a-button>
+    </template>
+  </a-table>
+  <p v-if="rows.some(row => row.item.mode === 'create')" class="secondary form-help">{{ t('PreProvision.ssoHint') }}</p>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { createReusableTemplate } from '@vueuse/core'
-import { listPreProvisionAccounts, type PreProvisionAccount } from '@authentication-manager-ui/api/system/thirdPartyDirectory'
-import { applyGrants, canSubmit, copyGrants, userSelectionKey, type Grants, type SyncGroup } from '../preProvision'
+import { message, type TableColumnsType } from 'ant-design-vue'
+import { useI18n } from 'vue-i18n'
+import type { ConditionFieldSchema, ConditionFilterChangePayload, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import {
+  listPreProvisionAccounts, type UserSyncSnapshotUser, type PreProvisionAccount,
+} from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import {
+  applyGrants, canSubmit, externalRoleNames, filterProvisionRows, provisionRows,
+  type Grants, type ProvisionRow, type SyncGroup,
+} from '../preProvision'
 
-const props = defineProps<{ groups: SyncGroup[] }>()
-const [DefineGrants, GrantFields] = createReusableTemplate<{ grants: Grants }>()
-const rows = computed(() => props.groups.flatMap(({ channel, items, errors }) => items.map(item => ({
-  key: userSelectionKey({ channelId: channel.id, externalUserId: item.externalUserId }),
-  channel, item, error: errors.get(item.externalUserId),
-}))))
-const defaults = reactive<Grants>(rows.value.length === 1 ? copyGrants(rows.value[0].item)
-  : props.groups.length === 1 ? copyGrants(props.groups[0].channel) : { orgIdList: [], roleIdList: [] })
+const props = defineProps<{ groups: SyncGroup[]; users: UserSyncSnapshotUser[] }>()
+const emit = defineEmits<{ remove: [key: string] }>()
+const { t } = useI18n()
+const multiple = { multiple: true, maxTagCount: 'responsive' }
+const columns = computed<TableColumnsType<ProvisionRow>>(() => [
+  { key: 'user', title: t('PreProvision.externalUser') },
+  { key: 'account', title: t('PreProvision.accountColumn'), width: 320 },
+  { key: 'org', title: t('PreProvision.platformOrg'), width: 184 },
+  { key: 'role', title: t('PreProvision.platformRole'), width: 184 },
+  { key: 'action', title: t('PreProvision.action'), width: 76, fixed: 'right' },
+])
+const accountModes = computed(() => [
+  { value: 'create', label: t('PreProvision.createShort') },
+  { value: 'bind_existing', label: t('PreProvision.bindShort') },
+])
+const mergeModes = computed(() => [
+  { value: 'replace', label: t('PreProvision.replace') },
+  { value: 'append', label: t('PreProvision.append') },
+])
+const rows = computed(() => provisionRows(props.groups, props.users))
+const usersInBatch = computed(() => rows.value.map(row => row.user))
+const channels = computed(() => props.groups.map(({ channel }) => ({ value: channel.id, label: channel.name })))
+const departments = computed(() => options(usersInBatch.value.flatMap(user => user.departmentNames ?? [])))
+const roles = computed(() => options(usersInBatch.value.flatMap(externalRoleNames)))
+const filter = reactive<{ keyword: string; department?: string; role?: string; channelId?: string }>({ keyword: '' })
+const filterTerms = ref<ConditionTerm[]>([])
+const filterFields = computed<ConditionFieldSchema[]>(() => {
+  const fields: ConditionFieldSchema[] = [
+    {
+      dataIndex: 'keyword',
+      title: t('PreProvision.externalUser'),
+      search: { type: 'string', first: true, defaultTermType: 'like', termTypeOptions: ['like'] },
+    },
+  ]
+  if (channels.value.length > 1) {
+    fields.push({
+      dataIndex: 'channelId',
+      title: t('PreProvision.source'),
+      search: { type: 'select', defaultTermType: 'eq', termTypeOptions: ['eq'], options: () => Promise.resolve(channels.value) },
+    })
+  }
+  if (departments.value.length > 1) {
+    fields.push({
+      dataIndex: 'department',
+      title: t('PreProvision.department'),
+      search: { type: 'select', defaultTermType: 'eq', termTypeOptions: ['eq'], options: () => Promise.resolve(departments.value) },
+    })
+  }
+  if (roles.value.length > 1) {
+    fields.push({
+      dataIndex: 'role',
+      title: t('PreProvision.externalRole'),
+      search: { type: 'select', defaultTermType: 'eq', termTypeOptions: ['eq'], options: () => Promise.resolve(roles.value) },
+    })
+  }
+  return fields
+})
+function collectTerms(terms: ConditionTerm[] = []): ConditionTerm[] {
+  return terms.flatMap(term => Array.isArray(term.terms) ? collectTerms(term.terms) : [term])
+}
+function handleFilter({ filter: payload }: ConditionFilterChangePayload) {
+  let keyword = ''
+  let channelId: string | undefined
+  let department: string | undefined
+  let role: string | undefined
+  for (const term of collectTerms(payload.terms)) {
+    const raw = Array.isArray(term.value) ? term.value[0] : term.value
+    const value = typeof raw === 'string' ? raw.replace(/^%+|%+$/g, '').trim() : ''
+    if (!value) continue
+    if (term.column === 'keyword') keyword = value
+    else if (term.column === 'channelId') channelId = value
+    else if (term.column === 'department') department = value
+    else if (term.column === 'role') role = value
+  }
+  filter.keyword = keyword
+  filter.channelId = channelId
+  filter.department = department
+  filter.role = role
+}
+const filtered = computed(() => !!(filter.keyword.trim() || filter.department || filter.role || filter.channelId))
+const visibleRows = computed(() => filterProvisionRows(rows.value, filter))
+const targetKeys = computed(() => new Set(visibleRows.value.map(row => row.key)))
+const applyLabel = computed(() => filtered.value ? 'PreProvision.applyFiltered' : 'PreProvision.applyAll')
+const mergeMode = ref<'replace' | 'append'>('replace')
+const draft = ref<Grants>({ orgIdList: [], roleIdList: [] })
+const pending = computed(() => hasGrants(draft.value))
+defineExpose({ pending })
+
+function options(names: string[]) {
+  return [...new Set(names.map(name => name.trim()).filter(Boolean))].map(value => ({ value, label: value }))
+}
+
+function reference(user: UserSyncSnapshotUser) {
+  return [user.externalUserId, user.departmentNames?.join(' / '), externalRoleNames(user).join(' / ')].filter(Boolean).join(' · ')
+}
+
+function hasGrants(grants: Grants) {
+  return !!(grants.orgIdList.length || grants.roleIdList.length)
+}
+
+function apply(grants: Grants, keys: Set<string>) {
+  applyGrants(props.groups, grants, { targetKeys: keys, mergeMode: mergeMode.value })
+  message.success(t('PreProvision.applied', { count: keys.size }))
+}
+
+function clearDraft() {
+  draft.value = { orgIdList: [], roleIdList: [] }
+}
+
+function applyBatch() {
+  apply(draft.value, targetKeys.value)
+  clearDraft()
+}
+
 const accounts = ref<PreProvisionAccount[]>([])
 const loading = ref(false)
 const failed = ref(false)
@@ -100,17 +245,55 @@ watch(() => rows.value.some(row => row.item.mode === 'bind_existing'), bind => {
 </script>
 
 <style scoped lang="less">
-.drawer-section-title { margin-bottom: var(--space-3); color: var(--ink-1); font-weight: 600; }
-.fields, .account-heading {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--space-4);
+.batch-panel {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-2);
+  background: var(--bg-elev);
 }
-.fields :deep(.ant-form-item) { margin-bottom: var(--space-4); }
-.account-heading { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
-.batch { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-.batch { align-items: end; margin-bottom: var(--space-2); }
-.batch > button { margin-bottom: var(--space-4); }
-.mode { margin-block: var(--space-3); }
-.form-help { margin-top: var(--space-3); color: var(--ink-4); font-size: var(--fs-12); }
+.batch-header, .batch, .batch-field, .account, .identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.batch-header {
+  margin-bottom: var(--space-2);
+  flex-wrap: wrap;
+}
+.batch {
+  flex-wrap: wrap;
+}
+.batch-field {
+  flex: 1 1 14rem;
+  min-width: 0;
+  .field-label {
+    flex: none;
+    color: var(--text-color-secondary);
+    font-size: var(--fs-12);
+    white-space: nowrap;
+  }
+  > :deep(.directory-field) {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.provision-toolbar {
+  margin-bottom: var(--space-3);
+}
+.provision-filter {
+  width: 100%;
+}
+.username, .account-select { flex: 1; min-width: 0; }
+.batch, .provision-table {
+  :deep(.directory-field .ant-select) { width: 100%; }
+}
+.pending { color: var(--warning); margin-left: auto; }
+.name { min-width: 0; font-weight: 600; }
+.source { max-width: 45%; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+.identity :deep(.ant-badge) { flex: none; white-space: nowrap; }
+.secondary, .error { font-size: var(--fs-12); color: var(--text-color-secondary); }
+.error { color: var(--danger); overflow-wrap: anywhere; }
+.profile { width: 17rem; }
+.profile :deep(.ant-form-item) { margin-bottom: var(--space-2); }
+.form-help { margin-block: var(--space-3) 0; }
 </style>

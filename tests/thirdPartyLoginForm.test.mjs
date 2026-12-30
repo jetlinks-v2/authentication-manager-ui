@@ -15,6 +15,10 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'login-form-boundaries',
     setup(plugin) {
+      plugin.onResolve({ filter: /\/api\/system\/thirdPartyUserSync$/ }, args => ({ path: args.path, namespace: 'inspect' }))
+      plugin.onLoad({ filter: /.*/, namespace: 'inspect' }, () => ({
+        contents: 'export const inspectUserSyncEndpoint = (...args) => globalThis.inspectEndpoint(...args)',
+      }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
         const { descriptor } = parse(await readFile(path, 'utf8'), { filename: path })
@@ -37,7 +41,7 @@ const { outputFiles } = await build({
 })
 const { default: ConfigForm } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
-const node = tag => ({ tag, children: [], props: {}, querySelector() { return null } })
+const node = tag => ({ tag, children: [], props: {}, style: {}, querySelector() { return null } })
 const renderer = createRenderer({
   createElement: node,
   createText: text => ({ ...node('#text'), text }),
@@ -68,16 +72,19 @@ const walk = root => [root, ...root.children.flatMap(walk)]
 const textOf = root => (root.text || '') + root.children.map(textOf).join('')
 const settle = async () => { await new Promise(setImmediate); await nextTick() }
 
-async function mount(t, editing, testConnection) {
+async function mount(t, editing, testConnection, extra = {}) {
   const previousWindow = globalThis.window
   // Ant Form uses responsive breakpoints; validation and field registration remain real.
   globalThis.window = { matchMedia: () => ({ matches: false, addListener() {}, removeListener() {} }) }
-  const props = reactive({ open: false, method: 'oauth2', editing })
+  const props = reactive({ open: false, method: 'oauth2', editing, initialTab: 'sso', canSyncUsers: false, ...extra })
   const saves = []
+  let goSyncCount = 0
   const app = renderer.createApp({ setup: () => () => props.open ? h(ConfigForm, {
-    method: props.method, editing: props.editing, callbackBasePath: props.callbackBasePath, testConnection,
+    method: props.method, editing: props.editing, initialTab: props.initialTab, canSyncUsers: props.canSyncUsers,
+    callbackBasePath: props.callbackBasePath, testConnection,
     onSave: draft => saves.push(JSON.parse(JSON.stringify(draft))),
     onCancel: () => { props.open = false },
+    'onGo-sync': () => { goSyncCount++ },
   }) : null })
   app.config.globalProperties.$t = key => key
   app.component('a-form', Form)
@@ -94,10 +101,24 @@ async function mount(t, editing, testConnection) {
     setup: (_, { slots }) => () => h('div', [slots.left(), slots.right()]),
   })
   app.component('QuickFilterSidebar', { setup: (_, { attrs }) => () => h('nav', attrs) })
-  for (const name of ['BasisSection', 'StickyActionBar', 'a-upload', 'a-radio-button', 'a-row', 'a-col', 'a-tag', 'a-badge', 'a-table', 'j-badge-status', 'AIcon']) {
-    app.component(name, { setup: (_, { slots }) => () => h('div', slots.default?.()) })
+  app.component('a-tabs', {
+    props: ['activeKey'], emits: ['update:activeKey'],
+    setup: (p, { emit, attrs, slots }) => () => h('a-tabs', {
+      ...attrs, activeKey: p.activeKey,
+      setActiveKey: value => emit('update:activeKey', value),
+    }, slots.default?.()),
+  })
+  app.component('a-tab-pane', {
+    setup: (_, { attrs, slots }) => () => h('a-tab-pane', attrs, [slots.tab?.(), slots.default?.()]),
+  })
+  app.component('a-badge', {
+    props: ['count'],
+    setup: (p, { attrs, slots }) => () => h('a-badge', { ...attrs, count: p.count }, slots.default?.()),
+  })
+  for (const name of ['a-collapse', 'a-collapse-panel', 'BasisSection', 'StickyActionBar', 'a-upload', 'a-radio-button', 'a-row', 'a-col', 'a-tag', 'a-table', 'j-badge-status', 'AIcon']) {
+    app.component(name, { setup: (_, { attrs, slots }) => () => h('div', attrs, slots.default?.()) })
   }
-  for (const name of ['a-input', 'a-input-password', 'a-switch', 'a-select', 'a-radio-group', 'form-item-role', 'form-item-org']) {
+  for (const name of ['a-auto-complete', 'a-input', 'a-input-password', 'a-switch', 'a-select', 'a-radio-group', 'form-item-role', 'form-item-org']) {
     app.component(name, {
       props: ['value', 'checked'], emits: ['update:value', 'update:checked'],
       setup: (p, { emit, attrs, slots }) => () => h(name, {
@@ -123,7 +144,16 @@ async function mount(t, editing, testConnection) {
     return container && walk(container).find(item => item.props.setValue)
   }
   return {
-    root, props, saves, find, byTag, button, field,
+    root, props, saves, get goSyncCount() { return goSyncCount }, find, byTag, button, field,
+    tab: () => byTag('a-tabs')?.props.activeKey,
+    async setTab(value) {
+      byTag('a-tabs').props.setActiveKey(value)
+      await settle()
+    },
+    tabBadge(label) {
+      const pane = walk(root).find(item => item.tag === 'a-tab-pane' && textOf(item).includes(label))
+      return Number(pane && walk(pane).find(item => item.tag === 'a-badge')?.props.count || 0)
+    },
     async set(name, value) {
       const control = field(name)
       assert.ok(control, `${name} must be rendered`)
@@ -158,39 +188,266 @@ const oidc = (overrides = {}) => existing({
   ...overrides,
 })
 
-test('navigation follows provider support and counts errors in visible sections in page order', async t => {
+test('navigation keeps SSO sections focused and isolates external directory in its own tab', async t => {
   const form = await mount(t)
   const section = () => form.byTag('nav').props.sections[0]
   const keys = () => section().items.map(item => item.value)
   for (const method of ['wechat', 'dingtalk', 'oauth2', 'oidc']) {
     await form.set('method', method)
-    const directory = ['oauth2', 'oidc'].includes(method) ? ['directory'] : []
-    assert.deepEqual(keys(), ['basic', 'credentials', ...directory, 'accountBinding', 'defaultPermissions'])
-    assert.deepEqual(walk(form.root).map(item => item.props['data-section']).filter(Boolean), keys())
+    assert.deepEqual(keys(), ['basic', 'credentials', 'accountBinding', 'defaultPermissions'])
+    assert.equal(Boolean(form.byTag('a-tabs')), ['oauth2', 'oidc'].includes(method))
   }
+  await form.setTab('userSync')
+  assert.equal(form.tab(), 'userSync')
   const toggle = form.find(item => item.props['aria-label'] === 'ScimConfig.enabled')
   toggle.props.setChecked(true)
   await settle()
   await form.save()
-  assert.equal(section().activeValue, 'basic')
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [1, 3, 1, 1, 1])
-  await form.set(['directory', 'scim2', 'authType'], 'oauth2_client_credentials')
+  assert.equal(form.tab(), 'userSync')
+  assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 1)
+  assert.equal(form.tabBadge('ThirdPartyLogin.tabSso'), 5)
+  assert.deepEqual(section().items.map(item => Number(item.meta)), [1, 3, 1, 0])
+  await form.set(['userSync', 'authType'], 'oauth2_client_credentials')
   await form.save()
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [1, 3, 4, 1, 1])
-  await form.set(['directory', 'scim2', 'authType'], 'reuse_sso_credentials')
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [1, 3, 1, 1, 1])
+  assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 4)
+  await form.set(['userSync', 'authType'], 'reuse_sso_credentials')
+  assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 1)
+  await form.setTab('sso')
   await form.set('name', 'Example')
   await form.save()
   assert.equal(section().activeValue, 'credentials')
   toggle.props.setChecked(false)
   await form.setAutoCreate(false)
-  assert.deepEqual(section().items.map(item => Number(item.meta)), [0, 3, 0, 0, 0])
+  assert.equal(form.tabBadge('ThirdPartyLogin.userSync'), 0)
+  assert.deepEqual(section().items.map(item => Number(item.meta)), [0, 3, 0, 0])
+  await form.setTab('userSync')
   await form.set('method', 'wechat')
+  assert.equal(form.byTag('a-tabs'), undefined)
   assert.deepEqual(section().items.map(item => Number(item.meta)), [0, 0, 0, 0])
   assert.equal(form.saves.length, 0)
 })
 
-const scim = key => ['directory', 'scim2', key]
+test('initialTab opens external directory directly when supported and exposes Sync Users shortcut', async t => {
+  const form = await mount(t, oidc({ userSync: { enabled: true, usersUrl: 'https://scim.test' } }), undefined, {
+    initialTab: 'userSync', canSyncUsers: true,
+  })
+  assert.equal(form.tab(), 'userSync')
+  const navs = walk(form.root).filter(item => item.tag === 'nav')
+  assert.equal(navs.length, 2)
+  assert.deepEqual(navs[1].props.sections[0].items.map(item => item.value), ['connection', 'groups', 'roles', 'members', 'preview'])
+  const groupVarTag = walk(form.root).find(item => item.props.class === 'variable-tag' && textOf(item) === '{groupId}')
+  assert.ok(groupVarTag)
+  groupVarTag.props.onClick()
+  await settle()
+  assert.equal(form.field(sync('usersUrl')).props.value, 'https://scim.test{groupId}')
+  await form.set(['userSync', 'mapping', 'usernameField'], 'login')
+  assert.equal(form.field(['userSync', 'mapping', 'usernameField']).props.value, 'login')
+  const goSync = form.button('ThirdPartyLogin.goSyncUsers')
+  assert.ok(goSync)
+  goSync.props.onClick()
+  assert.equal(form.goSyncCount, 1)
+
+  const wechatForm = await mount(t, existing({ method: 'wechat' }), undefined, { initialTab: 'userSync', canSyncUsers: true })
+  assert.equal(wechatForm.byTag('a-tabs'), undefined)
+  assert.equal(wechatForm.button('ThirdPartyLogin.goSyncUsers'), undefined)
+})
+
+const sync = key => ['userSync', key]
+
+test('inspection keeps separate samples, updates options and reuses credentials only for visited origins', async t => {
+  const calls = []
+  globalThis.inspectEndpoint = async (...args) => {
+    calls.push(args)
+    const rawSample = args[1] === 'groups'
+      ? { data: { list: [{ id: 0, info: { login: 'ops' }, token: '***' }] }, other: [{ code: 'alt' }] }
+      : [{ uid: 1, active: false, username: 'bob' }, { active: true }]
+    return { connected: true, rawSample, detectedListPaths: args[1] === 'groups' ? ['data.list', 'other'] : [''] }
+  }
+  t.after(() => { delete globalThis.inspectEndpoint })
+  const form = await mount(t, oidc({ userSync: {
+    enabled: true, authType: 'bearer_token', hasSecret: true, usersUrl: 'https://example.com/users',
+    fetchGroups: true, groupsUrl: 'https://example.com/groups', fetchRoles: true, rolesUrl: 'https://example.com/roles',
+    mapping: { groupVariables: { org: 'info.login' } },
+  } }), undefined, { initialTab: 'userSync' })
+  const inspect = async target => {
+    const area = form.find(item => item.props['data-section'] === target)
+    await walk(area).find(item => item.tag === 'button' && textOf(item) === 'ScimConfig.inspect').props.onClick()
+    await settle()
+  }
+  const mapping = key => ['userSync', 'mapping', key]
+  const options = key => form.field(mapping(key)).props.options.map(item => item.value)
+  await form.set(sync('usersUrl'), '')
+  await form.set(sync('rolesUrl'), 'https://other.test/roles')
+  await inspect('groups')
+  assert.equal(calls[0][0], 'existing')
+  assert.equal(calls[0][2].hasSecret, true)
+  assert.deepEqual(options('groupsListPath'), ['data.list', 'other'])
+  await form.set(mapping('groupsListPath'), 'other')
+  assert.deepEqual(options('groupIdField'), ['code'])
+  await form.set(mapping('groupsListPath'), 'data.list')
+  assert.deepEqual(options('groupIdField'), ['id', 'info.login'])
+  await form.setTab('sso')
+  await form.setTab('userSync')
+  await form.set(sync('usersUrl'), 'https://example.com/')
+  form.find(item => item.props.class === 'variable-tag' && textOf(item) === '{org}').props.onClick()
+  await settle()
+  await inspect('members')
+  assert.equal(calls[1][2].usersUrl, 'https://example.com/{org}')
+  assert.equal(calls[1][2].hasSecret, true)
+  assert.deepEqual(calls[1][4], { groupId: '0', org: 'ops' })
+  assert.deepEqual(options('usersListPath'), [''])
+  assert.deepEqual(options('activeValue'), ['false', 'true'])
+  assert.equal(form.field(sync('externalIdField')).props.options[0].label, 'uid')
+  await form.save()
+  assert.equal(form.saves.length, 0)
+  await form.set(sync('usersUrl'), 'https://example.com/{roleId}')
+  await inspect('members')
+  assert.equal(calls.length, 2)
+})
+
+test('variable rows reject duplicates within and across sources before saving', async t => {
+  const form = await mount(t, oidc({ userSync: {
+    enabled: true, usersUrl: 'https://example.com/{org}', fetchGroups: true, groupsUrl: 'https://example.com/groups',
+    mapping: { groupVariables: { org: 'login' } },
+  } }))
+  const add = async name => {
+    form.button('ScimConfig.addVariable').props.onClick()
+    await settle()
+    const last = key => walk(form.root).filter(item => item.props.placeholder === `ScimConfig.${key}` && item.props.value === '').at(0)
+    last('variableName').props.setValue(name)
+    last('fixedValue').props.setValue('fixed')
+    await settle()
+  }
+  await add('org')
+  await form.save()
+  assert.equal(form.saves.length, 0)
+  form.field(sync('variables')).props.setValue('tenant')
+  await add('tenant')
+  await form.save()
+  assert.equal(form.saves.length, 0)
+  form.button('ScimConfig.removeVariable').props.onClick()
+  await settle()
+  await form.save()
+  assert.deepEqual(form.saves[0].userSync.variables, { tenant: 'fixed' })
+})
+
+test('user URL templates require the matching switch and absolute endpoint on save and preview', async t => {
+  const previews = []
+  const form = await mount(t, oidc({ userSync: { enabled: true } }), async (_, config) => {
+    previews.push(config)
+    return { connected: true, samples: [] }
+  })
+  const submit = async () => {
+    await form.button('ScimConfig.test').props.onClick()
+    await form.save()
+  }
+  for (const url of ['', '/Users', 'https://{groupId}.example.com/Users', 'http://example.com/Users']) {
+    await form.set(sync('usersUrl'), url)
+    await submit()
+  }
+  assert.equal(previews.length, 0)
+  assert.equal(form.saves.length, 0)
+  for (const [variable, toggle, endpoint] of [['groupId', 'fetchGroups', 'groupsUrl'], ['roleId', 'fetchRoles', 'rolesUrl']]) {
+    const count = previews.length
+    await form.set(sync('usersUrl'), `https://example.com/{${variable}}/members?page={page}&size={pageSize}&q={keyword}`)
+    await submit()
+    await form.set(sync(toggle), true)
+    for (const url of ['', '/list', 'https://example.com/{roleId}']) {
+      await form.set(sync(endpoint), url)
+      await submit()
+    }
+    assert.equal(previews.length, count)
+    assert.equal(form.saves.length, count)
+    await form.set(sync(endpoint), 'https://example.com/list')
+    await submit()
+    assert.equal(previews.length, count + 1)
+    assert.equal(form.saves.length, count + 1)
+    await form.set(sync(toggle), false)
+    await submit()
+    assert.equal(previews.length, count + 1)
+    assert.equal(form.saves.length, count + 1)
+  }
+})
+
+for (const [authType, tokenParamName] of [['query_token', 'access_token'], ['header_token', 'X-Api-Key']]) {
+  test(`${authType} validates the name and password, retains only same-origin secrets and previews mappings`, async t => {
+    const previews = []
+    const userSync = {
+      enabled: true, usersUrl: 'https://gitee.com/api/v5/users', authType, tokenParamName, hasSecret: true,
+      mapping: { usernameField: 'login' },
+    }
+    const form = await mount(t, oidc({ userSync }), async (_, config, sso) => {
+      assert.equal(sso, undefined)
+      previews.push(config)
+      return { connected: true, samples: [] }
+    })
+    const preview = () => form.button('ScimConfig.test').props.onClick()
+    assert.equal(form.field(sync('tokenParamName')).props.placeholder, tokenParamName)
+    assert.equal(form.field(sync('clientSecret')).tag, 'a-input-password')
+    assert.equal(form.field(sync('clientSecret')).props.placeholder, 'ThirdPartyLogin.keepSecretPlaceholder')
+    assert.equal(form.field(['userSync', 'mapping', 'usernameField']).props.value, 'login')
+    await form.set(sync('usersUrl'), 'https://gitee.com:443/api/v5/members?page={page}')
+    await form.set(sync('externalIdField'), 'uid')
+    await preview()
+    assert.equal(previews[0].hasSecret, true)
+    assert.equal(previews[0].clientSecret, undefined)
+    assert.equal(previews[0].mapping.usernameField, 'login')
+    assert.equal(previews[0].externalIdField, 'uid')
+    assert.deepEqual(userSync.mapping, { usernameField: 'login' })
+    for (const name of ['', 'bad:name', ...(authType === 'header_token' ? ['HOST', 'Content-Length'] : [])]) {
+      await form.set(sync('tokenParamName'), name)
+      await preview()
+      await form.save()
+    }
+    await form.set(sync('tokenParamName'), tokenParamName)
+    await form.set(sync('usersUrl'), 'https://other.test/users')
+    await preview()
+    await form.save()
+    assert.equal(previews.length, 1)
+    assert.equal(form.saves.length, 0)
+    await form.set(sync('clientSecret'), 'fresh')
+    await preview()
+    await form.save()
+    assert.equal(previews[1].clientSecret, 'fresh')
+    assert.equal(form.saves[0].userSync.tokenParamName, tokenParamName)
+    await form.set(sync('authType'), 'bearer_token')
+    assert.equal(form.field(sync('clientSecret')).props.value, undefined)
+    assert.ok(!form.field(sync('tokenParamName')))
+  })
+}
+
+test('user sync edit retains a secret by indicator only and requires new input on origin change', async t => {
+  const userSync = {
+    enabled: true, provider: 'default', fetchRoles: true,
+    usersUrl: 'https://scim.test/v2/Users', rolesUrl: 'https://scim.test/Roles', authType: 'bearer_token', hasSecret: true,
+  }
+  const previews = []
+  const form = await mount(t, oidc({ userSync }), async (_id, config) => {
+    previews.push(config)
+    return { connected: true, samples: [] }
+  })
+  assert.equal(form.field(sync('rolesUrl')).props.value, 'https://scim.test/Roles')
+  await form.set(sync('rolesUrl'), 'https://scim.test/Teams')
+  assert.equal(form.field(sync('clientSecret')).props.value, undefined)
+  await form.button('ScimConfig.test').props.onClick()
+  assert.equal(previews[0].clientSecret, undefined)
+  await form.save()
+  assert.equal(form.saves.length, 1)
+  assert.equal(form.saves[0].userSync.rolesUrl, 'https://scim.test/Teams')
+  assert.equal(form.saves[0].userSync.clientSecret, undefined)
+  assert.equal(form.saves[0].userSync.hasSecret, true)
+  await form.set(sync('rolesUrl'), 'https://other.test/Roles')
+  assert.equal(form.field(sync('clientSecret')).props.value, undefined)
+  await form.button('ScimConfig.test').props.onClick()
+  await form.save()
+  assert.equal(previews.length, 1)
+  assert.equal(form.saves.length, 1)
+  await form.set(sync('clientSecret'), 'replacement')
+  await form.button('ScimConfig.test').props.onClick()
+  assert.equal(previews[1].clientSecret, 'replacement')
+  assert.equal(userSync.rolesUrl, 'https://scim.test/Roles')
+  assert.equal(userSync.clientSecret, undefined)
+})
 
 test('SCIM reuse sends only current SSO metadata and new input, invalidating the preview after changes', async t => {
   const requests = []
@@ -200,11 +457,11 @@ test('SCIM reuse sends only current SSO metadata and new input, invalidating the
   })
   form.find(item => item.props['aria-label'] === 'ScimConfig.enabled').props.setChecked(true)
   await settle()
-  assert.equal(form.field(scim('authType')).props.value, 'reuse_sso_credentials')
-  assert.equal(form.field(scim('scope')).props.value, '')
-  for (const name of ['tokenUrl', 'clientId', 'clientSecret']) assert.ok(!form.field(scim(name)))
-  await form.set(scim('baseUrl'), 'https://scim.test/v2')
-  await form.set(scim('scope'), 'scim.read')
+  assert.equal(form.field(sync('authType')).props.value, 'reuse_sso_credentials')
+  assert.equal(form.field(sync('scope')).props.value, '')
+  for (const name of ['tokenUrl', 'clientId', 'clientSecret']) assert.ok(!form.field(sync(name)))
+  await form.set(sync('usersUrl'), 'https://scim.test/v2')
+  await form.set(sync('scope'), 'scim.read')
   for (const secret of ['', 'first', 'replacement', '   ']) {
     await form.set('secret', secret)
     assert.ok(!form.byTag('a-alert'))
@@ -212,8 +469,8 @@ test('SCIM reuse sends only current SSO metadata and new input, invalidating the
     await settle()
     const [id, config, credentials] = requests.at(-1)
     assert.equal(id, 'existing')
-    assert.equal(config.scim2.scope, 'scim.read')
-    assert.equal(config.scim2.clientSecret, undefined)
+    assert.equal(config.scope, 'scim.read')
+    assert.equal(config.clientSecret, undefined)
     assert.deepEqual(credentials, {
       method: 'oidc', authenticationMethod: 'client_secret_basic', discovery: true,
       issuer: 'https://issuer.test', tokenUrl: '', clientId: 'oidc-client', hasSecret: secret !== '   ',
@@ -230,15 +487,15 @@ test('SCIM reuse sends only current SSO metadata and new input, invalidating the
 test('SCIM never echoes a loaded login secret or reference and keeps group feedback separate from user samples', async t => {
   const requests = []
   const editing = existing({ method: 'oauth2', tokenUrl: 'https://login.test/token', clientId: 'client',
-    directory: { enabled: true, fetchGroups: true, scim2: { baseUrl: 'https://scim.test/v2' } },
+    userSync: { enabled: true, fetchGroups: true, usersUrl: 'https://scim.test/v2/Users', groupsUrl: 'https://scim.test/v2/Teams' },
   })
   const form = await mount(t, editing, async (...args) => {
     requests.push(args)
     const supportsGroups = requests.length === 1
     return {
-      connected: supportsGroups, usersConnected: true, supportsGroups, resolvedGroupsUrl: 'https://scim.test/v2/Teams',
-      groups: supportsGroups ? [{ id: 'ops', displayName: 'Operations', memberCount: 0 }] : [],
-      samples: [{ displayName: 'Alice', username: 'alice', externalUserId: 'ext-1', active: true }],
+      connected: supportsGroups, usersConnected: true, supportsGroups,
+      groups: supportsGroups ? [{ id: 'ops', displayName: 'Operations', memberCount: 2 }] : [],
+      samples: [{ displayName: 'Alice', username: 'alice', departmentNames: ['Operations'], externalUserId: 'ext-1', active: true }],
     }
   })
   await form.button('ScimConfig.test').props.onClick()
@@ -249,8 +506,9 @@ test('SCIM never echoes a loaded login secret or reference and keeps group feedb
   })
   assert.ok(!JSON.stringify(requests).includes(editing.secret))
   const feedback = () => textOf(form.byTag('a-alert'))
-  assert.ok(feedback().includes('https://scim.test/v2/Teams'))
-  assert.match(feedback(), /ScimConfig.groupsSupported.*Operations.*0/s)
+  assert.match(feedback(), /ScimConfig.groupSamples.*Operations \(2\)/s)
+  assert.ok(!feedback().includes('ScimConfig.groupsSupported'))
+  assert.ok(!feedback().includes('ThirdPartyLogin.disabled'))
   await form.set('secret', 'fresh')
   await form.button('ScimConfig.test').props.onClick()
   await settle()
@@ -259,61 +517,77 @@ test('SCIM never echoes a loaded login secret or reference and keeps group feedb
   assert.match(feedback(), /ScimConfig.groupsUnsupported/)
   assert.ok(feedback().includes('https://scim.test/v2/Teams'))
   assert.ok(!feedback().includes('Operations'))
-  assert.deepEqual(form.find(item => item.props.class === 'directory-samples').props['data-source'], [
-    { key: 0, displayName: 'A***', username: 'a***', externalUserId: 'ext-1', email: '', active: true },
+  assert.deepEqual(form.find(item => item.props.class === 'user-sync-samples').props['data-source'], [
+    { key: 0, displayName: 'Alice', username: 'alice', departmentNames: ['Operations'], externalUserId: 'ext-1', email: '', active: true },
   ])
 })
 
 test('SCIM keeps each optional endpoint in its own sync row after its switch', async t => {
-  const form = await mount(t, oidc({ directory: { enabled: true, scim2: { baseUrl: 'https://scim.test' } } }))
+  const form = await mount(t, oidc({ userSync: { enabled: true, usersUrl: 'https://scim.test' } }))
   const rows = () => walk(form.root)
     .filter(item => item.props.class === 'sync-row full-width')
     .map(row => row.children.flatMap(child => child.props['data-field']?.slice(-1) ?? []))
   assert.deepEqual(rows(), [['fetchGroups'], ['fetchRoles']])
-  await form.set(['directory', 'fetchRoles'], true)
+  await form.set(['userSync', 'fetchRoles'], true)
   assert.deepEqual(rows(), [['fetchGroups'], ['fetchRoles', 'rolesUrl']])
-  await form.set(['directory', 'fetchGroups'], true)
+  await form.set(['userSync', 'fetchGroups'], true)
   assert.deepEqual(rows(), [['fetchGroups', 'groupsUrl'], ['fetchRoles', 'rolesUrl']])
-  await form.set(['directory', 'fetchRoles'], false)
+  await form.set(['userSync', 'fetchRoles'], false)
   assert.deepEqual(rows(), [['fetchGroups', 'groupsUrl'], ['fetchRoles']])
 })
 
 test('SCIM validates only enabled role and group paths and clears their section errors independently', async t => {
   const requests = []
-  const form = await mount(t, oidc({ directory: { enabled: true, scim2: { baseUrl: 'https://scim.test' } } }), async (_, config) => {
+  const form = await mount(t, oidc({ userSync: { enabled: true, usersUrl: 'https://scim.test' } }), async (_, config) => {
     requests.push(config)
     return { connected: true, supportsGroups: false, samples: [] }
   })
-  const count = () => form.byTag('nav').props.sections[0].items.find(item => item.value === 'directory').meta
+  const count = () => String(form.tabBadge('ThirdPartyLogin.userSync'))
   for (const [toggle, field] of [['fetchGroups', 'groupsUrl'], ['fetchRoles', 'rolesUrl']]) {
-    assert.equal(form.field(['directory', toggle]).props.checked, false)
-    assert.ok(!form.field(scim(field)))
-    await form.set(['directory', toggle], true)
-    await form.set(scim(field), '//invalid')
+    assert.equal(form.field(['userSync', toggle]).props.checked, false)
+    assert.ok(!form.field(sync(field)))
+    await form.set(['userSync', toggle], true)
+    await form.set(sync(field), '//invalid')
   }
   await form.save()
   assert.equal(form.saves.length, 0)
+  assert.equal(form.tab(), 'userSync')
   assert.equal(count(), '2')
-  await form.set(['directory', 'fetchGroups'], false)
+  await form.set(['userSync', 'fetchGroups'], false)
   assert.equal(count(), '1')
   await form.button('ScimConfig.test').props.onClick()
   assert.equal(requests.length, 0)
-  await form.set(['directory', 'fetchRoles'], false)
+  await form.set(['userSync', 'fetchRoles'], false)
   assert.equal(count(), '0')
   await form.button('ScimConfig.test').props.onClick()
-  assert.equal(requests[0].scim2.rolesUrl, '')
-  assert.match(textOf(form.byTag('a-alert')), /ScimConfig.fetchRoles.*ThirdPartyLogin.disabled/s)
-  await form.set(['directory', 'fetchRoles'], true)
-  assert.equal(form.field(scim('rolesUrl')).props.value, '//invalid')
+  assert.equal(requests[0].rolesUrl, '')
+  assert.ok(!textOf(form.byTag('a-alert')).includes('ThirdPartyLogin.disabled'))
+  await form.set(['userSync', 'fetchRoles'], true)
+  assert.equal(form.field(sync('rolesUrl')).props.value, '//invalid')
 })
 
-test('SCIM previews inline and separate roles independently, degrading only optional endpoints', async t => {
+test('role URLs require absolute HTTPS or private IPv4 HTTP', async t => {
+  const form = await mount(t, oidc({ userSync: { enabled: true, fetchRoles: true, usersUrl: 'https://scim.test' } }))
+  for (const address of ['', '/Roles', 'http://example.com/Roles']) {
+    await form.set(sync('rolesUrl'), address)
+    await form.save()
+  }
+  assert.equal(form.saves.length, 0)
+  const urls = ['https://roles.example/Roles', 'http://192.168.32.172:19090/scim/v2/Roles']
+  for (const url of urls) {
+    await form.set(sync('rolesUrl'), url)
+    await form.save()
+  }
+  assert.deepEqual(form.saves.map(saved => saved.userSync.rolesUrl), urls)
+})
+
+test('SCIM previews organization and role endpoints independently, degrading only optional endpoints', async t => {
   const result = {
     connected: true, usersConnected: true, supportsGroups: false, supportsRoles: true,
-    roles: [{ id: 'ops', displayName: 'Ops', memberCount: 0 }, { id: 'dev', displayName: 'Dev' }],
+    roles: [{ id: 'ops', displayName: 'Ops', memberCount: 3 }, { id: 'dev', displayName: 'Dev', memberCount: 0 }],
     samples: [{ externalUserId: 'ext-1', displayName: 'Alice' }],
   }
-  const form = await mount(t, oidc({ directory: { enabled: true, fetchRoles: true, scim2: { baseUrl: 'https://scim.test' } } }), async () => result)
+  const form = await mount(t, oidc({ userSync: { enabled: true, fetchRoles: true, usersUrl: 'https://scim.test' } }), async () => result)
   const preview = async type => {
     await form.button('ScimConfig.test').props.onClick()
     await settle()
@@ -321,43 +595,44 @@ test('SCIM previews inline and separate roles independently, degrading only opti
     assert.equal(alert.props.type, type)
     return textOf(alert)
   }
+  await form.set(sync('rolesUrl'), 'https://scim.test/initial')
   const inline = await preview('success')
-  assert.match(inline, /ScimConfig.rolesSupported.*ScimConfig.rolesDefault.*Ops \(0\).*Dev/s)
+  assert.match(inline, /ScimConfig.roleSamples.*Ops \(3\).*Dev/s)
   assert.doesNotMatch(inline, /Dev \(/)
-  await form.set(scim('rolesUrl'), '/Roles')
+  await form.set(sync('rolesUrl'), 'https://scim.test/Roles')
   assert.ok(!form.byTag('a-alert'))
-  await form.set(['directory', 'fetchGroups'], true)
-  result.resolvedRolesUrl = 'https://scim.test/Roles'
+  await form.set(['userSync', 'fetchGroups'], true)
+  await form.set(sync('groupsUrl'), 'https://scim.test/Groups')
   result.connected = false
-  assert.match(await preview('warning'), /groupsUnsupported.*rolesSupported.*https:\/\/scim.test\/Roles.*Ops/s)
+  assert.match(await preview('warning'), /groupsUnsupported.*ScimConfig.roleSamples.*Ops/s)
   result.supportsGroups = true
   result.supportsRoles = false
   const degraded = await preview('warning')
-  assert.match(degraded, /groupsSupported.*rolesUnsupported.*https:\/\/scim.test\/Roles/s)
-  assert.doesNotMatch(degraded, /Ops|rolesDefault/)
-  assert.ok(form.find(item => item.props.class === 'directory-samples'))
+  assert.match(degraded, /rolesUnsupported.*https:\/\/scim.test\/Roles/s)
+  assert.doesNotMatch(degraded, /Ops/)
+  assert.ok(form.find(item => item.props.class === 'user-sync-samples'))
   result.usersConnected = false
   await preview('error')
-  assert.ok(!form.find(item => item.props.class === 'directory-samples'))
+  assert.ok(!form.find(item => item.props.class === 'user-sync-samples'))
 })
 
 test('OIDC without a secret disables reuse on entry and on changes without replacing a Bearer selection', async t => {
-  const form = await mount(t, oidc({ authenticationMethod: 'none', directory: { enabled: true } }))
-  const auth = () => form.field(scim('authType')).props
-  assert.deepEqual(auth().options.map(option => option.value), ['reuse_sso_credentials', 'oauth2_client_credentials', 'bearer_token'])
+  const form = await mount(t, oidc({ authenticationMethod: 'none', userSync: { enabled: true } }))
+  const auth = () => form.field(sync('authType')).props
+  assert.deepEqual(auth().options.map(option => option.value), ['reuse_sso_credentials', 'oauth2_client_credentials', 'bearer_token', 'query_token', 'header_token'])
   assert.equal(auth().options[0].disabled, true)
   assert.equal(auth().value, 'oauth2_client_credentials')
   assert.match(textOf(form.root), /ScimConfig.reuseDisabled/)
-  for (const name of ['tokenUrl', 'clientId', 'clientSecret', 'scope']) assert.ok(form.field(scim(name)))
+  for (const name of ['tokenUrl', 'clientId', 'clientSecret', 'scope']) assert.ok(form.field(sync(name)))
   await form.set('authenticationMethod', 'client_secret_basic')
   assert.equal(auth().options[0].disabled, false)
-  await form.set(scim('authType'), 'reuse_sso_credentials')
+  await form.set(sync('authType'), 'reuse_sso_credentials')
   await form.set('authenticationMethod', 'none')
   assert.equal(auth().value, 'oauth2_client_credentials')
-  await form.set(scim('clientSecret'), 'separate-secret')
-  await form.set(scim('authType'), 'bearer_token')
-  for (const name of ['tokenUrl', 'clientId', 'scope']) assert.ok(!form.field(scim(name)))
-  assert.equal(form.field(scim('clientSecret')).props.value, undefined)
+  await form.set(sync('clientSecret'), 'separate-secret')
+  await form.set(sync('authType'), 'bearer_token')
+  for (const name of ['tokenUrl', 'clientId', 'scope']) assert.ok(!form.field(sync(name)))
+  assert.equal(form.field(sync('clientSecret')).props.value, undefined)
   await form.set('authenticationMethod', 'client_secret_post')
   await form.set('authenticationMethod', 'none')
   assert.equal(auth().value, 'bearer_token')
@@ -641,14 +916,14 @@ test('the configuration page blocks empty and invalid passwords, then submits th
   assert.equal(form.saves[0].autoCreateUser, true)
 })
 
-test('default permissions stay editable and only roles become required when auto-create resumes', async t => {
+test('default permissions stay editable and roles remain optional when auto-create is enabled', async t => {
   const form = await mount(t, existing({ usernamePrefix: '中文', roleIdList: [], orgIdList: [] }))
   const nav = () => form.byTag('nav').props.sections[0]
   const counts = () => nav().items.slice(-2).map(item => item.meta)
   const permissions = () => form.find(item => item.props['data-section'] === 'defaultPermissions')
   await form.save()
   assert.equal(nav().activeValue, 'accountBinding')
-  assert.deepEqual(counts(), ['1', '1'])
+  assert.deepEqual(counts(), ['1', '0'])
   await form.setAutoCreate(false)
   assert.deepEqual(counts(), ['0', '0'])
   assert.ok(!form.field('usernamePrefix'))
@@ -668,12 +943,9 @@ test('default permissions stay editable and only roles become required when auto
   await form.set('orgIdList', [])
   await form.set('roleIdList', [])
   await form.save()
-  assert.equal(nav().activeValue, 'defaultPermissions')
-  assert.deepEqual(counts(), ['0', '1'])
-  assert.equal(form.saves.length, 2)
-  await form.set('roleIdList', ['role'])
-  await form.save()
+  assert.deepEqual(counts(), ['0', '0'])
   assert.equal(form.saves.length, 3)
+  assert.deepEqual(form.saves[2].roleIdList, [])
 })
 
 test('turning off auto-create removes password and role validation without discarding existing settings', async t => {

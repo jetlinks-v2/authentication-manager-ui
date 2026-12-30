@@ -70,9 +70,9 @@ export function useThirdPartyLogin() {
     menu.jumpPage('system/ThirdPartyLogin/Save', { query: method === 'all' ? {} : { method } })
   }
 
-  function openEdit(record: LoginConfig) {
+  function openEdit(record: LoginConfig, tab?: 'sso' | 'userSync') {
     if (!canSave.value) return
-    menu.jumpPage('system/ThirdPartyLogin/Save', { query: { id: record.id } })
+    menu.jumpPage('system/ThirdPartyLogin/Save', { query: tab ? { id: record.id, tab } : { id: record.id } })
   }
 
   /** 删除应用后重新读取列表，避免保留服务端已失效的数据。 */
@@ -132,9 +132,9 @@ export function useLoginEditor() {
     loading.value = true
     try {
       if (!id) throw new Error()
-      const { result } = await getThirdPartyApplication(id)
+      const { result, success } = await getThirdPartyApplication(id)
       if (current !== revision || !canSave.value) return
-      const config = result?.id === id && fromApplication(result, true)
+      const config = success !== false && result?.id === id && fromApplication(result, true)
       if (!config) throw new Error()
       application = result
       editing.value = config
@@ -154,9 +154,20 @@ export function useLoginEditor() {
     saving.value = true
     try {
       const payload = toApplicationPayload(draft, application)
-      if (application) await updateThirdPartyApplication(application.id, payload)
-      else await createThirdPartyApplication(payload)
-      return current === revision
+      if (application) {
+        const { result, success } = await updateThirdPartyApplication(application.id, payload)
+        if (success === false || !result) throw new Error()
+      } else {
+        const { result, success } = await createThirdPartyApplication(payload)
+        if (current !== revision || !canSave.value) return false
+        if (success === false) throw new Error()
+        if (!result?.id) {
+          error.value = true
+          throw new Error()
+        }
+        application = result
+      }
+      return current === revision && canSave.value
     } finally {
       saving.value = false
     }

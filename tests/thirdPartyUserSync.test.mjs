@@ -8,12 +8,12 @@ const bundleOptions = {
   absWorkingDir: moduleRoot,
   stdin: {
     resolveDir: moduleRoot,
-    contents: `export * from './api/system/thirdPartyDirectory'; export { fixture } from '@jetlinks-web/core'`,
+    contents: `export * from './api/system/thirdPartyUserSync'; export { fixture } from '@jetlinks-web/core'`,
   },
   bundle: true, write: false, platform: 'node', format: 'esm',
-  plugins: [{ name: 'directory-io', setup(plugin) {
+  plugins: [{ name: 'user-sync-io', setup(plugin) {
     plugin.onResolve({ filter: /^(@jetlinks-web\/core|@jetlinks-web-core\/(locales|utils))$/ },
-      () => ({ path: 'directory', namespace: 'fixture' }))
+      () => ({ path: 'userSync', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
       export const fixture = { tenant: 'tenant', project: 'project', applications: [], channels: [], accounts: [], calls: [] }
       export const getRequestTenantDomain = () => fixture.tenant
@@ -24,7 +24,7 @@ const bundleOptions = {
         fixture.calls.push('GET ' + path)
         if (fixture.offline) throw new Error('offline')
         if (fixture.denied) return { success: false }
-        if (path === '/user/third-party/directory/channels') return { result: fixture.channels }
+        if (path === '/user/third-party/user-sync/channels') return { result: fixture.channels }
         throw new Error(path)
       }, async post(path, body) {
         fixture.calls.push(path)
@@ -43,16 +43,16 @@ const mock = await build({
   ...bundleOptions,
   stdin: {
     ...bundleOptions.stdin,
-    contents: `export * from './api/system/thirdPartyDirectory.mock'; export { fixture } from '@jetlinks-web/core'`,
+    contents: `export * from './api/system/thirdPartyUserSync.mock'; export { fixture } from '@jetlinks-web/core'`,
   },
 })
 
 async function setup(context, { outputFiles }) {
   const api = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}#${encodeURIComponent(context.name)}`)
-  const users = (id, query) => api.queryExternalDirectoryUsers(id, {
+  const users = (id, query) => api.queryUserSyncExternalUsers(id, {
     pageIndex: 0, pageSize: 12, queryMode: 'list_and_search', ...query,
   })
-  const snapshots = query => api.queryDirectorySnapshots({ pageIndex: 0, pageSize: 12, syncStatus: 'all', ...query })
+  const snapshots = query => api.queryUserSyncSnapshots({ pageIndex: 0, pageSize: 12, syncStatus: 'all', ...query })
   return { ...api, users, snapshots }
 }
 
@@ -62,15 +62,29 @@ const create = (externalUserId, username) => ({
 const bind = (externalUserId, targetUserId) => ({
   mode: 'bind_existing', externalUserId, targetUserId, orgIdList: [], roleIdList: [],
 })
-const application = (id, type, state = 'enabled') => ({
+const application = (id, type, state = 'enabled', userSync) => ({
   id, name: id, provider: 'third-party', state,
-  sso: { configuration: { type }, usernamePrefix: 'acme_', orgIdList: ['org'], roleIdList: ['role'] },
+  sso: { configuration: { type }, userSync, usernamePrefix: 'acme_', orgIdList: ['org'], roleIdList: ['role'] },
+})
+
+test('inspection scopes credentials and samples to the correct draft or saved endpoint', async context => {
+  const { inspectUserSyncEndpoint } = await setup(context, real)
+  const userSync = { authType: 'reuse_sso_credentials' }
+  const sso = { clientId: 'id' }
+  const sampleVariables = { org: 'ops' }
+  assert.deepEqual(await inspectUserSyncEndpoint('', 'groups', userSync, sso, sampleVariables), {
+    path: '/application/sso/_draft/user-sync/_inspect', body: { userSync, target: 'groups', sso },
+  })
+  userSync.authType = 'bearer_token'
+  assert.deepEqual(await inspectUserSyncEndpoint('a/b', 'users', userSync, sso, sampleVariables), {
+    path: '/application/sso/a%2Fb/user-sync/_inspect', body: { userSync, target: 'users', sampleVariables },
+  })
 })
 
 test('falls back after empty, unavailable or fully filtered queries; never lists disabled or unrelated channels', async context => {
   const api = await setup(context, mock)
   const channels = await api.listPreProvisionChannels()
-  assert.deepEqual(channels.map(({ name, method, directory }) => [name, method, directory.enabled, directory.fetchGroups]), [
+  assert.deepEqual(channels.map(({ name, method, userSync }) => [name, method, userSync.enabled, userSync.fetchGroups]), [
     ['Scim.corp', 'oidc', true, false], ['Scim.dev', 'oauth2', true, true], ['Scim.partner', 'oidc', false, false],
   ])
   api.fixture.applications = [application('off', 'oidc', 'disabled'), application('other', 'custom')]
@@ -83,11 +97,13 @@ test('falls back after empty, unavailable or fully filtered queries; never lists
 
 test('reuses active application defaults, strips secrets and uses configured binding fields', async context => {
   const api = await setup(context, mock)
-  const [{ directory }] = await api.listPreProvisionChannels()
-  directory.scim2.clientSecret = 'secret-value'
-  directory.externalIdField = 'userName'
+  const [{ userSync }] = await api.listPreProvisionChannels()
+  userSync.clientSecret = 'secret-value'
+  userSync.externalIdField = 'userName'
+  const login = application('login', { value: 'oidc' }, { value: 'enabled' })
+  login.sso.userSync = userSync
   api.fixture.applications = [
-    { ...application('login', { value: 'oidc' }, { value: 'enabled' }), configurations: { directory } },
+    login,
     application('legacy', 'oauth2'), application('off', 'oidc', 'disabled'), application('other', 'custom'),
   ]
   const channels = await api.listPreProvisionChannels()
@@ -95,7 +111,7 @@ test('reuses active application defaults, strips secrets and uses configured bin
   assert.equal(channels[0].usernamePrefix, 'acme_')
   assert.deepEqual(channels[0].orgIdList, ['org'])
   assert.deepEqual(channels[0].roleIdList, ['role'])
-  assert.equal(channels[1].directory.enabled, false)
+  assert.equal(channels[1].userSync.enabled, false)
   assert.ok(!JSON.stringify(channels).includes('secret-value'))
   const [user] = (await api.users('login')).data
   assert.equal(user.externalUserId, user.username)
@@ -108,7 +124,7 @@ test('reuses active application defaults, strips secrets and uses configured bin
 test('paginates filtered results and keeps groups optional and consistent with member counts', async context => {
   const api = await setup(context, mock)
   const [corp, dev, partner] = await api.listPreProvisionChannels()
-  assert.deepEqual(await api.queryExternalDirectoryGroups(corp.id, {}), [])
+  assert.deepEqual(await api.queryUserSyncExternalGroups(corp.id, {}), [])
   assert.deepEqual(await api.users(partner.id), { data: [], total: 0 })
   const first = await api.users(corp.id)
   assert.equal(first.data.length, 12)
@@ -120,7 +136,7 @@ test('paginates filtered results and keeps groups optional and consistent with m
   for (const keyword of [user.displayName, user.username.slice(0, -1), user.employeeNumber, user.email.toUpperCase()]) {
     assert.equal((await api.users(corp.id, { keyword })).data[0].externalUserId, user.externalUserId)
   }
-  const groups = await api.queryExternalDirectoryGroups(dev.id, {})
+  const groups = await api.queryUserSyncExternalGroups(dev.id, {})
   assert.equal(groups.length, 3)
   for (const group of groups) {
     const page = await api.users(dev.id, { groupId: group.id, pageSize: 2 })
@@ -144,70 +160,70 @@ test('queryMode enforces exact single-user lookup even on a list-enabled sample'
   }
   assert.equal((await exact(user.employeeNumber, 'externalId')).data[0].externalUserId, user.employeeNumber)
   assert.equal((await exact(user.username, 'userName')).data[0].externalUserId, user.username)
-  corp.directory.scim2.queryMode = 'exact_lookup'
-  api.fixture.applications = [{ ...application('restricted', 'oidc'), configurations: { directory: corp.directory } }]
+  corp.userSync.queryMode = 'exact_lookup'
+  api.fixture.applications = [application('restricted', 'oidc', 'enabled', corp.userSync)]
   await api.listPreProvisionChannels()
   assert.equal((await api.users('restricted')).total, 0)
   assert.equal((await api.users('restricted', { keyword: user.username })).total, 1)
 })
 
-test('production directory API has no mock or application-management runtime dependencies', () => {
+test('production user sync API has no mock or application-management runtime dependencies', () => {
   const dependencies = Object.keys(real.metafile.inputs)
-  assert.ok(dependencies.includes('api/system/thirdPartyDirectory.ts'))
-  assert.ok(!dependencies.includes('api/system/thirdPartyDirectory.mock.ts'))
+  assert.ok(dependencies.includes('api/system/thirdPartyUserSync.ts'))
+  assert.ok(!dependencies.includes('api/system/thirdPartyUserSync.mock.ts'))
   assert.ok(!dependencies.includes('api/system/thirdPartyLogin.ts'))
 })
 
 test('real channels use only GET summaries, with no application query or sample fallback', async context => {
   const api = await setup(context, real)
-  const summary = { id: 'corp', method: 'oidc', directory: { enabled: true } }
+  const summary = { id: 'corp', method: 'oidc', userSync: { enabled: true } }
   api.fixture.channels = [summary]
   assert.deepEqual(await api.listPreProvisionChannels(), [summary])
   api.fixture.channels = []
   assert.deepEqual(await api.listPreProvisionChannels(), [])
   api.fixture.offline = true
   await assert.rejects(api.listPreProvisionChannels(), /offline/)
-  assert.deepEqual(api.fixture.calls, Array(3).fill('GET /user/third-party/directory/channels'))
+  assert.deepEqual(api.fixture.calls, Array(3).fill('GET /user/third-party/user-sync/channels'))
   await assert.rejects(api.listPreProvisionAccounts(), /offline/)
   api.fixture.offline = false
   assert.deepEqual(await api.listPreProvisionAccounts(), [])
 })
 
-test('real directory access rejects unsuccessful responses instead of reporting empty or successful operations', async context => {
+test('real user sync access rejects unsuccessful responses instead of reporting empty or successful operations', async context => {
   const api = await setup(context, real)
   api.fixture.denied = true
   await assert.rejects(api.listPreProvisionChannels())
-  await assert.rejects(api.refreshDirectorySnapshots())
+  await assert.rejects(api.refreshUserSyncSnapshots())
   await assert.rejects(api.preProvisionExternalUsers('corp', [bind('external', 'target')]))
   assert.deepEqual(api.fixture.calls, [
-    'GET /user/third-party/directory/channels', '/user/third-party/directory/_refresh', '/user/third-party/corp/_pre-provision',
+    'GET /user/third-party/user-sync/channels', '/user/third-party/user-sync/_refresh', '/user/third-party/corp/_pre-provision',
   ])
 })
 
 test('real connection tests wrap drafts and omit SSO credentials for independent authentication', async context => {
   const api = await setup(context, real)
-  const directory = { enabled: true, scim2: { authType: 'reuse_sso_credentials' } }
+  const userSync = { enabled: true, authType: 'reuse_sso_credentials' }
   const sso = {
     method: 'oauth2', authenticationMethod: 'client_secret_basic', discovery: false, issuer: '',
     tokenUrl: 'https://login.example/token', clientId: 'corp', clientSecret: 'new-input', hasSecret: true,
   }
-  assert.deepEqual(await api.testDirectoryConnection('', directory, sso), {
-    path: '/application/sso/_draft/directory/_test', body: { directory, sso },
+  assert.deepEqual(await api.testUserSyncConnection('', userSync, sso), {
+    path: '/application/sso/_draft/user-sync/_test', body: { userSync, sso },
   })
-  const independent = { enabled: true, scim2: { authType: 'bearer_token', hasSecret: true } }
-  assert.deepEqual(await api.testDirectoryConnection('corp/id', independent, sso), {
-    path: '/application/sso/corp%2Fid/directory/_test', body: { directory: independent },
+  const independent = { enabled: true, authType: 'bearer_token', hasSecret: true }
+  assert.deepEqual(await api.testUserSyncConnection('corp/id', independent, sso), {
+    path: '/application/sso/corp%2Fid/user-sync/_test', body: { userSync: independent },
   })
 })
 
 test('real single-channel queries and provisioning encode the channel and keep the request shapes', async context => {
   const api = await setup(context, real)
   const query = { keyword: 'alice', pageIndex: 0, pageSize: 1, queryMode: 'exact_lookup', externalIdField: 'id' }
-  assert.deepEqual(await api.queryExternalDirectoryUsers('corp/id', query), {
-    path: '/application/sso/corp%2Fid/directory/users/_query', body: query,
+  assert.deepEqual(await api.queryUserSyncExternalUsers('corp/id', query), {
+    path: '/application/sso/corp%2Fid/user-sync/users/_query', body: query,
   })
-  assert.deepEqual(await api.queryExternalDirectoryGroups('corp/id', {}), {
-    path: '/application/sso/corp%2Fid/directory/groups/_query', body: {},
+  assert.deepEqual(await api.queryUserSyncExternalGroups('corp/id', {}), {
+    path: '/application/sso/corp%2Fid/user-sync/groups/_query', body: {},
   })
   const items = [create('external-1', 'alice'), bind('external-2', 'user-2')]
   assert.deepEqual(await api.preProvisionExternalUsers('corp/id', items), {
@@ -219,14 +235,15 @@ test('real single-channel queries and provisioning encode the channel and keep t
   }
 })
 
-test('non-static snapshot requests use the user directory paths and separate query and refresh bodies', async context => {
+test('non-static snapshot requests use the user-sync paths and separate query and refresh bodies', async context => {
   const api = await setup(context, real)
   const query = { pageIndex: 1, pageSize: 12, channelId: 'corp', roleId: 'editor', syncStatus: 'unbound' }
-  assert.deepEqual(await api.queryDirectorySnapshots(query), { path: '/user/third-party/directory/users/_query', body: query })
+  assert.deepEqual(await api.queryUserSyncSnapshots(query), { path: '/user/third-party/user-sync/users/_query', body: query })
   const channels = { pageIndex: 0, pageSize: 12, channelIds: ['dev', 'corp'], queryMode: 'exact_lookup', keyword: 'alice', syncStatus: 'all' }
-  assert.deepEqual(await api.queryDirectorySnapshots(channels), { path: '/user/third-party/directory/users/_query', body: channels })
-  assert.deepEqual(await api.refreshDirectorySnapshots(['dev']), {
-    path: '/user/third-party/directory/_refresh', body: { channelIds: ['dev'] },
+  assert.deepEqual(await api.queryUserSyncSnapshots(channels), { path: '/user/third-party/user-sync/users/_query', body: channels })
+  const refresh = { ...query, pageIndex: 0, channelIds: ['corp'], keyword: 'alice', groupId: 'sales' }
+  assert.deepEqual(await api.refreshUserSyncSnapshots(refresh), {
+    path: '/user/third-party/user-sync/_refresh', body: refresh,
   })
 })
 
@@ -237,6 +254,8 @@ test('external role filtering precedes counts and pagination and does not alter 
   assert.deepEqual((await api.snapshots({ channelId: corp.id })).roles, [])
   assert.equal(page.roles.length, 2)
   const [role] = page.roles
+  assert.equal((await api.users(dev.id, { roleId: role.id })).total, role.memberCount)
+  assert.equal((await api.users(corp.id, { roleId: role.id })).total, 0)
   const filtered = await api.snapshots({ roleId: role.id, pageIndex: 1, pageSize: 2 })
   assert.equal(filtered.total, role.memberCount)
   assert.equal(filtered.counts.all, role.memberCount)
@@ -244,7 +263,7 @@ test('external role filtering precedes counts and pagination and does not alter 
   assert.ok(filtered.data.every(user => user.channelId === dev.id && user.roles[0].id === role.id && user.roleNames.includes(role.displayName)))
   assert.equal((await api.snapshots({ roleId: role.id, groupId: page.groups[0].id })).total, 3)
   assert.equal((await api.snapshots({ roleId: 'unknown' })).total, 0)
-  assert.deepEqual((await api.refreshDirectorySnapshots()).counts, page.counts)
+  assert.deepEqual((await api.refreshUserSyncSnapshots()).counts, page.counts)
   const items = [create(filtered.data[1].externalUserId, 'external-user')]
   for (const invalid of [{ syncExternalRoles: 'false' }, { syncExternalOrganizations: 1 }]) {
     await assert.rejects(api.preProvisionExternalUsers(dev.id, items, invalid), TypeError)
@@ -253,29 +272,27 @@ test('external role filtering precedes counts and pagination and does not alter 
   assert.equal(result.success, true)
 })
 
-test('roles come from users or a separate endpoint, degrading independently of groups', async context => {
+test('roles require a separate endpoint, degrading independently of groups', async context => {
   const api = await setup(context, mock)
   const [corp, dev] = await api.listPreProvisionChannels()
-  const check = directory => api.testDirectoryConnection('', directory)
-  assert.deepEqual((await check(corp.directory)).roles, [])
-  const config = dev.directory
-  const embedded = await check(config)
-  assert.equal(embedded.supportsRoles, true)
-  assert.equal(embedded.resolvedRolesUrl, undefined)
-  assert.equal(embedded.samples[0].roleNames[0], embedded.roles[0].displayName)
-  config.scim2.rolesUrl = ' /Roles '
-  assert.equal((await check(config)).resolvedRolesUrl, `${config.scim2.baseUrl}/Roles`)
-  config.scim2.rolesUrl = 'https://roles-fail.example.com/Roles'
+  const check = userSync => api.testUserSyncConnection('', userSync)
+  assert.deepEqual((await check(corp.userSync)).roles, [])
+  const config = dev.userSync
+  const result = await check(config)
+  assert.equal(result.supportsRoles, true)
+  assert.equal(result.samples[0].roleNames[0], result.roles[0].displayName)
+  for (const rolesUrl of ['', ' /Roles ', 'https://example.com/{groupId}']) {
+    assert.equal((await check({ ...config, rolesUrl })).supportsRoles, false)
+  }
+  config.rolesUrl = 'https://roles-fail.example.com/Roles'
   const partial = await check(config)
   assert.ok(partial.usersConnected && partial.supportsGroups && !partial.supportsRoles)
-  assert.equal(partial.resolvedRolesUrl, config.scim2.rolesUrl)
   assert.deepEqual(partial.roles, [])
   assert.ok(partial.samples.length)
-  config.scim2.groupsUrl = 'https://groups-fail.example.com/Groups'
-  config.scim2.rolesUrl = 'https://other.example.com/Roles'
+  config.groupsUrl = 'https://groups-fail.example.com/Groups'
+  config.rolesUrl = 'https://other.example.com/Roles'
   const independent = await check(config)
   assert.ok(independent.usersConnected && !independent.supportsGroups && independent.supportsRoles)
-  assert.equal(independent.resolvedRolesUrl, config.scim2.rolesUrl)
 })
 
 test('snapshot channel lists and exact lookup scope results, and refresh returns a full page', async context => {
@@ -289,7 +306,7 @@ test('snapshot channel lists and exact lookup scope results, and refresh returns
   assert.equal((await api.snapshots({ ...query, keyword: 'zhang' })).total, 0)
   assert.equal((await api.snapshots({ ...query, channelIds: [corp.id, dev.id] })).total, 2)
   assert.equal((await api.snapshots({ ...query, channelIds: [] })).total, 2)
-  assert.deepEqual(await api.refreshDirectorySnapshots([]), await api.snapshots())
+  assert.deepEqual(await api.refreshUserSyncSnapshots({ channelIds: [] }), await api.snapshots())
 })
 
 test('snapshot searches and paginates across channels without refreshing or crossing bindings', async context => {
@@ -343,8 +360,8 @@ test('snapshot counts honor the current filters but precede binding status and p
 test('channels can share an ID while other users have distinct IDs and departments', async context => {
   const api = await setup(context, mock)
   const [corp, dev] = await api.listPreProvisionChannels()
-  corp.directory.fetchGroups = true
-  api.fixture.applications = [corp, dev].map(({ id, method, directory }) => ({ ...application(id, method), configurations: { directory } }))
+  corp.userSync.fetchGroups = true
+  api.fixture.applications = [corp, dev].map(({ id, method, userSync }) => application(id, method, 'enabled', userSync))
   await api.listPreProvisionChannels()
   const { data: [first, second] } = await api.snapshots({ keyword: 'xuning' })
   assert.notEqual(first.externalUserId, second.externalUserId)
@@ -357,8 +374,8 @@ test('snapshots preserve logos but omit manual and exact-only channels even on a
   const api = await setup(context, mock)
   const [corp] = await api.listPreProvisionChannels()
   const logoUrl = '/images/login.png'
-  corp.directory.externalIdField = 'externalId'
-  api.fixture.applications = [{ ...application('restricted', 'oidc'), logoUrl, configurations: { directory: corp.directory } }]
+  corp.userSync.externalIdField = 'externalId'
+  api.fixture.applications = [{ ...application('restricted', 'oidc', 'enabled', corp.userSync), logoUrl }]
   const [channel] = await api.listPreProvisionChannels()
   assert.equal(channel.logoUrl, logoUrl)
   const { data: [user], total } = await api.snapshots({ keyword: 'zhangsan' })
@@ -366,10 +383,10 @@ test('snapshots preserve logos but omit manual and exact-only channels even on a
   assert.equal(user.channelId, channel.id)
   assert.equal(user.channelLogoUrl, logoUrl)
   assert.equal(user.externalUserId, user.employeeNumber)
-  corp.directory.scim2.queryMode = 'exact_lookup'
+  corp.userSync.queryMode = 'exact_lookup'
   api.fixture.applications.push(application('manual', 'oauth2'))
   await api.listPreProvisionChannels()
-  await api.refreshDirectorySnapshots()
+  await api.refreshUserSyncSnapshots()
   assert.equal((await api.users('restricted', { keyword: 'zhangsan' })).total, 1)
   assert.deepEqual(await api.snapshots({ keyword: 'zhangsan' }), {
     data: [], total: 0, counts: { all: 0, unbound: 0, bound: 0 }, groups: [], roles: [], channelStatuses: [],
@@ -380,15 +397,12 @@ test('refresh retains the last good snapshot on failure and retries only request
   context.mock.timers.enable({ apis: ['Date'], now: 1000 })
   const api = await setup(context, mock)
   const [corp, dev] = await api.listPreProvisionChannels()
-  dev.directory.scim2.baseUrl = 'https://fail-once.example.com/scim/v2'
-  api.fixture.applications = [corp, dev].map(({ id, method, directory }) => ({
-    ...application(id, method), configurations: { directory },
-  }))
+  dev.userSync.usersUrl = 'https://fail-once.example.com/scim/v2'
+  api.fixture.applications = [corp, dev].map(({ id, method, userSync }) => application(id, method, 'enabled', userSync))
   await api.listPreProvisionChannels()
   const before = await api.snapshots({ channelId: dev.id })
   context.mock.timers.tick(1000)
-  await api.refreshDirectorySnapshots()
-  const failed = await api.snapshots()
+  const failed = await api.refreshUserSyncSnapshots()
   assert.deepEqual(failed.channelStatuses, [
     { channelId: corp.id, channelName: corp.id, status: 'success' },
     { channelId: dev.id, channelName: dev.id, status: 'failed', error: 'Scim.connectionFailed' },
@@ -406,7 +420,8 @@ test('refresh retains the last good snapshot on failure and retries only request
     api.fixture[scope] = scope
   }
   context.mock.timers.tick(1000)
-  await api.refreshDirectorySnapshots([dev.id])
+  const retry = await api.refreshUserSyncSnapshots({ channelIds: [dev.id], keyword: 'zhangsan', pageSize: 1 })
+  assert.deepEqual(retry, await api.snapshots({ channelId: dev.id, keyword: 'zhangsan', pageSize: 1 }))
   const recovered = await api.snapshots({ channelId: dev.id })
   assert.deepEqual(recovered.channelStatuses, [{ channelId: dev.id, channelName: dev.id, status: 'success' }])
   assert.equal(recovered.lastSyncedAt, 3000)
@@ -414,17 +429,16 @@ test('refresh retains the last good snapshot on failure and retries only request
   assert.ok(api.fixture.calls.every(path => path === '/application/_query'))
 })
 
-test('connection feedback resolves optional group paths and keeps masked users on a group-only failure', async context => {
+test('connection feedback checks absolute group URLs and keeps masked users on a group-only failure', async context => {
   const api = await setup(context, mock)
-  const [, { directory }] = await api.listPreProvisionChannels()
-  const check = () => api.testDirectoryConnection('', directory)
-  const { scim2 } = directory
-  assert.equal((await check()).resolvedGroupsUrl, `${scim2.baseUrl}/Groups`)
-  scim2.groupsUrl = '/Teams'
-  assert.equal((await check()).resolvedGroupsUrl, `${scim2.baseUrl}/Teams`)
-  scim2.groupsUrl = 'https://other.example.com/Organizations'
-  assert.equal((await check()).resolvedGroupsUrl, scim2.groupsUrl)
-  scim2.groupsUrl = 'https://groups-fail.example.com/scim/v2/Groups'
+  const [, { userSync }] = await api.listPreProvisionChannels()
+  const check = () => api.testUserSyncConnection('', userSync)
+  assert.equal((await check()).supportsGroups, true)
+  userSync.groupsUrl = '/Teams'
+  assert.equal((await check()).supportsGroups, false)
+  userSync.groupsUrl = 'https://other.example.com/Organizations'
+  assert.equal((await check()).supportsGroups, true)
+  userSync.groupsUrl = 'https://groups-fail.example.com/scim/v2/Groups'
   const partial = await check()
   assert.equal(partial.connected, false)
   assert.deepEqual(partial.groups, [])
@@ -433,16 +447,14 @@ test('connection feedback resolves optional group paths and keeps masked users o
   assert.equal(partial.message, 'Scim.groupsConnectionFailed')
   assert.equal(partial.samples.length, 3)
   assert.ok(partial.samples.every(row => row.username.includes('*') && !row.departmentNames.length))
-  scim2.groupsUrl = '//invalid.example.com'
-  assert.equal((await check()).resolvedGroupsUrl, undefined)
+  userSync.groupsUrl = '//invalid.example.com'
   assert.equal((await check()).supportsGroups, false)
-  directory.fetchGroups = false
+  userSync.fetchGroups = false
   const usersOnly = await check()
   assert.ok(usersOnly.usersConnected && usersOnly.connected && !usersOnly.supportsGroups)
-  assert.equal(usersOnly.resolvedGroupsUrl, undefined)
-  directory.fetchGroups = true
-  scim2.groupsUrl = ''
-  scim2.hasSecret = false
+  userSync.fetchGroups = true
+  userSync.groupsUrl = ''
+  userSync.hasSecret = false
   const failed = await check()
   assert.equal(failed.usersConnected, false)
   assert.equal(failed.supportsGroups, false)
@@ -454,13 +466,13 @@ test('connection feedback resolves optional group paths and keeps masked users o
 test('connection preview validates independent OAuth2 and bearer without sending or disclosing credentials', async context => {
   const api = await setup(context, mock)
   const [corp, dev, partner] = await api.listPreProvisionChannels()
-  const check = config => api.testDirectoryConnection('', config)
-  assert.equal((await check(partner.directory)).connected, false)
-  assert.equal((await check(corp.directory)).supportsGroups, false)
-  const config = dev.directory
+  const check = config => api.testUserSyncConnection('', config)
+  assert.equal((await check(partner.userSync)).connected, false)
+  assert.equal((await check(corp.userSync)).supportsGroups, false)
+  const config = dev.userSync
   const preview = await check(config)
   assert.ok(preview.connected && preview.supportsGroups)
-  assert.deepEqual(preview.groups, await api.queryExternalDirectoryGroups(dev.id, {}))
+  assert.deepEqual(preview.groups, await api.queryUserSyncExternalGroups(dev.id, {}))
   assert.equal(preview.samples.length, 3)
   const original = (await api.users(dev.id)).data[0]
   for (const key of ['displayName', 'username', 'email', 'telephone', 'employeeNumber']) {
@@ -469,24 +481,39 @@ test('connection preview validates independent OAuth2 and bearer without sending
   assert.equal(preview.samples[0].externalUserId, original.externalUserId)
   const byUsername = await check({ ...config, externalIdField: 'userName' })
   assert.ok(!JSON.stringify(byUsername).includes(original.username))
-  Object.assign(config.scim2, { authType: 'oauth2_client_credentials', hasSecret: false, clientSecret: 'private-value' })
+  Object.assign(config, { authType: 'oauth2_client_credentials', hasSecret: false, clientSecret: 'private-value' })
   assert.deepEqual((await check(config)).samples, [])
-  Object.assign(config.scim2, { clientId: 'client', tokenUrl: 'https://id.example.com/token' })
+  Object.assign(config, { clientId: 'client', tokenUrl: 'https://id.example.com/token' })
   const result = await check(config)
   assert.ok(result.connected && !JSON.stringify(result).includes('private-value'))
-  config.scim2.baseUrl = 'http://id.example.com'
+  config.usersUrl = 'http://id.example.com'
   assert.equal((await check(config)).connected, false)
   assert.deepEqual(api.fixture.calls, ['/application/_query'])
 })
 
-test('SSO reuse validates the active login endpoint and secret state, ignoring stale directory credentials', async context => {
+test('query and header tokens need valid names and support default provider and URL templates', async context => {
   const api = await setup(context, mock)
-  const [{ directory }] = await api.listPreProvisionChannels()
-  Object.assign(directory.scim2, {
+  const [, { userSync }] = await api.listPreProvisionChannels()
+  const check = config => api.testUserSyncConnection('', config)
+  for (const [authType, tokenParamName] of [['query_token', 'access_token'], ['header_token', 'X-Api-Key']]) {
+    const config = { ...userSync, provider: '', usersUrl: 'https://example.com/{groupId}/members?page={page}', authType, tokenParamName }
+    assert.equal((await check(config)).connected, true)
+    assert.equal((await check({ ...config, fetchGroups: false })).usersConnected, false)
+    assert.equal((await check({ ...config, hasSecret: false })).connected, false)
+    for (const invalid of ['', 'name=value', 'token name']) {
+      assert.equal((await check({ ...config, tokenParamName: invalid })).connected, false)
+    }
+  }
+})
+
+test('SSO reuse validates the active login endpoint and secret state, ignoring stale user sync credentials', async context => {
+  const api = await setup(context, mock)
+  const [{ userSync }] = await api.listPreProvisionChannels()
+  Object.assign(userSync, {
     authType: 'reuse_sso_credentials', tokenUrl: 'https://old.example.com/token', clientId: 'old', hasSecret: true,
   })
-  const original = structuredClone(directory)
-  const check = async sso => (await api.testDirectoryConnection('app', directory, sso)).connected
+  const original = structuredClone(userSync)
+  const check = async sso => (await api.testUserSyncConnection('app', userSync, sso)).connected
   const oidc = {
     method: 'oidc', authenticationMethod: 'client_secret_basic', discovery: true,
     issuer: 'https://id.example.com', tokenUrl: '', clientId: 'login', hasSecret: true,
@@ -503,10 +530,10 @@ test('SSO reuse validates the active login endpoint and secret state, ignoring s
     if (login.method === 'oidc') assert.equal(await check({ ...login, authenticationMethod: 'none' }), false)
     if (login !== oidc) assert.equal(await check({ ...login, issuer: oidc.issuer, tokenUrl: 'invalid' }), false)
   }
-  assert.deepEqual(directory, original)
-  directory.scim2.hasSecret = false
+  assert.deepEqual(userSync, original)
+  userSync.hasSecret = false
   assert.equal(await check(oidc), true)
-  directory.scim2.baseUrl = 'http://directory.example.com'
+  userSync.usersUrl = 'http://user-sync.example.com'
   assert.equal(await check(oidc), false)
   assert.deepEqual(api.fixture.calls, ['/application/_query'])
 })

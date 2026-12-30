@@ -1,0 +1,260 @@
+import { request } from '@jetlinks-web/core'
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
+import type { LoginConfigDraft } from '../../views/system/ThirdPartyLogin/model'
+import { queryUserListNoPaging } from './user'
+
+export type UserSyncAuthType = 'reuse_sso_credentials' | 'oauth2_client_credentials' | 'bearer_token' | 'query_token' | 'header_token'
+export type UserSyncQueryMode = 'list_and_search' | 'exact_lookup'
+
+export type UserSyncSsoCredentials = Pick<LoginConfigDraft,
+  'method' | 'authenticationMethod' | 'discovery' | 'issuer' | 'tokenUrl' | 'clientId'
+> & { clientSecret?: string; hasSecret: boolean }
+
+export interface UserSyncMapping {
+  groupVariables?: Record<string, string>
+  roleVariables?: Record<string, string>
+  usersListPath: string
+  usersTotalPath: string
+  usernameField: string
+  displayNameField: string
+  emailField: string
+  telephoneField: string
+  activeField: string
+  activeValue: string
+  groupsListPath: string
+  groupIdField: string
+  groupNameField: string
+  rolesListPath: string
+  roleIdField: string
+  roleNameField: string
+}
+
+export interface ThirdPartyUserSyncConfig {
+  variables?: Record<string, string>
+  enabled: boolean
+  provider?: string
+  usersUrl: string
+  fetchGroups: boolean
+  groupsUrl: string
+  fetchRoles: boolean
+  rolesUrl: string
+  authType: UserSyncAuthType
+  tokenUrl: string
+  clientId: string
+  clientSecret?: string
+  hasSecret: boolean
+  tokenParamName: string
+  scope: string
+  externalIdField: string
+  queryMode: UserSyncQueryMode
+  pageSize: number
+  timeoutSeconds: number
+  mapping: UserSyncMapping
+}
+
+export interface UserSyncExternalUser {
+  externalUserId: string
+  username: string
+  displayName: string
+  active: boolean
+  email: string
+  telephone: string
+  employeeNumber: string
+  departmentNames: string[]
+  roleNames?: string[]
+  roles?: UserSyncExternalRole[]
+  title: string
+  bound: boolean
+  boundUserId?: string
+  boundUsername?: string
+  boundOrgIds?: string[]
+  boundRoleIds?: string[]
+}
+
+export interface UserSyncExternalGroup {
+  id: string
+  displayName: string
+  memberCount: number
+}
+
+export interface UserSyncExternalRole {
+  id: string
+  displayName: string
+  memberCount?: number
+}
+
+export interface ThirdPartyUserSyncTestResult {
+  connected: boolean
+  usersConnected?: boolean
+  supportsGroups: boolean
+  groups?: UserSyncExternalGroup[]
+  supportsRoles?: boolean
+  roles?: UserSyncExternalRole[]
+  samples: UserSyncExternalUser[]
+  message: string
+}
+
+export interface PreProvisionChannel {
+  id: string
+  name: string
+  method: 'oauth2' | 'oidc'
+  logoUrl?: string
+  usernamePrefix: string
+  orgIdList: string[]
+  roleIdList: string[]
+  userSync: ThirdPartyUserSyncConfig
+}
+
+export interface PreProvisionUserItem {
+  mode: 'create' | 'bind_existing' | 'update_grants'
+  externalUserId: string
+  username?: string
+  name?: string
+  email?: string
+  telephone?: string
+  targetUserId?: string
+  orgIdList: string[]
+  roleIdList: string[]
+}
+
+export interface PreProvisionOptions {
+  syncExternalOrganizations?: boolean
+  syncExternalRoles?: boolean
+}
+
+export interface PreProvisionBatchResult {
+  externalUserId: string
+  displayName: string
+  success: boolean
+  userId?: string
+  username?: string
+  error?: string
+}
+
+export interface UserSyncUserQuery {
+  keyword?: string
+  groupId?: string
+  roleId?: string
+  pageIndex: number
+  pageSize: number
+  queryMode: UserSyncQueryMode
+  externalIdField?: ThirdPartyUserSyncConfig['externalIdField']
+}
+
+export interface UserSyncSnapshotUser extends UserSyncExternalUser {
+  channelId: string
+  channelName: string
+  channelMethod: PreProvisionChannel['method']
+  channelLogoUrl?: string
+}
+
+export interface UserSyncSnapshotQuery extends Pick<UserSyncUserQuery, 'keyword' | 'groupId' | 'roleId' | 'pageIndex' | 'pageSize'> {
+  channelId?: string
+  channelIds?: string[]
+  queryMode?: UserSyncQueryMode
+  syncStatus: 'all' | 'unbound' | 'bound'
+}
+
+export interface UserSyncSnapshotPage {
+  data: UserSyncSnapshotUser[]
+  total: number
+  counts: Record<UserSyncSnapshotQuery['syncStatus'], number>
+  groups: UserSyncExternalGroup[]
+  roles?: UserSyncExternalRole[]
+  channelStatuses: {
+    channelId: string
+    channelName: string
+    status: 'success' | 'failed'
+    error?: string
+  }[]
+  lastSyncedAt?: number
+}
+
+export interface PreProvisionAccount {
+  id: string
+  username: string
+  name: string
+}
+
+type UserPage = { data: UserSyncExternalUser[]; total: number }
+const userSyncPath = (appId: string) => `/application/sso/${encodeURIComponent(appId)}/user-sync`
+const snapshotsPath = '/user/third-party/user-sync'
+
+function resultOf<Result>(response: AxiosResponseRewrite<Result>): Result {
+  if (response.success === false || response.result == null) throw new Error()
+  return response.result
+}
+
+async function post<Result>(path: string, body: object): Promise<Result> {
+  const response: AxiosResponseRewrite<Result> = await request.post(path, body)
+  return resultOf(response)
+}
+
+export type InspectTarget = 'groups' | 'roles' | 'users'
+
+export interface InspectResult {
+  connected: boolean
+  rawSample: unknown
+  detectedListPaths: string[]
+  error: string | null
+}
+
+export function inspectUserSyncEndpoint(
+  appId: string,
+  target: InspectTarget,
+  userSync: ThirdPartyUserSyncConfig,
+  sso?: UserSyncSsoCredentials,
+  sampleVariables?: Record<string, string>,
+): Promise<InspectResult> {
+  return post(`${userSyncPath(appId || '_draft')}/_inspect`, {
+    target, userSync,
+    ...(userSync.authType === 'reuse_sso_credentials' && sso ? { sso } : {}),
+    ...(target === 'users' && sampleVariables ? { sampleVariables } : {}),
+  })
+}
+
+export async function testUserSyncConnection(
+  appId: string,
+  userSync: ThirdPartyUserSyncConfig,
+  sso?: UserSyncSsoCredentials,
+): Promise<ThirdPartyUserSyncTestResult> {
+  const reuse = userSync.authType === 'reuse_sso_credentials'
+  return post(`${userSyncPath(appId || '_draft')}/_test`, reuse && sso ? { userSync, sso } : { userSync })
+}
+
+export async function queryUserSyncExternalUsers(appId: string, query: UserSyncUserQuery): Promise<UserPage> {
+  return post(`${userSyncPath(appId)}/users/_query`, query)
+}
+
+export async function queryUserSyncExternalGroups(appId: string, query: Record<string, never>): Promise<UserSyncExternalGroup[]> {
+  return post(`${userSyncPath(appId)}/groups/_query`, query)
+}
+
+export async function queryUserSyncSnapshots(query: UserSyncSnapshotQuery): Promise<UserSyncSnapshotPage> {
+  return post(`${snapshotsPath}/users/_query`, query)
+}
+
+export async function refreshUserSyncSnapshots(query: Partial<UserSyncSnapshotQuery> = {}): Promise<UserSyncSnapshotPage> {
+  return post(`${snapshotsPath}/_refresh`, query)
+}
+
+export async function preProvisionExternalUsers(
+  appId: string, items: PreProvisionUserItem[], options?: PreProvisionOptions,
+): Promise<PreProvisionBatchResult[]> {
+  return post(`/user/third-party/${encodeURIComponent(appId)}/_pre-provision`, {
+    items,
+    syncExternalOrganizations: Boolean(options?.syncExternalOrganizations),
+    syncExternalRoles: Boolean(options?.syncExternalRoles),
+  })
+}
+
+export async function listPreProvisionChannels(): Promise<PreProvisionChannel[]> {
+  const response: AxiosResponseRewrite<PreProvisionChannel[]> = await request.get(`${snapshotsPath}/channels`)
+  return resultOf(response)
+}
+
+export async function listPreProvisionAccounts(): Promise<PreProvisionAccount[]> {
+  const users: (PreProvisionAccount & { status?: number })[] = resultOf(await queryUserListNoPaging())
+  return users.filter(user => user.id && user.username && user.status !== 0)
+    .map(({ id, username, name }) => ({ id, username, name }))
+}

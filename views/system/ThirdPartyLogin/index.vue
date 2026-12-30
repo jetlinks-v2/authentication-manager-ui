@@ -59,7 +59,14 @@
                         <a-avatar shape="square" :size="36" :src="getFileReadUrl(record.logoUrl) || methodIcons[record.method as LoginMethod]" />
                         <div class="entry-copy">
                           <strong>{{ record.name }}</strong>
-                          <span v-if="record.directory.enabled"><a-tag color="blue">{{ $t('ScimConfig.tag') }}</a-tag></span>
+                          <span v-if="record.userSync.enabled">
+                            <a-tooltip v-if="canSave" :title="$t('ThirdPartyLogin.configureUserSync')">
+                              <a-tag color="blue" class="entry-sync-tag" @click="openEdit(record as LoginConfig, 'userSync')">
+                                {{ $t('ScimConfig.tag') }}
+                              </a-tag>
+                            </a-tooltip>
+                            <a-tag v-else color="blue">{{ $t('ScimConfig.tag') }}</a-tag>
+                          </span>
                         </div>
                       </div>
                     </template>

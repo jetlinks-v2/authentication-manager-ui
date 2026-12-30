@@ -1,5 +1,5 @@
 import globalI18n from '@jetlinks-web-core/locales'
-import type { ExternalDirectoryUser, ThirdPartyDirectoryConfig } from '@authentication-manager-ui/api/system/thirdPartyDirectory'
+import type { InspectTarget, UserSyncExternalUser, ThirdPartyUserSyncConfig } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import type {
   ApplicationProvider,
   EnumValue,
@@ -37,7 +37,7 @@ export interface LoginConfigDraft {
   scope: string
   customCallbackParams: boolean
   userIdField: string
-  directory: ThirdPartyDirectoryConfig
+  userSync: ThirdPartyUserSyncConfig
   showOnLogin: boolean
   autoCreateUser: boolean
   defaultPasswd: string
@@ -52,105 +52,164 @@ export interface LoginConfig extends LoginConfigDraft {
   createdAt: string
 }
 
-export function createDirectoryConfig(): ThirdPartyDirectoryConfig {
+export function createUserSyncConfig(): ThirdPartyUserSyncConfig {
   return {
     enabled: false,
-    protocol: 'scim2',
-    externalIdField: 'id',
+    provider: 'default',
+    variables: {},
+    usersUrl: '',
     fetchGroups: false,
+    groupsUrl: '',
     fetchRoles: false,
-    scim2: {
-      baseUrl: '',
-      groupsUrl: '',
-      rolesUrl: '',
-      authType: 'reuse_sso_credentials',
-      tokenUrl: '',
-      clientId: '',
-      hasSecret: false,
-      scope: '',
-      queryMode: 'list_and_search',
-      pageSize: 50,
-      timeoutSeconds: 10,
+    rolesUrl: '',
+    authType: 'reuse_sso_credentials',
+    tokenUrl: '',
+    clientId: '',
+    hasSecret: false,
+    tokenParamName: '',
+    scope: '',
+    externalIdField: 'id',
+    queryMode: 'list_and_search',
+    pageSize: 50,
+    timeoutSeconds: 10,
+    mapping: {
+      groupVariables: {}, roleVariables: {},
+      usersListPath: '', usersTotalPath: '', usernameField: '', displayNameField: '',
+      emailField: '', telephoneField: '', activeField: '', activeValue: '',
+      groupsListPath: '', groupIdField: '', groupNameField: '',
+      rolesListPath: '', roleIdField: '', roleNameField: '',
     },
   }
 }
 
-export function directoryDraft(saved?: ThirdPartyDirectoryConfig): ThirdPartyDirectoryConfig {
-  const defaults = createDirectoryConfig()
-  if (!saved) return defaults
-  const scim2 = { ...defaults.scim2, ...saved.scim2 }
-  delete scim2.clientSecret
-  const directory = { ...defaults, ...saved, scim2 }
-  return scim2.authType === 'reuse_sso_credentials' ? directoryPayload(directory) : directory
+export function userSyncDraft(saved?: ThirdPartyUserSyncConfig): ThirdPartyUserSyncConfig {
+  const draft = createUserSyncConfig()
+  if (!saved) return draft
+  for (const key of Object.keys(draft) as (keyof ThirdPartyUserSyncConfig)[]) {
+    if (key !== 'mapping' && saved[key] != null) Object.assign(draft, { [key]: saved[key] })
+  }
+  draft.provider = draft.provider?.trim() || 'default'
+  draft.hasSecret = draft.authType !== 'reuse_sso_credentials' && !!(saved.hasSecret || saved.clientSecret?.trim())
+  for (const [key, value] of Object.entries(saved.mapping ?? {})) {
+    if (value != null && Object.prototype.hasOwnProperty.call(draft.mapping, key)) Object.assign(draft.mapping, { [key]: value })
+  }
+  draft.variables = { ...saved.variables }
+  draft.mapping.groupVariables = { ...saved.mapping?.groupVariables }
+  draft.mapping.roleVariables = { ...saved.mapping?.roleVariables }
+  return draft
 }
 
-export function isDirectoryUrl(value: string): boolean {
-  if (!/^https?:\/\/[^/\s\\][^\s\\]*$/i.test(value.trim())) return false
+function syncOrigin(value: string): string | undefined {
+  const address = value?.trim()
+  const authority = address?.match(/^https?:\/\/([^/?#]+)/i)?.[1]
+  if (!authority || authority.endsWith(':') || /[{}@%]/.test(authority)) return
+  const expanded = address.replace(/\{[A-Za-z][A-Za-z0-9_]*\}/g, 'placeholder')
+  if (/[{}<>"|^`#\s\\]|%(?![\da-f]{2})/i.test(expanded)) return
   try {
-    const url = new URL(value)
+    const url = new URL(expanded)
+    if (url.port === '0' || url.pathname.startsWith('//')) return
     const privateIPv4 = /^(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+$/.test(url.hostname)
-    return (url.protocol === 'https:' || privateIPv4) && !url.username && !url.password && !url.hash && !url.search
+    if (url.protocol === 'https:' || privateIPv4) return url.origin
   } catch {
-    return false
+    return
   }
 }
 
-export function isDirectoryGroupsUrl(value: string): boolean {
-  const path = value.trim()
-  if (!path || isDirectoryUrl(path)) return true
-  return path.startsWith('/') && !path.startsWith('//') && !/[\s\\#?]|\.\./.test(path)
+export const listVariables = ['page', 'pageSize']
+export const userVariables = [...listVariables, 'keyword']
+
+export function validVariableNames(names: string[]) {
+  return new Set(names).size === names.length && names.every(name =>
+    /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !userVariables.includes(name))
 }
 
-export function isDirectoryRolesUrl(value: string): boolean {
-  return !/^http:/i.test(value.trim()) && isDirectoryGroupsUrl(value)
+export function isUserSyncUrl(value: string, kind: 'users' | 'list' | 'token' = 'users', config?: ThirdPartyUserSyncConfig): boolean {
+  if (!syncOrigin(value)) return false
+  if (kind === 'token') return !value.includes('{')
+  const sources = [config?.variables]
+  if (kind === 'users') sources.push(config?.mapping?.groupVariables, config?.mapping?.roleVariables)
+  const entries = sources.flatMap(source => Object.entries(source ?? {}))
+  const names = entries.map(([name]) => name)
+  if (!validVariableNames(names) || entries.some(([, value]) => !value?.trim())) return false
+  const allowed = new Set([...names, ...(kind === 'list' ? listVariables : userVariables)])
+  return [...value.matchAll(/\{(\w+)\}/g)].every(match => allowed.has(match[1]))
 }
 
-export function resolveDirectoryGroupsUrl(baseUrl: string, groupsUrl?: string): string {
-  const path = groupsUrl?.trim() || '/Groups'
-  return path.startsWith('/') ? baseUrl.trim().replace(/\/+$/, '') + path : path
+function needsUpstream(config: ThirdPartyUserSyncConfig, source: 'group' | 'role', samples?: Record<string, string>) {
+  const names = Object.keys(config.mapping[`${source}Variables`] ?? {})
+  return names.some(name => config.usersUrl.includes(`{${name}}`) &&
+    (!samples || !Object.prototype.hasOwnProperty.call(samples, name) || !samples[name].trim()))
 }
 
-export function directorySamples(samples: ExternalDirectoryUser[], field: ThirdPartyDirectoryConfig['externalIdField']) {
+export function missingUserSyncDimension(config: ThirdPartyUserSyncConfig) {
+  if (needsUpstream(config, 'group') && (!config.fetchGroups || !isUserSyncUrl(config.groupsUrl, 'list', config))) return 'groupId'
+  if (needsUpstream(config, 'role') && (!config.fetchRoles || !isUserSyncUrl(config.rolesUrl, 'list', config))) return 'roleId'
+}
+
+const reservedHeaders = new Set([
+  'host', 'content-length', 'transfer-encoding', 'connection', 'upgrade',
+  'te', 'trailer', 'expect', 'proxy-authorization', 'proxy-connection',
+])
+
+export function isUserSyncTokenName(value: string, header: boolean): boolean {
+  const name = value?.trim()
+  return !!name && /^[A-Za-z0-9_.~-]+$/.test(name) && !(header && reservedHeaders.has(name.toLowerCase()))
+}
+
+export function userSyncSamples(samples: UserSyncExternalUser[], _field?: ThirdPartyUserSyncConfig['externalIdField']) {
   const mask = (value: string) => value ? `${value.length > 1 ? value[0] : ''}***` : ''
-  return samples.slice(0, 3).map(({ displayName, externalUserId, username, email, active }) => ({
-    displayName: mask(displayName),
-    username: mask(username),
+  return samples.slice(0, 3).map(({ displayName, externalUserId, username, email, active, departmentNames }) => ({
+    displayName,
+    username,
+    departmentNames: Array.isArray(departmentNames) ? departmentNames : [],
     email: mask(email),
     active,
-    externalUserId: field === 'userName' || /@|^\+?\d{7,}$/.test(externalUserId)
-      ? mask(externalUserId)
-      : externalUserId,
+    externalUserId,
   }))
 }
 
-function canKeepEndpoint(url: string, previous?: string): boolean {
-  const path = url.trim()
-  return !path || path.startsWith('/') || path === previous?.trim()
+function sameOrigin(address: string, previous: string): boolean {
+  const origin = syncOrigin(address)
+  return !!origin && origin === syncOrigin(previous)
 }
 
-export function canKeepDirectorySecret(directory: ThirdPartyDirectoryConfig, saved?: ThirdPartyDirectoryConfig): boolean {
-  const current = directory.scim2
-  const previous = saved?.scim2
-  return current.authType !== 'reuse_sso_credentials' && previous?.hasSecret === true && current.authType === previous.authType
-    && current.baseUrl.trim() === previous.baseUrl.trim()
-    && (!directory.fetchGroups || canKeepEndpoint(current.groupsUrl, previous.groupsUrl))
-    && (!directory.fetchRoles || canKeepEndpoint(current.rolesUrl, previous.rolesUrl))
-    && (current.authType === 'bearer_token'
-      || (current.tokenUrl.trim() === previous.tokenUrl.trim() && current.clientId.trim() === previous.clientId.trim()))
+export function canKeepUserSyncSecret(
+  current: ThirdPartyUserSyncConfig, saved?: ThirdPartyUserSyncConfig, target?: InspectTarget, samples?: Record<string, string>,
+): boolean {
+  const groups = target === 'users' ? needsUpstream(current, 'group', samples) : target ? target === 'groups' : current.fetchGroups
+  const roles = target === 'users' ? needsUpstream(current, 'role', samples) : target ? target === 'roles' : current.fetchRoles
+  return !!saved?.hasSecret && current.authType !== 'reuse_sso_credentials' && current.authType === saved.authType
+    && (current.provider?.trim() || 'default').toLowerCase() === (saved.provider?.trim() || 'default').toLowerCase()
+    && (target === 'groups' || target === 'roles' || sameOrigin(current.usersUrl, saved.usersUrl))
+    && (!groups || sameOrigin(current.groupsUrl, saved.fetchGroups ? saved.groupsUrl : saved.usersUrl))
+    && (!roles || sameOrigin(current.rolesUrl, saved.fetchRoles ? saved.rolesUrl : saved.usersUrl))
+    && (current.authType !== 'oauth2_client_credentials' || sameOrigin(current.tokenUrl, saved.tokenUrl))
 }
 
-export function directoryPayload(directory: ThirdPartyDirectoryConfig, saved?: ThirdPartyDirectoryConfig): ThirdPartyDirectoryConfig {
-  const scim2 = { ...directory.scim2 }
-  const oauth = scim2.authType === 'oauth2_client_credentials'
-  scim2.baseUrl = scim2.baseUrl.trim()
-  scim2.groupsUrl = directory.fetchGroups ? scim2.groupsUrl.trim() : ''
-  scim2.rolesUrl = directory.fetchRoles ? scim2.rolesUrl.trim() : ''
-  scim2.tokenUrl = oauth ? scim2.tokenUrl.trim() : ''
-  scim2.clientId = oauth ? scim2.clientId.trim() : ''
-  scim2.scope = scim2.authType === 'bearer_token' ? '' : scim2.scope.trim()
-  scim2.hasSecret = canKeepDirectorySecret(directory, saved)
-  if (scim2.authType === 'reuse_sso_credentials' || !scim2.clientSecret?.trim()) delete scim2.clientSecret
-  return { ...directory, scim2 }
+export function userSyncPayload(userSync: ThirdPartyUserSyncConfig, saved?: ThirdPartyUserSyncConfig): ThirdPartyUserSyncConfig {
+  if (!userSync.enabled && saved) return { ...userSyncDraft(saved), enabled: false }
+  const config = userSyncDraft(userSync)
+  const oauth = config.authType === 'oauth2_client_credentials'
+  const reuse = config.authType === 'reuse_sso_credentials'
+  const namedToken = config.authType === 'query_token' || config.authType === 'header_token'
+  config.usersUrl = config.usersUrl.trim()
+  config.groupsUrl = config.fetchGroups ? config.groupsUrl.trim() : ''
+  config.rolesUrl = config.fetchRoles ? config.rolesUrl.trim() : ''
+  config.tokenUrl = oauth ? config.tokenUrl.trim() : ''
+  config.clientId = oauth ? config.clientId.trim() : ''
+  config.scope = oauth || reuse ? config.scope.trim() : ''
+  config.tokenParamName = namedToken ? config.tokenParamName.trim() : ''
+  config.externalIdField = config.externalIdField.trim() || 'id'
+  for (const key of Object.keys(config.mapping) as (keyof typeof config.mapping)[]) {
+    if (key === 'groupVariables' || key === 'roleVariables') {
+      config.mapping[key] = Object.fromEntries(Object.entries(config.mapping[key] ?? {}).map(([name, path]) => [name, path.trim()]))
+      continue
+    }
+    config.mapping[key] = config.mapping[key]?.trim() ?? ''
+  }
+  if (!reuse && userSync.clientSecret?.trim()) config.clientSecret = userSync.clientSecret
+  config.hasSecret = !!config.clientSecret || canKeepUserSyncSecret(config, saved)
+  return config
 }
 
 export function createDraft(method: LoginMethod): LoginConfigDraft {
@@ -175,7 +234,7 @@ export function createDraft(method: LoginMethod): LoginConfigDraft {
     scope: method === 'oidc' ? 'openid profile email' : '',
     customCallbackParams: false,
     userIdField: '',
-    directory: createDirectoryConfig(),
+    userSync: createUserSyncConfig(),
     showOnLogin: true,
     autoCreateUser: true,
     defaultPasswd: '',
@@ -286,7 +345,7 @@ export function fromApplication(
     scope: (method === 'oauth2' || method === 'oidc' ? endpoints?.scope : configuration.scope) || '',
     customCallbackParams: method === 'oauth2' && (oauth2?.customCallbackParams ?? true),
     userIdField: oauth2?.userProperty?.userId || '',
-    directory: directoryDraft(method === 'oauth2' || method === 'oidc' ? application.configurations?.directory : undefined),
+    userSync: userSyncDraft(method === 'oauth2' || method === 'oidc' ? application.sso?.userSync : undefined),
     showOnLogin: (application.integrationModes || [])
       .some(mode => enumValue(mode) === 'ssoClient'),
     // 历史缺失开关沿用后端 false 默认值，密码仅用于编辑详情。
@@ -318,7 +377,7 @@ export function toApplicationPayload(
 ): ThirdPartyApplicationPayload {
   const currentSso = current?.sso
   const currentConfiguration = currentSso?.configuration || {}
-  let configurations = current?.configurations
+  const configurations = current?.configurations && { ...current.configurations }
   let provider: ApplicationProvider
   let configuration = { ...currentConfiguration }
   const integrationModes = (current?.integrationModes || [])
@@ -356,7 +415,7 @@ export function toApplicationPayload(
       if (draft.fetchUserInfo) oidc.userInfoUrl = draft.userInfoUrl.trim()
     }
     if (oidc.useSharedClient && configurations?.authentication) {
-      configurations = { ...configurations, authentication: oidcClientPayload(draft, configurations.authentication) }
+      configurations.authentication = oidcClientPayload(draft, configurations.authentication)
     } else {
       if (oidc.useSharedClient) oidc.useSharedClient = false
       oidc.client = oidcClientPayload(draft, oidc.client)
@@ -388,15 +447,6 @@ export function toApplicationPayload(
     }
   }
 
-  const savedDirectory = configurations?.directory
-  if (draft.method === 'oauth2' || draft.method === 'oidc') {
-    if (draft.directory.enabled) {
-      configurations = { ...configurations, directory: directoryPayload(draft.directory, savedDirectory) }
-    } else if (savedDirectory) {
-      configurations = { ...configurations, directory: { ...directoryDraft(savedDirectory), enabled: false } }
-    }
-  }
-
   const sso = {
     ...currentSso,
     configuration,
@@ -404,6 +454,12 @@ export function toApplicationPayload(
     defaultPasswd: draft.defaultPasswd,
     roleIdList: [...draft.roleIdList],
     orgIdList: [...draft.orgIdList],
+  }
+  if (draft.method === 'oauth2' || draft.method === 'oidc') {
+    const saved = currentSso?.userSync
+    if (draft.userSync.enabled || (saved && Object.keys(saved).length)) {
+      sso.userSync = userSyncPayload(draft.userSync, saved && userSyncDraft(saved))
+    }
   }
   const usernamePrefix = draft.usernamePrefix.trim()
   if (usernamePrefix) sso.usernamePrefix = usernamePrefix

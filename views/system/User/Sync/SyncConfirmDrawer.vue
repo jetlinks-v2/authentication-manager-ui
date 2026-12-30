@@ -1,10 +1,10 @@
 <template>
-  <JlDrawerShell open :width="960" :title="$t('PreProvision.syncToPlatform')" :closable="!saving"
+  <JlDrawerShell open :width="1160" :title="$t('PreProvision.syncToPlatform')" :closable="!saving"
     :mask-closable="false" @update:open="close">
     <a-spin :spinning="saving">
       <a-alert v-if="!groups.length" type="error" show-icon :message="$t('Scim.invalidEntry')" />
       <template v-else-if="!finished">
-        <a-flex vertical :gap="12" class="sync-options">
+        <div class="sync-options">
           <div>
             <a-checkbox v-model:checked="options.syncExternalOrganizations" name="syncExternalOrganizations"
               :disabled="saving || !available.organizations" aria-describedby="sync-organizations-hint">
@@ -25,8 +25,8 @@
           </div>
           <a-alert v-if="options.syncExternalOrganizations || options.syncExternalRoles" class="merge-grants-hint"
             type="info" show-icon :message="$t('PreProvision.mergeGrantsHint')" />
-        </a-flex>
-        <PreProvisionAccounts :groups="groups" />
+        </div>
+        <PreProvisionAccounts ref="accounts" :groups="groups" :users="users" @remove="removeRow" />
       </template>
       <template v-else>
         <a-alert show-icon :type="failed ? 'warning' : 'success'"
@@ -51,7 +51,7 @@
       </template>
     </a-spin>
     <template #foot>
-      <StickyActionBar position="inline" :hint="finished ? '' : $t('PreProvision.selected', { count })">
+      <StickyActionBar position="inline" :hint="finished ? '' : accounts?.pending ? $t('PreProvision.pending') : $t('PreProvision.selected', { count })">
         <template v-if="finished">
           <a-button v-if="failed" @click="retry">{{ $t('PreProvision.retryFailed') }}</a-button>
           <a-button type="primary" @click="close">{{ $t('PreProvision.finish') }}</a-button>
@@ -74,16 +74,17 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import {
-  preProvisionExternalUsers, type DirectorySnapshotUser, type PreProvisionChannel,
-} from '@authentication-manager-ui/api/system/thirdPartyDirectory'
+  preProvisionExternalUsers, type UserSyncSnapshotUser, type PreProvisionChannel,
+} from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import { methodIcons } from '../../ThirdPartyLogin/methodIcons'
 import PreProvisionAccounts from '../components/PreProvisionAccounts.vue'
-import { canSubmit, externalSyncAvailability, retryGroups, submitGroups, syncGroups } from '../preProvision'
+import { canSubmit, externalSyncAvailability, removeFromGroups, retryGroups, submitGroups, syncGroups } from '../preProvision'
 
-const props = defineProps<{ channels: PreProvisionChannel[]; users: DirectorySnapshotUser[] }>()
+const props = defineProps<{ channels: PreProvisionChannel[]; users: UserSyncSnapshotUser[] }>()
 const emit = defineEmits<{ close: []; synced: [keys: string[]] }>()
 const { t } = useI18n()
 const auth = useAuthStore()
+const accounts = ref<InstanceType<typeof PreProvisionAccounts>>()
 const groups = ref(syncGroups(props.users, props.channels))
 const available = externalSyncAvailability(props.users)
 const options = reactive({ syncExternalOrganizations: false, syncExternalRoles: false })
@@ -91,7 +92,7 @@ const saving = ref(false)
 const finished = ref(false)
 const count = computed(() => groups.value.reduce((total, group) => total + group.items.length, 0))
 const failed = computed(() => groups.value.reduce((total, group) => total + group.results.filter(result => !result.success).length, 0))
-const ready = computed(() => count.value > 0 && groups.value.every(group => group.items.every(canSubmit)))
+const ready = computed(() => !accounts.value?.pending && count.value > 0 && groups.value.every(group => group.items.every(canSubmit)))
 const columns = computed(() => [
   { dataIndex: 'displayName', title: t('User.index.673867-10'), ellipsis: true },
   { dataIndex: 'externalUserId', title: t('PreProvision.externalId'), ellipsis: true },
@@ -115,6 +116,12 @@ async function submit() {
   }
 }
 
+function removeRow(key: string) {
+  if (saving.value || finished.value) return
+  groups.value = removeFromGroups(groups.value, key)
+  if (!groups.value.length) emit('close')
+}
+
 function retry() {
   groups.value = retryGroups(groups.value)
   finished.value = false
@@ -126,8 +133,17 @@ function close() {
 </script>
 
 <style scoped lang="less">
-.sync-options { margin-bottom: var(--space-4); }
-.option-hint { padding-inline-start: var(--space-6); color: var(--ink-3); font-size: var(--fs-12); }
+.sync-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-2);
+  background: var(--bg-elev);
+}
+.merge-grants-hint { grid-column: 1 / -1; }
+.option-hint { padding-inline-start: var(--space-6); color: var(--text-color-secondary); font-size: var(--fs-12); }
 .channel:not(:first-child) { margin-top: var(--space-6); }
 .channel-heading {
   margin-bottom: var(--space-4);
