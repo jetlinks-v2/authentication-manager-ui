@@ -20,20 +20,6 @@
     <a-form-item name="certificateNo" :label="text('optionalNumber')">
       <a-input v-model:value="draft.certificateNo" :maxlength="128" />
     </a-form-item>
-    <template v-if="record">
-      <a-form-item name="type" :label="text('type')">
-        <a-input v-model:value="draft.type" :maxlength="128" />
-      </a-form-item>
-      <a-form-item name="issuerName" :label="text('issuerName')">
-        <a-input v-model:value="draft.issuerName" :maxlength="128" />
-      </a-form-item>
-      <a-form-item :label="text('validFrom')" name="validFrom">
-        <a-date-picker :value="draft.validFrom" :disabled="saving" @update:value="changeStart" />
-      </a-form-item>
-      <a-form-item name="description" :label="text('description')">
-        <a-textarea v-model:value="draft.description" :maxlength="512" :rows="3" />
-      </a-form-item>
-    </template>
     <a-form-item :label="text('optionalPhoto')" :validate-status="uploadFailed ? 'error' : undefined"
       :help="uploadFailed ? text('uploadFailed') : undefined">
       <a-upload name="file" accept="image/*" multiple :disabled="saving" :file-list="files" :custom-request="customRequest"
@@ -63,7 +49,7 @@ const props = defineProps<{ record?: PersonQualification; names: string[]; savin
 const emit = defineEmits<{ save: [draft: PersonQualificationDraft]; cancel: [] }>()
 const { t } = useI18n()
 const text = (key: string) => t('Department.person.qualification.' + key)
-const { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeStart, changeExpiry, submit } =
+const { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeExpiry, submit } =
   usePersonQualificationForm(props.record, draft => emit('save', draft))
 const options = computed(() => props.names
   .filter(name => name.toLowerCase().includes(draft.name.trim().toLowerCase()))

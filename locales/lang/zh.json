@@ -391,6 +391,7 @@
   "Department.organization.newPosition": "新建岗位",
   "Department.organization.editPosition": "编辑岗位",
   "Department.organization.positionName": "岗位名称",
+  "Department.organization.positionId": "岗位 ID",
   "Department.organization.boundRoles": "绑定角色",
   "Department.organization.space": "空间",
   "Department.organization.tree": "树形",

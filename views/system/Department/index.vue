@@ -90,6 +90,14 @@
       @cancel="closeInformation"
     >
       <div class="department-information-modal-body">
+        <a-descriptions :column="1" size="small">
+          <a-descriptions-item :label="$t('Department.sheet.organizations')">
+            <a-typography-text :content="informationPath" copyable>{{ informationPath }}</a-typography-text>
+          </a-descriptions-item>
+          <a-descriptions-item :label="$t('Department.sheet.orgId')">
+            <a-typography-text :content="informationTarget.id" copyable>{{ informationTarget.id }}</a-typography-text>
+          </a-descriptions-item>
+        </a-descriptions>
         <Information ref="information" :id="informationTarget.id" :writable="canUpdate" />
       </div>
     </a-modal>
@@ -105,6 +113,7 @@ import { isNoCommunity } from '@jetlinks-web-core/utils'
 import type { PersonOrganization } from '@authentication-manager-ui/api/system/person'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import LeftTree from './components/LeftTree.vue'
+import { organizationDisplayPath } from './positions/useAncestorPositions'
 import { useDepartmentOverview, type DepartmentScope } from './useDepartmentOverview'
 
 defineOptions({ name: 'Department' })
@@ -155,6 +164,10 @@ const treeRef = ref<InstanceType<typeof LeftTree>>()
 const route = useRoute()
 const router = useRouter()
 const organizations = ref<PersonOrganization[]>([])
+const informationPath = computed(() => {
+  const target = informationTarget.value
+  return target ? organizationDisplayPath({ orgId: target.id, organizations: organizations.value }, target.name) : ''
+})
 const scope = ref<DepartmentScope>({ id: '', title: '', unassigned: false, ids: [], size: 0 })
 const visibleTabs = computed(() =>
   scope.value.unassigned ? departmentTabs.value.filter((tab) => tab.key === 'person') : departmentTabs.value,

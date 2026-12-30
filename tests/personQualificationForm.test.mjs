@@ -1,19 +1,32 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { transformSync } from 'esbuild'
+import dayjs from 'dayjs'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { createDashboardLoader, passthrough } from '../../../jetlinks-web-core/tests/helpers/dashboardRuntime.mjs'
 
-const require = createRequire(import.meta.url)
-const dayjs = require('dayjs')
-const source = new URL('../views/system/Department/person/usePersonQualificationForm.ts', import.meta.url)
-const compiled = transformSync(readFileSync(source, 'utf8'), { loader: 'ts', format: 'cjs' })
-const module = { exports: {} }
-const load = new Function('require', 'module', 'exports', compiled.code)
-load(id => id === '@jetlinks-web-core/components/Upload/utils'
-  ? { createFileUploadCustomRequest: () => () => undefined }
-  : require(id), module, module.exports)
-const { usePersonQualificationForm } = module.exports
+const load = createDashboardLoader({
+  '@jetlinks-web-core/components/Upload/utils': { createFileUploadCustomRequest: () => () => undefined },
+  'vue-i18n': { useI18n: () => ({ t: key => key.split('.').at(-1) }) },
+})
+const personFile = name => fileURLToPath(new URL('../views/system/Department/person/' + name, import.meta.url))
+const { usePersonQualificationForm } = load(personFile('usePersonQualificationForm.ts'))
+
+test('create and edit show the same qualification fields in order', async () => {
+  const Form = load(personFile('PersonQualificationForm.vue')).default
+  for (const record of [undefined, { name: 'Electrician', type: 'Trade', validFrom: 123 }]) {
+    const app = createSSRApp(Form, { record, names: [], saving: false })
+    for (const name of ['a-form', 'a-form-item', 'a-form-item-rest', 'a-auto-complete', 'a-input',
+      'a-date-picker', 'a-checkbox', 'a-upload', 'a-button', 'AIcon', 'a-flex', 'j-permission-button']) {
+      app.component(name, passthrough(name))
+    }
+    const html = await renderToString(app)
+    assert.deepEqual(Array.from(html.matchAll(/<a-form-item\b[^>]* label="([^"]+)"/g), match => match[1]),
+      ['certificate', 'validTo', 'optionalNumber', 'optionalPhoto'])
+  }
+})
 
 test('parallel upload events preserve each result and save just the file references', () => {
   const uploads = []
@@ -72,24 +85,17 @@ test('editing a certificate preserves legacy details and validates changed dates
   assert.deepEqual(saved[1], { ...record, validTo: dayjs('2027-01-02').endOf('day').valueOf() })
 })
 
-test('editing a certificate exposes and submits changed legacy fields and start date', () => {
+test('editing the number keeps hidden details intact without submitting record identifiers', () => {
   const saved = []
   const record = {
-    name: 'Electrician', type: 'Trade', issuerName: 'Board', description: 'Original',
+    name: 'Electrician', type: 'Trade', issuerName: 'Board', description: ' Original ',
     validFrom: dayjs('2027-01-02 08:00').valueOf(), validTo: dayjs('2027-01-10 12:30').valueOf(),
     attachments: [],
   }
-  const form = usePersonQualificationForm(record, draft => saved.push(draft))
-  form.draft.type = 'Safety'
-  form.draft.issuerName = 'New Board'
-  form.draft.description = 'Updated'
-  form.changeStart(dayjs('2027-01-05'))
+  const form = usePersonQualificationForm({ ...record, id: 'q1', personId: 'p1' }, draft => saved.push(draft))
+  form.draft.certificateNo = ' E2 '
   form.submit()
-  assert.equal(saved.length, 1)
-  assert.equal(saved[0].type, 'Safety')
-  assert.equal(saved[0].issuerName, 'New Board')
-  assert.equal(saved[0].description, 'Updated')
-  assert.equal(saved[0].validFrom, dayjs('2027-01-05').startOf('day').valueOf())
+  assert.deepEqual(saved, [{ ...record, certificateNo: 'E2' }])
 })
 
 test('editing a permanent certificate preselects no expiry and requires a date when unchecked', () => {

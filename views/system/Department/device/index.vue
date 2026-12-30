@@ -108,9 +108,14 @@
         </template>
 
         <template #name="row">
-          <a-button type="link" class="ownership-name" @click="openDeviceDetail(row.id)">
+          <j-permission-button
+            type="link"
+            class="ownership-name"
+            :has-permission="!!deviceDetailCode"
+            @click="openDeviceDetail(row.id)"
+          >
             {{ row.name }}
-          </a-button>
+          </j-permission-button>
         </template>
         <template #spaceLabel="row">{{ row.spaceLabel || '—' }}</template>
         <template #organizationLabel="row">{{ row.organizationLabel || '—' }}</template>
@@ -216,10 +221,10 @@ const permission = 'system/Department'
 const { hasPerm: canAssert } = usePermission(`${permission}:assert`)
 const { hasPerm: canBind } = usePermission(`${permission}:bind`)
 
-const deviceDetailCodes = ['iot-user-device-list/Detail', 'iot-user/device/list/Detail', 'device/Instance/Detail'] as const
+const deviceDetailCodes = ['iot-user-device-list/Detail', 'iot-user/device/list/Detail', 'device/list/Detail', 'device/Instance/Detail'] as const
+const deviceDetailCode = computed(() => deviceDetailCodes.find(code => menuStore.hasMenu(code)))
 const openDeviceDetail = (id: string) => {
-  const code = deviceDetailCodes.find((candidate) => menuStore.getMenu(candidate)) || deviceDetailCodes[0]
-  menuStore.jumpPage(code, { params: { id } })
+  if (id && deviceDetailCode.value) menuStore.jumpPage(deviceDetailCode.value, { params: { id } })
 }
 
 const emits = defineEmits(['update:bindBool', 'refresh'])
