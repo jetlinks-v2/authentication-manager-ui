@@ -215,7 +215,7 @@
         "messages": "Message Center",
         "account": "Account Center",
         "departments": "Organizations",
-        "visualScene": "Scene Packs"
+        "visualScene": "Algorithm Packages"
       },
       "recentSection": "Continue Configuring"
     },
@@ -250,8 +250,8 @@
       "viewAllModels": "View all ({count})",
       "add": "Add",
       "addNamedModel": "Add “{name}”",
-      "joined": "In {count} scene pack | In {count} scene packs",
-      "notJoined": "Not in a scene pack",
+      "joined": "In {count} algorithm package | In {count} algorithm packages",
+      "notJoined": "Not in an algorithm package",
       "configureAlgorithms": "Configure algorithms",
       "moreLabel": "More in Template Center",
       "summaryDevice": "{count} devices",
@@ -2863,7 +2863,7 @@
   "packages.ProjectHome.QuickGuide_step6_desc": "Create an application entry for your business scenario",
   "packages.ProjectHome.QuickGuide_step6_action": "Create",
   "packages.ProjectHome.ApplicationsEmpty": "No Applications",
-  "packages.ProjectHome.ApplicationsEmptyDesc": "Quickly create apps based on scene packages to manage project business systems",
+  "packages.ProjectHome.ApplicationsEmptyDesc": "Quickly create apps based on algorithm packages to manage project business systems",
   "packages.ProjectHome.ApplicationsCreate": "Create Application",
   "packages.ProjectHome.ApplicationsMore": "View All Applications",
   "resourceDashboard": {

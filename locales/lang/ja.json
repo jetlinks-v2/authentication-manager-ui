@@ -153,7 +153,7 @@
         },
         "vision": {
           "title": "映像分析を開始",
-          "desc": "映像シーンパックを選んでカメラチャネルを紐付け、AI 検知タスクを開始します。",
+          "desc": "映像アルゴリズムパッケージを選んでカメラチャネルを紐付け、AI 検知タスクを開始します。",
           "noCamera": "カメラ未接続",
           "actionScene": "シーンを設定",
           "actionVideo": "映像を接続"
@@ -215,7 +215,7 @@
         "messages": "メッセージセンター",
         "account": "アカウントセンター",
         "departments": "組織構成",
-        "visualScene": "シーンパック"
+        "visualScene": "アルゴリズムパッケージ"
       },
       "recentSection": "前回の設定を続ける"
     },
@@ -250,8 +250,8 @@
       "viewAllModels": "すべて表示（{count} 件）",
       "add": "追加",
       "addNamedModel": "「{name}」を追加",
-      "joined": "シーンパック {count} 件に追加済み",
-      "notJoined": "シーンパック未追加",
+      "joined": "アルゴリズムパッケージ {count} 件に追加済み",
+      "notJoined": "アルゴリズムパッケージ未追加",
       "configureAlgorithms": "アルゴリズムを設定",
       "moreLabel": "その他のテンプレート",
       "summaryDevice": "デバイス {count}",
@@ -2663,7 +2663,7 @@
   "packages.ProjectHome.QuickGuide_step4_desc": "ビデオデバイスに認識アルゴリズムをインストールして設定します",
   "packages.ProjectHome.QuickGuide_step4_action": "接続する",
   "packages.ProjectHome.ApplicationsEmpty": "アプリケーションがありません",
-  "packages.ProjectHome.ApplicationsEmptyDesc": "シーンパッケージから素早くアプリケーションを作成し、プロジェクト内の業務システムを一元管理できます",
+  "packages.ProjectHome.ApplicationsEmptyDesc": "アルゴリズムパッケージから素早くアプリケーションを作成し、プロジェクト内の業務システムを一元管理できます",
   "packages.ProjectHome.ApplicationsCreate": "アプリケーションを作成",
   "packages.ProjectHome.ApplicationsMore": "すべてのアプリケーションを表示",
   "resourceDashboard": {
