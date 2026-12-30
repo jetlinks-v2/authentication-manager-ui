@@ -27,7 +27,7 @@
           </a-segmented>
         </div>
         <div class="menu-setting__tree">
-          <a-tree
+          <AutoTree
             v-if="treeData.length"
             :key="`${activeOwner}:${activeAppFilter}`"
             defaultExpandAll
@@ -37,6 +37,7 @@
             :tree-data="treeData"
             :selectedKeys="selectedKeys"
             :fieldNames="{ key: 'id' }"
+            :show-line="{ showLeafIcon: false }"
             @select="onSelect"
             @drop="onDrop"
           >
@@ -46,7 +47,7 @@
                 <span>{{ row.i18nName || row.name }}</span>
               </span>
             </template>
-          </a-tree>
+          </AutoTree>
           <CloudEmpty v-else />
         </div>
       </template>

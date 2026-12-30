@@ -3,18 +3,18 @@
         <template #indicator>
             <AIcon type="LoadingOutlined" />
         </template>
-        <a-tree
+        <AutoTree
             :tree-data="treeData"
             @select="clickSelectItem"
             v-model:selected-keys="selectedKeys"
             class="left-tree-container"
-            :showLine="{ showLeafIcon: false }"
+            :show-line="{ showLeafIcon: false }"
             :show-icon="true"
         >
             <template #title="{ name }">
                 {{ name }}
             </template>
-        </a-tree>
+        </AutoTree>
     </a-spin>
 </template>
 
@@ -188,12 +188,5 @@ const filterPath = (path: object, filterArr: string[]) => {
 <style lang="less">
 .left-tree-container {
     min-height: 12.5rem;
-    .ant-tree-list {
-        .ant-tree-list-holder-inner {
-            .ant-tree-switcher-noop {
-                // display: none !important;
-            }
-        }
-    }
 }
 </style>

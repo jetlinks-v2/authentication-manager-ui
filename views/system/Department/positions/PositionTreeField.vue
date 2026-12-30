@@ -6,7 +6,7 @@
     <template #picker="{ setValue, close }">
       <a-input v-model:value="search" allow-clear size="small" class="picker-search"
         :placeholder="t(multiple ? 'components.AddDialog.956922-5' : 'components.LeftTree.755653-0')" />
-      <a-tree v-if="tree.length" :key="keyword" :tree-data="tree" default-expand-all block-node
+      <AutoTree v-if="tree.length" :key="keyword" :tree-data="tree" default-expand-all block-node
         :selectable="!multiple" :selected-keys="value" :checkable="multiple" check-strictly
         :checked-keys="value" @check="(_, info) => setValue(toggle(String(info.node.key)))"
         @select="(_, info) => { setValue([String(info.node.key)]); search = ''; close() }" />

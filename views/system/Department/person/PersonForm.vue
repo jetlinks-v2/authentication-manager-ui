@@ -34,7 +34,7 @@
           :add-label="t('Department.organization.addOrganization')" icon="TeamOutlined"
           :loading="organizationLoading" :disabled="saving || organizationLoadFailed">
           <template #picker="{ setValue }">
-            <a-tree v-if="organizationTree.length" :tree-data="organizationPickerTree"
+            <AutoTree v-if="organizationTree.length" :tree-data="organizationPickerTree"
               v-model:expanded-keys="expandedOrganizations" :selectable="false" checkable check-strictly
               :checked-keys="draft.organizationIds" @check="setValue(Array.isArray($event) ? $event : $event.checked)" />
             <a-empty v-else :image="Empty.PRESENTED_IMAGE_SIMPLE" />

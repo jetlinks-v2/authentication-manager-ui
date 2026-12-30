@@ -13,7 +13,7 @@
     </a-alert>
     <div class="listBox">
       <a-skeleton v-if="groupLoading && !treeData.length" active :paragraph="{ rows: 7 }" />
-      <a-tree v-else-if="treeData.length" v-model:expandedKeys="expandedKeys" :selected-keys="selectedKeys"
+      <AutoTree v-else-if="treeData.length" v-model:expandedKeys="expandedKeys" :selected-keys="selectedKeys"
           :tree-data="treeData" :field-names="{ title: 'name', key: 'key', children: 'children' }"
           :show-line="{ showLeafIcon: false }" block-node @select="onSelect">
           <template #title="node">
@@ -41,7 +41,7 @@
               </div>
             </div>
           </template>
-      </a-tree>
+      </AutoTree>
       <CloudEmpty v-else-if="!groupLoading && !groupError" />
     </div>
     <j-permission-button v-if="scope.kind !== 'application'" class="left-contain__create" block

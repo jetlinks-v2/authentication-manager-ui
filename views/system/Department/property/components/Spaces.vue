@@ -151,7 +151,7 @@
                   <a-button size="small" @click="load">{{ t('Department.person.retry') }}</a-button>
                 </template>
               </a-alert>
-              <a-tree
+              <AutoTree
                 v-else-if="assignOptions.length"
                 :key="spaceSearch"
                 :tree-data="assignOptions"

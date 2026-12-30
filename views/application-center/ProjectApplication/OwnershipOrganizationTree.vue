@@ -185,9 +185,10 @@ const getPopupContainer = (trigger: HTMLElement) => popupContainer.value || trig
         class="ownership-organization-tree__body"
         :spinning="loading"
       >
-        <a-tree
+        <AutoTree
           ref="tree"
           v-if="treeData.length && !failed"
+          density="compact"
           :tree-data="treeData"
           :checked-keys="{ checked: value, halfChecked: [] }"
           :expanded-keys="expandedKeys"
@@ -226,7 +227,7 @@ const getPopupContainer = (trigger: HTMLElement) => popupContainer.value || trig
               </span>
             </div>
           </template>
-        </a-tree>
+        </AutoTree>
         <a-alert
           v-else-if="failed"
           type="error"
@@ -348,22 +349,10 @@ const getPopupContainer = (trigger: HTMLElement) => popupContainer.value || trig
 }
 .ownership-organization-tree--inline :deep(.ant-tree-treenode) {
   width: 100%;
-  align-items: center;
-  padding-bottom: 0;
-}
-.ownership-organization-tree.ownership-organization-tree--inline :deep(.ant-tree .ant-tree-checkbox) {
-  align-self: center;
-  margin-top: 0;
-}
-.ownership-organization-tree.ownership-organization-tree--inline :deep(.ant-tree .ant-tree-switcher) {
-  align-self: center;
-  height: 20px;
-  line-height: 20px;
 }
 .ownership-organization-tree--inline :deep(.ant-tree-node-content-wrapper) {
   flex: 1;
   min-width: 0;
-  padding-inline: 4px;
 }
 .ownership-organization-tree--inline :deep(.ant-tree-title) {
   display: block;
@@ -402,9 +391,6 @@ const getPopupContainer = (trigger: HTMLElement) => popupContainer.value || trig
   min-width: 0;
   max-width: 100%;
   width: 112px;
-}
-.ownership-organization-tree__list :deep(.ant-tree-switcher-noop) {
-  display: none;
 }
 .ownership-organization-tree__selected-heading {
   line-height: 32px;

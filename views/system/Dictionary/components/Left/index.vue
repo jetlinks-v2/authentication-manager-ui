@@ -24,7 +24,7 @@
             <a-alert v-else-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
                 <template #action><a-button size="small" @click="queryData(true, submittedSearch)">{{ $t('projectWorkbench.common.retry') }}</a-button></template>
             </a-alert>
-            <a-tree :tree-data="listData" v-else-if="listData.length" :fieldNames="{ title: 'name', key: 'id' }" blockNode
+            <AutoTree :tree-data="listData" v-else-if="listData.length" :fieldNames="{ title: 'name', key: 'id' }" blockNode
                 :selectedKeys="selectedKeys" class="dictionary-tree">
                 <template #title="item">
                     <div class="treeItem" @click="() => selectDic(item.data)">
@@ -80,7 +80,7 @@
                         </div>
                     </div>
                 </template>
-            </a-tree>
+            </AutoTree>
             <CloudEmpty v-else-if="!loading && !loadError && !listData.length" :search="submittedSearch" :search-name="$t('EmptyCreate.names.dictionaries')" />
         </div>
         <j-permission-button class="left-contain__create" block hasPermission="system/Dictionary:add" @click="showSave">
@@ -287,30 +287,8 @@ onMounted(() => {
 }
 
 .dictionary-tree {
-    background: transparent;
-
     :deep(.ant-tree-switcher) {
         display: none;
-    }
-
-    :deep(.ant-tree-treenode) {
-        padding: 0 0 0.25rem;
-    }
-
-    :deep(.ant-tree-node-content-wrapper) {
-        padding: 0 0.5rem;
-        border-radius: var(--r-4);
-        transition: background-color var(--duration-fast) var(--ease-out);
-
-        &:hover {
-            background-color: var(--shell-surface-hover);
-        }
-
-        &.ant-tree-node-selected {
-            background-color: var(--shell-tree-selected-bg);
-            color: var(--text-color);
-            font-weight: 600;
-        }
     }
 }
 

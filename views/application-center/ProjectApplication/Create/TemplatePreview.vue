@@ -44,9 +44,9 @@
             <template v-if="menu.children.length" #extra>
               <span class="template-preview__count">{{ $t('ProjectApplication.template.menuCount', { count: menu.children.length }) }}</span>
             </template>
-            <a-tree :tree-data="menu.children" :selectable="false" block-node default-expand-all>
+            <AutoTree :tree-data="menu.children" :selectable="false" :show-line="{ showLeafIcon: false }" block-node default-expand-all>
               <template #title="node"><TemplatePreviewMenuRow :menu="node" /></template>
-            </a-tree>
+            </AutoTree>
           </a-collapse-panel>
         </a-collapse>
         <CloudEmpty v-else-if="!state.menusLoading" :description="$t('ProjectApplication.template.noMenus')" />
@@ -111,10 +111,6 @@ const tabs = computed(() => [
 .template-preview__menus :deep(.ant-collapse-content-box) {
 	border-top: 1px solid var(--line);
 	background: var(--bg-2);
-}
-
-.template-preview__menus :deep(.ant-tree) {
-	background: transparent;
 }
 
 .template-preview__menus :deep(.ant-tree-treenode) {
