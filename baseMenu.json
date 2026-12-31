@@ -1303,7 +1303,7 @@
                 "permission": "user",
                 "actions": [
                   "query",
-                  "save",
+                  "update",
                   "update-self-info"
                 ]
               }
@@ -1344,7 +1344,7 @@
                 "permission": "user",
                 "actions": [
                   "query",
-                  "save",
+                  "update",
                   "update-self-info",
                   "update-self-pwd"
                 ]
@@ -1384,7 +1384,7 @@
                 "permission": "user",
                 "actions": [
                   "query",
-                  "save"
+                  "create"
                 ]
               },
               {
@@ -1460,7 +1460,8 @@
                 "permission": "user",
                 "actions": [
                   "query",
-                  "save"
+                  "create",
+                  "update"
                 ]
               }
             ]
