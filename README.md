@@ -2,17 +2,42 @@
 
 ## 开放平台 · OAuth2 用户授权
 
-在「开放平台 → 应用详情 → 接入凭据」点击「回调地址」一栏，填写与接入方请求完全一致的 HTTP 或 HTTPS 地址。按回车或失焦保存，按 Esc 撤销。首次保存地址后即可打开「OAuth2 用户授权」开关，切换开关立即保存。启用期间必须保留有效的回调地址。原「跳转地址」继续用于打开第三方平台。两者独立保存，回调地址写入 configurations.userAuthorization.redirectUri，开关写入 enabled。停用保留地址。修改用户授权会使旧授权失效，需重新授权。仅有应用保存权限的用户可修改。
+在「开放平台 → 应用详情 → 接入凭据」填写与接入方请求完全一致的 HTTP 或 HTTPS 回调地址。按回车或失焦保存，按 Esc 撤销。地址保存在 `configurations.userAuthorization.redirectUri`，保存后可切换「OAuth2 用户授权」开关 `enabled`。启用期间须保留有效地址，停用时保留地址。修改用户授权后需重新授权。回调地址和跳转点独立保存。
 
 ## 开放平台 · 第三方平台跳转
 
-运营端「开放平台 → 应用详情 → 接入凭据」在「Token 地址」下一行显示「跳转地址」。点击地址或空值提示原位编辑，按回车或失焦保存，按 Esc 撤销，清空后提交即可解绑。字段使用 InputEditable 显示保存状态，失败时保留草稿。多组凭据只在第一组显示应用级地址，未加载到凭据时也可编辑。详情页右上角「前往第三方平台」按钮在各页签均可用。沿用应用查询权限和 `application-center/ThirdPartyApplication:save` 保存权限。
+### 配置和发布
 
-`views/application-center/ThirdPartyApplication/Direct/thirdPartyLinks.ts` 的 `applicationDetailPoint` 由地址编辑和详情入口共用。沿用页面 `code` 和点位 `key` 保存到应用的 `configurations.thirdPartyLinks`，例如 `[{"code":"application-center/ThirdPartyApplication","key":"home","url":"https://alpha.example/home"}]`。保存前读取最新应用数据，仅合并当前点位，保留其他点位和用户授权配置。
+在「开放平台 → API 应用详情 → 跳转配置」选择跳转点并填写 HTTP(S) 地址，可新增多行后一起发布。所有行共用顶部的「跳转点」和「跳转地址」列标题。每个应用在同一点位只能发布一个地址。没有可选点位时仍可新增行，已选的跳转点在下拉列表中显示为灰色，移除对应行后恢复可选。发布前需补全或移除空行。移除已发布的配置后再次发布即可撤下入口，取消则丢弃草稿。仅有 `application-center/ThirdPartyApplication:save` 权限的用户可修改。应用停用后，市场不再展示该应用。
 
-`ThirdPartyLinkDialog.vue` 接收 `point`，通过 `POST /application/_query` 查询当前账号可见且已启用的 API 应用，按点位筛选已保存的 HTTP(S) 地址。选择后在新标签页打开，保留配置中的参数，不附加项目令牌。后续可在其他业务入口按需挂载，收到 `close` 事件后卸载。
+`views/application-center/ThirdPartyApplication/Direct/Detail.vue` 打开 `ThirdPartyLinkDialog.vue`。`useDirectDetail.ts` 发布前读取最新应用，仅合并本次修改的 `configurations.thirdPartyLinks` 项，保留其他点位和 OAuth2 配置。原详情页点位 `application-center/ThirdPartyApplication` + `home` 已停用。存量地址显示为「未注册」，可改绑到新点位或移除，系统不会自动发布。
 
-在认证模块目录设置 `$env:CHROME_CHANNEL='chrome'` 后执行 `node --test tests/thirdPartyLinks.browser.mjs`。隔离 Chrome 已验证地址和 Token 地址的文本左对齐、回车与失焦保存、取消、错误后重试、回显、解绑、只读权限、切换页签后从详情入口选择应用和三个地址的新标签跳转。应用接口和目标网站由测试替代，未写入 9800。
+### 跨模块接入
+
+在业务模块的 `register.ts` 中声明 `thirdPartyLinkPoints`。页面 `code` 和点位 `key` 共同标识一个入口，`name()` 返回当前语言的名称。`@jetlinks-web-core/utils/thirdPartyLinkPoints` 的 `getThirdPartyLinkPoints()` 汇总已注册模块，配置时无需先访问业务页面。可参考 [算法模型入口](../saas-manager-ui/README.md#算法模型目录的第三方入口)。
+
+```ts
+// register.ts 中的资源项，页面与注册项共用同一个 modelToolbarPoint
+thirdPartyLinkPoints: {
+  modelToolbar: { ...modelToolbarPoint, name: () => `${i18n.global.t('SaasRoute.applicationCenter')} / ${i18n.global.t('SaasRoute.modelLibrary')}` },
+},
+```
+
+业务页面通过 `moduleRegistry.getResourceItem<Component>('authentication-manager-ui', 'components', 'ThirdPartyLinkButton')` 获取组件，传入 `<ThirdPartyLinkButton v-if="ThirdPartyLinkButton" :point="modelToolbarPoint" />` 即可。组件通过 `useThirdPartyLinkTargets` 加载当前点位，过滤无效地址。无可用应用时隐藏，单个显示「前往 + 应用名称」（如「前往自训练平台」），多个通过「前往第三方平台」按名称下拉选择，查询失败可重试。链接在新标签页打开，保留原地址参数，不追加令牌。
+
+组件使用主账号会话查询跳转点，即使在项目路径下也不携带项目会话、租户域名、应用或组织范围。登录用户调用 `GET /application/sso/third-party-links?code=application%2Fability%2Fmodel&key=toolbar`，无需应用资产或接口权限。`result` 只包含已启用且已发布到该点位的 API 应用。每项的 `configurations` 只含命中链接。
+
+```json
+[{"id":"alpha","name":"自训练平台","configurations":{"thirdPartyLinks":[{"code":"application/ability/model","key":"toolbar","url":"https://alpha.example/models"}]}}]
+```
+
+### 验证范围
+
+- 弹窗共用列标题后，两个组件通过样式检查和脚本打包。用 Vue 服务端渲染核对了单行、多行、移除首行及只读状态，有内容时均只显示一组列标题。
+- 在 `ui/` 使用 Node 22.18.0。7 个变更 Vue 文件通过 `check:ui-style`，项目未提供独立 lint 脚本。本模块执行 `vue-tsc --noEmit -p tsconfig.json` 仍有 484 条既有诊断，修复前后输出一致。
+- `pnpm -F jetlinks-web-core run build` 受 `edge-master-ui` 无法解析 `@device-manager-ui/api/device` 阻塞。使用 `pnpm -F jetlinks-web-core run build -- --exclude-modules edge-master-ui` 构建通过，包含认证和市场模块。
+- `applicationOAuthAuthorization.test.mjs`、`thirdPartyButtonPermissions.test.mjs` 和 `thirdPartyLinks.test.mjs` 共 21 项通过，覆盖请求范围、业务失败重试、异常配置和保存校验。市场回归通过 4/5，原四栏断言遗漏已有的算法模型栏目。Node 内存模拟已检查跨模块发现、点位去重、配置合并与移除、零至多个应用、无效地址过滤及失败重试。
+- 跳转入口和弹窗调整后，3 个组件通过样式检查，三语文案和排除 `edge-master-ui` 的生产构建通过。Node 模拟核对了无注册点位或全部选完时可新增行、已选项禁用、移除后恢复可选及空行阻止发布。在本模块运行 `node --test tests/thirdPartyLinks.browser.mjs`，使用模拟接口验证弹窗、只读权限、失败重试和新标签跳转，Chromium 和 Chrome 均通过。实际工具栏布局和后端联调待验证。
 
 ## 项目工作台
 
