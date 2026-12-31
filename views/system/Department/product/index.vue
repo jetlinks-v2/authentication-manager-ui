@@ -84,7 +84,7 @@
         flush
         mode="TABLE"
         :body-style="{ padding: 0, background: 'transparent' }"
-        :scroll="{ x: 680 }"
+        :scroll="{ x: 704 }"
         :request="requestPage"
         :params="queryParams"
         :row-selection="{
@@ -302,7 +302,7 @@ const displayColumns = [
   { ...columns[1], title: $t('Department.index.945805-0'), scopedSlots: true },
   { title: $t('Department.index.945805-1'), key: 'deviceCount', scopedSlots: true, width: 120 },
   { title: $t('Department.organization.ownerOrg'), key: 'organizationLabel', scopedSlots: true, ellipsis: true },
-  { ...columns.at(-1)!, width: 96, fixed: 'right' as const },
+  { ...columns.at(-1)!, width: 120, fixed: 'right' as const },
 ]
 
 const queryParams = ref<{ terms?: ConditionTerm[] }>({})

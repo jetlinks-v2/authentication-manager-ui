@@ -84,7 +84,7 @@
         flush
         mode="TABLE"
         :body-style="{ padding: 0, background: 'transparent' }"
-        :scroll="{ x: 760 }"
+        :scroll="{ x: 784 }"
         :request="requestPage"
         :params="queryParams"
         :row-selection="{
@@ -344,7 +344,7 @@ const displayColumns = [
   columns[2],
   { title: $t('Department.organization.deviceSpace'), key: 'spaceLabel', scopedSlots: true, ellipsis: true },
   { title: $t('Department.organization.ownerOrg'), key: 'organizationLabel', scopedSlots: true, ellipsis: true },
-  { ...columns.at(-1)!, width: 96, fixed: 'right' as const },
+  { ...columns.at(-1)!, width: 120, fixed: 'right' as const },
 ]
 
 const batchImportVisible = ref(false)
