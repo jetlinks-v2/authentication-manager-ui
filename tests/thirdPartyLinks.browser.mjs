@@ -25,13 +25,25 @@ const fixtures = {
     })`,
   '@jetlinks-web/utils': 'export const onlyMessage = () => {}',
   '@jetlinks-web/core': `
-    const point = { code: 'application-center/ThirdPartyApplication', key: 'home' }
+    const point = { code: 'application/ability/model', key: 'toolbar' }
     const app = {id:'alpha', name:'Alpha', provider:'api-application', state:{value:'enabled'},
-      configurations:{userAuthorization:{enabled:true},thirdPartyLinks:[{...point,code:'other',url:'https://other.example/'}]}}
-    const other = (name, url) => ({...app, id:name, name, configurations:{thirdPartyLinks:[{...point,url}]}})
+      configurations:{
+        userAuthorization:{enabled:true,redirectUri:'https://alpha.example/oauth'},
+        thirdPartyLinks:[{code:'application-center/ThirdPartyApplication', key:'home', url:'https://legacy.example/'}],
+      }}
+    const other = (name, url) => ({id:name, name, configurations:{thirdPartyLinks:[{...point,url}]}})
     window.updates = []
+    window.queries = []
     export const request = {
-      get: async path => {
+      get: async (path, params) => {
+        if (path === '/application/sso/third-party-links') {
+          window.queries.push(params)
+          if (window.outage) throw Error('Unavailable')
+          const link = app.configurations.thirdPartyLinks.find(item => item.code === params.code && item.key === params.key)
+          const result = link ? [{id:app.id,name:app.name,configurations:{thirdPartyLinks:[link]}}] : []
+          if (window.multiple) result.push(other('Beta','https://beta.example/portal'),other('Invalid','javascript:void(0)'))
+          return {result}
+        }
         if (path === '/application/credentials/providers') {
           return {result: Array.from({length:window.providerCount ?? 1}, (_,i) => ({type:'oauth'+i, tokenEndpoint:'/oauth2/token'}))}
         }
@@ -45,15 +57,6 @@ const fixtures = {
         window.updates.push(payload)
         Object.assign(app, payload)
       },
-      post: async (path, query) => {
-        if (path !== '/application/_query' || query.paging !== false) throw Error(path)
-        return {result:{data:[app, ...(window.onlyCurrent ? [] : [
-          other('Beta','https://beta.example/portal'), other('Gamma','http://gamma.example/start'),
-        ]),
-          {...other('Disabled','https://disabled.example/'), state:'disabled'},
-          {...other('SSO','https://sso.example/'), provider:'sso'},
-          other('Invalid','javascript:void(0)')]}}
-      }
     }
     window.externalUpdate = () => { app.configurations.extra = 'updated' }`,
 }
@@ -72,9 +75,20 @@ async function bundle() {
       import Detail from './views/application-center/ThirdPartyApplication/Direct/Detail.vue'
       import zh from './locales/lang/zh.json'
       import common from '../../jetlinks-web-core/src/locales/lang/zh.json'
+      import ThirdPartyLinkButton from './views/application-center/ThirdPartyApplication/Direct/ThirdPartyLinkButton.vue'
+      import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
+      const model = { code:'application/ability/model', key:'toolbar', name:() => '应用市场 / 算法模型' }
+      moduleRegistry.register('market', { thirdPartyLinkPoints: { model } })
+      moduleRegistry.register('other', { thirdPartyLinkPoints: {
+        other: { code:'another', key:'toolbar', name:() => '其他页面' },
+        duplicate: model,
+      }})
       const revision = ref(0)
       window.reloadApp = () => revision.value++
-      const app = createApp({render: () => h(Detail,{key:revision.value})})
+      const app = createApp({render: () => [
+        h(Detail,{key:'detail-' + revision.value}),
+        h('div',{id:'market'},[h(ThirdPartyLinkButton,{key:revision.value, point:model})]),
+      ]})
       for (const name of ['PageChrome','JPageContainer','PageActions']) {
         app.component(name, {render(){return this.$slots.default()}})
       }
@@ -117,88 +131,113 @@ test('application links preserve configuration, filter targets and open only the
   await page.addStyleTag({content:css})
   await page.addScriptTag({content:script})
   assert.deepEqual(errors, [])
-  await expect(page.getByRole('tab',{name:'第三方平台'})).toHaveCount(0)
-  await expect(page.getByRole('textbox',{name:'帮助中心'})).toHaveCount(0)
-  const home = page.getByRole('textbox',{name:'跳转地址'})
-  const address = page.getByRole('button',{name:'跳转地址',exact:true})
-  const launch = page.getByRole('button',{name:'前往第三方平台'})
+  const settings = page.getByRole('button',{name:'跳转配置'})
   const dialog = page.getByRole('dialog')
+  const urls = dialog.getByRole('textbox',{name:'跳转地址'})
+  const add = dialog.getByRole('button',{name:'新增跳转点'})
+  const publish = dialog.getByRole('button',{name:/发\s*布/})
+  const remove = dialog.getByRole('button',{name:'移除跳转点'})
+  const market = page.locator('#market')
+  const point = { code:'application/ability/model', key:'toolbar' }
   const homeUrl = 'https://alpha.example/home?lang=zh#start'
-  await expect(address).toBeVisible()
-  await expect(home).toHaveCount(0)
-  const credentialTable = page.locator('table').filter({hasText:'Token 地址'})
-  await expect(credentialTable).toHaveCount(1)
-  await expect(credentialTable.locator('tr').nth(2)).toContainText('Token 地址')
-  const row = credentialTable.locator('tr').nth(3)
-  await expect(row.getByRole('button',{name:'跳转地址'})).toBeVisible()
-  await expect(row.locator('button[type=submit]')).toHaveCount(0)
-  await expect(page.getByRole('tab',{name:'接入凭据'})).toHaveAttribute('aria-selected','true')
-  await address.click()
-  await home.fill('https://discard.example')
-  await home.press('Escape')
-  await expect(home).toHaveCount(0)
-  await address.click()
-  await expect(home).toHaveValue('')
-  for (const invalid of ['javascript:void(0)', '//example.org', 'https://user:pass@example.org/', 'https://']) {
-    await home.fill(invalid)
-    await home.press('Enter')
-    await expect(row.getByRole('alert')).toContainText('请输入有效的')
-    await expect(home).toBeEditable()
+  const choose = async (index, name) => {
+    await dialog.locator('.ant-select-selector').nth(index).click()
+    const option = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({hasText:name})
+    await expect(option).toHaveCount(1)
+    await option.click()
   }
-  await home.fill(homeUrl)
-  await page.evaluate(() => { window.externalUpdate(); window.rejectWrite = true })
-  await home.press('Enter')
-  await expect(row.getByRole('alert')).toContainText('保存失败')
-  await expect(home).toHaveValue(homeUrl)
-  await page.evaluate(() => { window.rejectWrite = false })
-  await home.press('Enter')
-  await expect(row.getByRole('img',{name:'已保存'})).toBeVisible()
-  await expect(address).toHaveText(homeUrl)
-  const offsets = await credentialTable.evaluate(table => [2,3].map(index => {
-    const cell = table.rows[index].cells[1]
-    const range = document.createRange()
-    range.selectNodeContents(cell.querySelector('button') || cell)
-    return range.getBoundingClientRect().left
-  }))
-  assert.ok(Math.abs(offsets[0] - offsets[1]) < 1, 'URL and token endpoint must align: ' + offsets)
-  const code = 'application-center/ThirdPartyApplication'
-  assert.deepEqual(await page.evaluate(() => window.updates), [{configurations:{
-    userAuthorization:{enabled:true},extra:'updated', thirdPartyLinks:[
-      {code:'other',key:'home',url:'https://other.example/'},
-      {code,key:'home',url:homeUrl},
-    ],
-  }}])
-  await page.evaluate(() => { window.providerCount = 2; window.reloadApp() })
-  await expect(credentialTable).toHaveCount(2)
-  await expect(address).toHaveCount(1)
-  await expect(address).toHaveText(homeUrl)
-  await page.getByRole('tab',{name:'接口授权'}).click()
-  await expect(home).toHaveCount(0)
-  for (const url of [homeUrl,'https://beta.example/portal','http://gamma.example/start']) {
-    await launch.click()
-    await expect(dialog.getByRole('link')).toHaveCount(3)
+  const open = async (link, url) => {
     const opening = context.waitForEvent('page',{timeout:5000})
-    await dialog.locator('a[href="' + url + '"]').click()
+    await link.click()
     const target = await opening
     await target.waitForLoadState()
     assert.equal(target.url(), url)
     assert.equal(await target.evaluate(() => window.opener === null && !document.referrer), true)
     await target.close()
-    await expect(dialog).toHaveCount(0)
   }
-  await page.getByRole('tab',{name:'接入凭据'}).click()
-  await address.click()
-  await home.fill('')
-  await home.blur()
-  await expect(address).toHaveText('请输入 HTTP 或 HTTPS 地址')
-  assert.equal(await page.evaluate(() => window.updates.length), 2)
-  await page.evaluate(() => { window.providerCount = 0; window.reloadApp() })
-  await expect(credentialTable).toHaveCount(0)
-  await expect(address).toHaveText('请输入 HTTP 或 HTTPS 地址')
-  await page.evaluate(() => { window.writable.value = false; window.onlyCurrent = true })
-  await expect(address).toHaveCount(0)
-  await expect(home).toHaveCount(0)
-  await launch.click()
-  await expect(dialog).toContainText('暂无可跳转的应用')
+
+  await expect(settings).toBeVisible()
+  await expect(page.locator('table').filter({hasText:'Token 地址'})).not.toContainText('跳转地址')
+  await expect(page.getByRole('button',{name:'回调地址'})).toBeVisible()
+  assert.deepEqual(await page.evaluate(() => window.queries), [point])
+  await expect(market).toBeEmpty()
+
+  await settings.click()
+  await expect(dialog).toContainText('未注册')
+  await expect(urls).toHaveValue('https://legacy.example/')
+  await expect(urls).toBeDisabled()
+  await choose(0, '应用市场 / 算法模型')
+  await expect(urls).toHaveValue('https://legacy.example/')
+  await urls.fill('https://discard.example/')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  assert.equal(await page.evaluate(() => window.updates.length), 0)
+
+  await page.getByRole('tab',{name:'接口授权'}).click()
+  await settings.click()
+  await expect(urls).toHaveValue('https://legacy.example/')
+  await choose(0, '应用市场 / 算法模型')
+  for (const invalid of ['javascript:void(0)', '//example.org', 'https://user:pass@example.org/', 'https://']) {
+    await urls.fill(invalid)
+    await expect(dialog).toContainText('请输入有效的')
+    await expect(publish).toBeDisabled()
+  }
+  await urls.fill(homeUrl)
+  await add.click()
+  await expect(publish).toBeDisabled()
+  await choose(1, '其他页面')
+  await urls.nth(1).fill('http://other.example/')
+  await add.click()
+  await expect(urls).toHaveCount(3)
+  await expect(publish).toBeDisabled()
+  await dialog.locator('.ant-select-selector').last().click()
+  const used = page.locator('.ant-select-dropdown:visible .ant-select-item-option-disabled .ant-select-item-option-content')
+  await expect(used).toHaveText(['应用市场 / 算法模型', '其他页面'])
+  await remove.last().click()
+  await expect(publish).toBeEnabled()
+  await page.evaluate(() => { window.externalUpdate(); window.rejectWrite = true })
+  await publish.click()
+  await expect(dialog).toContainText('Update failed')
+  await expect(urls.first()).toHaveValue(homeUrl)
+  await page.evaluate(() => { window.rejectWrite = false })
+  await publish.click()
+  await expect(dialog).toHaveCount(0)
+  assert.deepEqual(await page.evaluate(() => window.updates), [{configurations:{
+    userAuthorization:{enabled:true,redirectUri:'https://alpha.example/oauth'},extra:'updated',thirdPartyLinks:[
+      {...point,url:homeUrl}, {code:'another',key:'toolbar',url:'http://other.example/'},
+    ],
+  }}])
+
+  await page.evaluate(() => { window.providerCount = 2; window.reloadApp() })
+  await expect(page.locator('table').filter({hasText:'Token 地址'})).toHaveCount(2)
+  await open(market.getByRole('link',{name:'前往Alpha',exact:true}), homeUrl)
+  await page.evaluate(() => { window.multiple = true; window.outage = true; window.reloadApp() })
+  await expect(market.getByRole('button',{name:/重试/})).toBeVisible()
+  await page.evaluate(() => { window.outage = false })
+  await market.getByRole('button',{name:/重试/}).click()
+  await market.getByRole('button',{name:'前往第三方平台'}).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('link')).toHaveCount(2)
+  await open(menu.getByRole('link',{name:'Beta'}), 'https://beta.example/portal')
+
+  await page.evaluate(() => { window.writable.value = false })
+  await settings.click()
+  await expect(urls.first()).toBeDisabled()
+  await expect(publish).toHaveCount(0)
+  await expect(remove).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.evaluate(() => { window.writable.value = true })
+  await settings.click()
+  await remove.first().click()
+  await remove.first().click()
+  await expect(dialog).toContainText('暂未配置跳转点')
+  await publish.click()
+  await expect(dialog).toHaveCount(0)
+  assert.deepEqual(await page.evaluate(() => window.updates[1].configurations.thirdPartyLinks), [])
+  await page.evaluate(() => { window.multiple = false; window.providerCount = 0; window.reloadApp() })
+  await expect.poll(() => page.evaluate(() => window.queries.length)).toBe(5)
+  await expect(market).toBeEmpty()
+  await expect(settings).toBeVisible()
   assert.deepEqual(errors, [])
 })

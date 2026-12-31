@@ -1,5 +1,6 @@
 import { request } from '@jetlinks-web/core'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
+import type { ThirdPartyPoint } from '@jetlinks-web-core/utils/thirdPartyLinkPoints'
 
 type RequestConfig = Record<string, unknown>
 
@@ -29,6 +30,16 @@ export interface UserAuthorization {
   redirectUri?: string
 }
 
+export interface ThirdPartyLink extends ThirdPartyPoint {
+  url: string
+}
+
+export interface ThirdPartyLinkApplication {
+  id: string
+  name: string
+  configurations: { thirdPartyLinks: ThirdPartyLink[] }
+}
+
 export interface ApiApplication {
   id: string
   name: string
@@ -36,7 +47,7 @@ export interface ApiApplication {
   provider?: string
   integrationModes?: Array<string | EnumValue>
   apiServer?: ApiServerConfig
-  configurations?: Record<string, unknown> & { userAuthorization?: UserAuthorization }
+  configurations?: Record<string, unknown> & { userAuthorization?: UserAuthorization; thirdPartyLinks?: ThirdPartyLink[] }
   state?: string | EnumValue
   createTime?: number
   creatorId?: string
@@ -134,6 +145,11 @@ export const queryApiApplications = (data: QueryPayload) =>
 
 export const getApiApplication = (id: string) =>
   apiRequest.get<ApiApplication>(`/application/${encodeURIComponent(id)}`)
+
+export const getThirdPartyLinkApplications = ({ code, key }: ThirdPartyPoint) =>
+  apiRequest.get<ThirdPartyLinkApplication[]>('/application/sso/third-party-links', { code, key }, {
+    projectContext: false, applicationScope: false, hiddenError: true,
+  })
 
 export const saveApiApplication = (data: {
   application: ApiApplication

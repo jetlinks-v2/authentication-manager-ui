@@ -20,6 +20,7 @@ export default {
     useSaasRecent
   },
   components: {
+    ThirdPartyLinkButton: defineAsyncComponent(() => import('./views/application-center/ThirdPartyApplication/Direct/ThirdPartyLinkButton.vue')),
     // 概览与告警仪表盘共用同一处理流程，通过公开注册入口复用。
     QuickAlarmEntry: defineAsyncComponent(() => import('./visDashboard/Base/Operations/components/AlarmQuickEntry.vue')),
     ThirdPartyAccountBindingRows: defineAsyncComponent(() => import('./components/ThirdPartyAccountBindingRows/index.vue')),

@@ -3,10 +3,10 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
-import { mergeLinks, validLink, type ThirdPartyLink } from './thirdPartyLinks'
+import { mergeLinks, validLink } from './thirdPartyLinks'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { deleteApiApplication, getApiApplication, updateApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
-import type { ApiApplication, UserAuthorization } from '@authentication-manager-ui/api/application-center/apiApplication'
+import type { ApiApplication, ThirdPartyLink, UserAuthorization } from '@authentication-manager-ui/api/application-center/apiApplication'
 import { apiState, applicationError, responseBody } from '../applicationUtils'
 import type { AccessDebugMode, ApplicationLogFilter } from './accessDebugUtils'
 
@@ -102,10 +102,8 @@ export const useDirectDetail = () => {
       return false
     } finally { if (current === generation) saving.value = false }
   }
-  const saveLinks = async (changes: ThirdPartyLink[]) => {
-    if (!changes.length || changes.some(link => link.url && !validLink(link.url))) return false
-    return saveConfigurations(latest => mergeLinks(latest, changes))
-  }
+  const saveLinks = (changes: ThirdPartyLink[]) =>
+    saveConfigurations(latest => mergeLinks(latest, changes))
   const authorizationSnapshot = (value?: ApiApplication): UserAuthorization => ({
     enabled: !!value?.configurations?.userAuthorization?.enabled,
     redirectUri: value?.configurations?.userAuthorization?.redirectUri || '',
