@@ -161,3 +161,83 @@ export const updateThirdPartyApplicationState = (id: string, state: 'enabled' | 
 /** 读取服务端对外访问基地址，用于生成第三方平台回调地址。 */
 export const getSystemPaths = () =>
   request.get('/system/config/paths') as Promise<AxiosResponseRewrite<SystemPaths>>
+
+export interface ApplicationSsoTestStartResponse {
+  testId: string
+  startUrl: string
+  appId: string
+  appName: string
+  provider: string
+  callbackUrl: string
+  expiresAt: number
+}
+
+export interface ApplicationSsoTestIdentity {
+  thirdPartyUserId?: string
+  username?: string
+  name?: string
+  avatar?: string
+  email?: string
+  telephone?: string
+  description?: string
+  identityDomain?: string
+  attributes?: Record<string, string>
+}
+
+export type ApplicationSsoTestBindingStatus =
+  | 'BOUND'
+  | 'AUTO_CREATE'
+  | 'MANUAL_BIND'
+  | 'USER_DISABLED'
+  | 'USER_MISSING'
+  | 'USERNAME_CONFLICT'
+  | 'CONFLICT'
+
+export interface ApplicationSsoTestBindingPreview {
+  status: ApplicationSsoTestBindingStatus
+  matchedUserId?: string
+  matchedUsername?: string
+  matchedName?: string
+  userEnabled?: boolean
+  predictedUsername?: string
+  roleCount?: number
+  orgCount?: number
+}
+
+export interface ApplicationSsoTestResultResponse {
+  testId: string
+  appId: string
+  appName: string
+  provider: string
+  callbackUrl: string
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED'
+  startedAt: number
+  completedAt?: number
+  durationMs?: number
+  expiresAt: number
+  failedStage?: string
+  errorCode?: string
+  errorMessage?: string
+  identity?: ApplicationSsoTestIdentity
+  bindingPreview?: ApplicationSsoTestBindingPreview
+  persisted: boolean
+}
+
+/** 发起应用单点登录沙箱测试，不创建用户、不写入绑定、不签发会话 Token。 */
+export const startApplicationSsoTestLogin = (appId: string, options?: { forceLogin?: boolean }) =>
+  request.post(
+    `/application/sso/${encodeURIComponent(appId)}/_test-login`,
+    options?.forceLogin ? { forceLogin: true } : {},
+  ) as Promise<AxiosResponseRewrite<ApplicationSsoTestStartResponse>>
+
+/** 查询应用单点登录沙箱测试结果。 */
+export const getApplicationSsoTestLoginResult = (appId: string, testId: string) =>
+  request.get(
+    `/application/sso/${encodeURIComponent(appId)}/_test-login/${encodeURIComponent(testId)}`,
+  ) as Promise<AxiosResponseRewrite<ApplicationSsoTestResultResponse>>
+
+/** 清理应用单点登录沙箱测试会话。 */
+export const deleteApplicationSsoTestLogin = (appId: string, testId: string) =>
+  request.remove(
+    `/application/sso/${encodeURIComponent(appId)}/_test-login/${encodeURIComponent(testId)}`,
+  ) as Promise<AxiosResponseRewrite<void>>

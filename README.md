@@ -20,6 +20,12 @@
 
 **变量验证**：第三方登录与用户同步七个定向 Node 测试文件 148/148 通过，覆盖列表独立探测、成员样本、预览、保存与三语文案。`CHROME_CHANNEL=chrome node --test --test-name-pattern='user sync variable insertion' tests/thirdPartyPreProvision.browser.mjs` 通过 1/1，验证三个地址的标签点选、回车插入与开关联动。浏览器使用模拟接口，未验证真实身份源。
 
+#### 单点登录与外部通讯录界面重构及接口请求头/请求体动态变量配置
+
+- **目标**：按最新 `DESIGN.md` 纯中性白瓷与炭黑克制规范，将 `Save/ConfigForm.vue`（单点登录）与 `components/UserSyncFields.vue`（外部通讯录）统一重构为「左侧摘要态可折叠节点卡 + 右侧实时预览/实时验收与配置说明切换栏」双栏工作台；同时为组织、角色、成员三个接口补齐 `GET`/`POST`、自定义请求头与请求体（JSON / Form 表单）动态变量配置，并移除外部通讯录中的快捷模板区块；右侧单点登录预览直接复用 `@jetlinks-web-core/views/login/components/LoginPanelHeader.vue` 与 `LoginMethodActions.vue`，点击即可发起真实沙箱测试登录（弹窗授权 + `BroadcastChannel` / `postMessage` + 轮询展示外部身份与绑定预判结果），同时修正图标重置文案为「恢复默认图标」并仅在已上传自定义图标时展示。
+- **影响范围**：仅改动 `runtime-ui/modules/authentication-manager-ui`（`api/system/thirdPartyLogin.ts`、`api/system/thirdPartyUserSync.ts`、`views/system/ThirdPartyLogin/model.ts`、`views/system/ThirdPartyLogin/Save/sections.ts`、`views/system/ThirdPartyLogin/Save/ConfigForm.vue`、`views/system/ThirdPartyLogin/components/UserSyncFields.vue`、`locales/lang/{zh,en,ja}.json` 与对应测试）；不改动 `ui/`。
+- **验证结果**：`node --test tests/thirdPartyLoginForm.test.mjs tests/thirdPartyLoginModel.test.mjs tests/thirdPartyUserSync.test.mjs tests/thirdPartyUserSyncModel.test.mjs tests/thirdPartyButtonPermissions.test.mjs` 通过 **135/135**，改动文件 `vue-tsc` **0 错误**，`pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 构建通过，`git diff --check` 通过；commit / PR：`pending`。
+
 ### 同步用户与平台授权
 
 `api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道、快照、绑定映射和管理员解绑使用 `/user/third-party/user-sync` 下的 `GET /channels`、`GET /{appId}/bindings`、`POST /users/_query`、`POST /_refresh` 和 `POST /{appId}/_unbind`。手工导入与预置提交使用 `/user/third-party/{appId}` 下的 `GET /pre-provision/template.{format}`、`POST /pre-provision/_parse` 及 `POST /_pre-provision`。右侧配置说明通过 `/system/config/document-help` 读取文档管理配置并按当前语言解析 `i18nMessages`；`docs/third-party-login-document-help.json` 提供可直接导入文档管理的种子 JSON 模板（覆盖 SSO 与 `userSync:connection` / `userSync:groups` / `userSync:members` / `userSync:default`）。

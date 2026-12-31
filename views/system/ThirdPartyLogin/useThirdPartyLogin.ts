@@ -221,5 +221,21 @@ export function useLoginEditor() {
     }
   }
 
-  return { canSave, editing, loading, saving, error, callbackBasePath, load, reset, save }
+  async function reload() {
+    if (!canSave.value || !application?.id) return
+    const current = revision
+    const id = application.id
+    try {
+      const { result, success } = await getThirdPartyApplication(id)
+      if (current !== revision || !canSave.value) return
+      const config = success !== false && result?.id === id && fromApplication(result, true)
+      if (!config) return
+      application = result
+      editing.value = config
+    } catch {
+      // 静默刷新失败时保留当前编辑态，不阻断停留在当前页。
+    }
+  }
+
+  return { canSave, editing, loading, saving, error, callbackBasePath, load, reload, reset, save }
 }

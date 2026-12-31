@@ -1,7 +1,7 @@
 import type { LoginMethod } from '../model'
 
 const ssoSections = ['basic', 'credentials', 'accountBinding', 'defaultPermissions'] as const
-const userSyncSections = ['connection', 'groups', 'members'] as const
+const userSyncSections = ['connection', 'groups', 'roles', 'members'] as const
 export type SsoSection = typeof ssoSections[number]
 export type UserSyncSection = typeof userSyncSections[number]
 export type LoginSection = SsoSection | 'userSync'
@@ -39,15 +39,18 @@ export function sectionErrors(fields: FieldError[]) {
 }
 
 export function userSyncSectionErrors(fields: FieldError[]) {
-  const counts = { connection: 0, groups: 0, members: 0 }
+  const counts = { connection: 0, groups: 0, roles: 0, members: 0 }
   for (const { name, errors } of fields) {
     if (!errors.length || String(name[0]) !== 'userSync') continue
     const key = String(name[1] ?? '')
     const subKey = String(name[2] ?? '')
-    if (['fetchGroups', 'groupsUrl', 'fetchRoles', 'rolesUrl'].includes(key)
-      || (key === 'mapping' && ['groupsListPath', 'groupIdField', 'groupNameField', 'groupVariables', 'rolesListPath', 'roleIdField', 'roleNameField', 'roleVariables'].includes(subKey))) {
+    if (['fetchGroups', 'groupsUrl', 'groupsRequest'].includes(key)
+      || (key === 'mapping' && ['groupsListPath', 'groupIdField', 'groupNameField', 'groupVariables'].includes(subKey))) {
       counts.groups++
-    } else if (['usersUrl', 'externalIdField', 'queryMode', 'mapping'].includes(key)) {
+    } else if (['fetchRoles', 'rolesUrl', 'rolesRequest'].includes(key)
+      || (key === 'mapping' && ['rolesListPath', 'roleIdField', 'roleNameField', 'roleVariables'].includes(subKey))) {
+      counts.roles++
+    } else if (['usersUrl', 'usersRequest', 'externalIdField', 'queryMode', 'mapping'].includes(key)) {
       counts.members++
     } else {
       counts.connection++

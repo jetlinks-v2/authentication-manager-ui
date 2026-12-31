@@ -1,5 +1,5 @@
 import globalI18n from '@jetlinks-web-core/locales'
-import type { InspectTarget, UserSyncExternalUser, ThirdPartyUserSyncConfig } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
+import type { InspectTarget, UserSyncEndpointRequest, UserSyncExternalUser, ThirdPartyUserSyncConfig } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import type {
   ApplicationProvider,
   EnumValue,
@@ -52,6 +52,27 @@ export interface LoginConfig extends LoginConfigDraft {
   createdAt: string
 }
 
+export function createEndpointRequest(): UserSyncEndpointRequest {
+  return {
+    method: 'GET',
+    headers: {},
+    bodyType: 'json',
+    body: '',
+    formFields: {},
+  }
+}
+
+export function endpointRequestDraft(saved?: UserSyncEndpointRequest): UserSyncEndpointRequest {
+  const draft = createEndpointRequest()
+  if (!saved) return draft
+  draft.method = saved.method === 'POST' ? 'POST' : 'GET'
+  draft.bodyType = saved.bodyType === 'form' ? 'form' : 'json'
+  draft.body = typeof saved.body === 'string' ? saved.body : ''
+  draft.headers = { ...(saved.headers ?? {}) }
+  draft.formFields = { ...(saved.formFields ?? {}) }
+  return draft
+}
+
 export function createUserSyncConfig(): ThirdPartyUserSyncConfig {
   return {
     enabled: false,
@@ -86,10 +107,15 @@ export function userSyncDraft(saved?: ThirdPartyUserSyncConfig): ThirdPartyUserS
   const draft = createUserSyncConfig()
   if (!saved) return draft
   for (const key of Object.keys(draft) as (keyof ThirdPartyUserSyncConfig)[]) {
-    if (key !== 'mapping' && saved[key] != null) Object.assign(draft, { [key]: saved[key] })
+    if (key !== 'mapping' && key !== 'usersRequest' && key !== 'groupsRequest' && key !== 'rolesRequest' && saved[key] != null) {
+      Object.assign(draft, { [key]: saved[key] })
+    }
   }
   draft.provider = draft.provider?.trim() || 'default'
   draft.hasSecret = draft.authType !== 'reuse_sso_credentials' && !!(saved.hasSecret || saved.clientSecret?.trim())
+  if (saved.usersRequest) draft.usersRequest = endpointRequestDraft(saved.usersRequest)
+  if (saved.groupsRequest) draft.groupsRequest = endpointRequestDraft(saved.groupsRequest)
+  if (saved.rolesRequest) draft.rolesRequest = endpointRequestDraft(saved.rolesRequest)
   for (const [key, value] of Object.entries(saved.mapping ?? {})) {
     if (value != null && Object.prototype.hasOwnProperty.call(draft.mapping, key)) Object.assign(draft.mapping, { [key]: value })
   }
@@ -123,22 +149,97 @@ export function validVariableNames(names: string[]) {
     /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !userVariables.includes(name))
 }
 
-export function isUserSyncUrl(value: string, kind: 'users' | 'list' | 'token' = 'users', config?: ThirdPartyUserSyncConfig): boolean {
-  if (!syncOrigin(value)) return false
-  if (kind === 'token') return !value.includes('{')
+function endpointContainsToken(request: UserSyncEndpointRequest | undefined, token: string): boolean {
+  if (!request) return false
+  if (Object.values(request.headers ?? {}).some(value => typeof value === 'string' && value.includes(token))) return true
+  if (request.method !== 'POST') return false
+  if (request.bodyType === 'form') {
+    return Object.values(request.formFields ?? {}).some(value => typeof value === 'string' && value.includes(token))
+  }
+  return typeof request.body === 'string' && request.body.includes(token)
+}
+
+function allowedTemplateVariables(kind: 'users' | 'list', config?: ThirdPartyUserSyncConfig): Set<string> | undefined {
   const sources = [config?.variables]
   if (kind === 'users') sources.push(config?.mapping?.groupVariables, config?.mapping?.roleVariables)
   const entries = sources.flatMap(source => Object.entries(source ?? {}))
   const names = entries.map(([name]) => name)
-  if (!validVariableNames(names) || entries.some(([, value]) => !value?.trim())) return false
-  const allowed = new Set([...names, ...(kind === 'list' ? listVariables : userVariables)])
-  return [...value.matchAll(/\{(\w+)\}/g)].every(match => allowed.has(match[1]))
+  if (!validVariableNames(names) || entries.some(([, value]) => !value?.trim())) return undefined
+  return new Set([...names, ...(kind === 'list' ? listVariables : userVariables)])
+}
+
+export function hasOnlyAllowedVariables(text: string, kind: 'users' | 'list', config?: ThirdPartyUserSyncConfig): boolean {
+  const allowed = allowedTemplateVariables(kind, config)
+  if (!allowed) return false
+  return [...(text || '').matchAll(/\{(\w+)\}/g)].every(match => allowed.has(match[1]))
+}
+
+export function replaceUnquotedNumericPlaceholders(template: string): string {
+  let out = ''
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < template.length; i++) {
+    const ch = template[i]
+    if (inString) {
+      out += ch
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      out += ch
+      continue
+    }
+    if (template.startsWith('{page}', i)) {
+      out += '1'
+      i += '{page}'.length - 1
+    } else if (template.startsWith('{pageSize}', i)) {
+      out += '50'
+      i += '{pageSize}'.length - 1
+    } else {
+      out += ch
+    }
+  }
+  return out
+}
+
+export function isUserSyncJsonBody(body: string, kind: 'users' | 'list', config?: ThirdPartyUserSyncConfig): boolean {
+  const trimmed = (body || '').trim()
+  if (!trimmed) return true
+  if (!hasOnlyAllowedVariables(trimmed, kind, config)) return false
+  try {
+    JSON.parse(replaceUnquotedNumericPlaceholders(trimmed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function isUserSyncHeaderName(name: string, config?: ThirdPartyUserSyncConfig): boolean {
+  const trimmed = (name || '').trim()
+  if (!isUserSyncTokenName(trimmed, true)) return false
+  const lower = trimmed.toLowerCase()
+  const authHeader = config?.authType === 'header_token'
+    ? (config.tokenParamName || '').trim().toLowerCase()
+    : config?.authType === 'query_token' ? '' : 'authorization'
+  return !authHeader || lower !== authHeader
+}
+
+export function isUserSyncUrl(value: string, kind: 'users' | 'list' | 'token' = 'users', config?: ThirdPartyUserSyncConfig): boolean {
+  if (!syncOrigin(value)) return false
+  if (kind === 'token') return !value.includes('{')
+  return hasOnlyAllowedVariables(value, kind, config)
 }
 
 function needsUpstream(config: ThirdPartyUserSyncConfig, source: 'group' | 'role', samples?: Record<string, string>) {
   const names = Object.keys(config.mapping[`${source}Variables`] ?? {})
-  return names.some(name => config.usersUrl.includes(`{${name}}`) &&
-    (!samples || !Object.prototype.hasOwnProperty.call(samples, name) || !samples[name].trim()))
+  return names.some(name => {
+    const token = `{${name}}`
+    const used = config.usersUrl.includes(token) || endpointContainsToken(config.usersRequest, token)
+    return used && (!samples || !Object.prototype.hasOwnProperty.call(samples, name) || !samples[name].trim())
+  })
 }
 
 export function missingUserSyncDimension(config: ThirdPartyUserSyncConfig) {
@@ -186,6 +287,32 @@ export function canKeepUserSyncSecret(
     && (current.authType !== 'oauth2_client_credentials' || sameOrigin(current.tokenUrl, saved.tokenUrl))
 }
 
+function endpointRequestPayload(request?: UserSyncEndpointRequest): UserSyncEndpointRequest | undefined {
+  const normalized = endpointRequestDraft(request)
+  const headers = Object.fromEntries(
+    Object.entries(normalized.headers ?? {})
+      .map(([key, value]) => [key.trim(), value ?? ''])
+      .filter(([key]) => Boolean(key)),
+  )
+  const isPost = normalized.method === 'POST'
+  const body = isPost && normalized.bodyType === 'json' ? (normalized.body ?? '').trim() : ''
+  const formFields = isPost && normalized.bodyType === 'form'
+    ? Object.fromEntries(
+      Object.entries(normalized.formFields ?? {})
+        .map(([key, value]) => [key.trim(), value ?? ''])
+        .filter(([key]) => Boolean(key)),
+    )
+    : {}
+  if (!isPost && !Object.keys(headers).length) return undefined
+  return {
+    method: normalized.method,
+    headers,
+    bodyType: normalized.bodyType,
+    ...(body ? { body } : {}),
+    ...(Object.keys(formFields).length ? { formFields } : {}),
+  }
+}
+
 export function userSyncPayload(userSync: ThirdPartyUserSyncConfig, saved?: ThirdPartyUserSyncConfig): ThirdPartyUserSyncConfig {
   if (!userSync.enabled && saved) return { ...userSyncDraft(saved), enabled: false }
   const config = userSyncDraft(userSync)
@@ -195,6 +322,15 @@ export function userSyncPayload(userSync: ThirdPartyUserSyncConfig, saved?: Thir
   config.usersUrl = config.usersUrl.trim()
   config.groupsUrl = config.fetchGroups ? config.groupsUrl.trim() : ''
   config.rolesUrl = config.fetchRoles ? config.rolesUrl.trim() : ''
+  const usersRequest = endpointRequestPayload(config.usersRequest)
+  const groupsRequest = config.fetchGroups ? endpointRequestPayload(config.groupsRequest) : undefined
+  const rolesRequest = config.fetchRoles ? endpointRequestPayload(config.rolesRequest) : undefined
+  if (usersRequest) config.usersRequest = usersRequest
+  else delete config.usersRequest
+  if (groupsRequest) config.groupsRequest = groupsRequest
+  else delete config.groupsRequest
+  if (rolesRequest) config.rolesRequest = rolesRequest
+  else delete config.rolesRequest
   config.tokenUrl = oauth ? config.tokenUrl.trim() : ''
   config.clientId = oauth ? config.clientId.trim() : ''
   config.scope = oauth || reuse ? config.scope.trim() : ''

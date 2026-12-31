@@ -694,3 +694,26 @@ test('missing legacy auto-create is false and a missing password is never genera
   assert.equal(draft.defaultPasswd, '')
   assert.equal(toApplicationPayload(draft, application).sso.defaultPasswd, '')
 })
+
+test('editor reload refreshes editing in place without toggling loading after save', async () => {
+  let version = 1
+  const editor = loginHooks({
+    getThirdPartyApplication: async id => ({
+      result: { ...oidcApplication({}), id, name: `OIDC v${version}` },
+    }),
+    updateThirdPartyApplication: async () => {
+      version = 2
+      return { result: true }
+    },
+  }).useLoginEditor()
+
+  await editor.load('app-reload')
+  assert.equal(editor.editing.value?.name, 'OIDC v1')
+  assert.equal(editor.loading.value, false)
+
+  const draft = { ...editor.editing.value, name: 'OIDC v2', userSync: model.userSyncDraft(editor.editing.value.userSync) }
+  assert.equal(await editor.save(draft), true)
+  await editor.reload()
+  assert.equal(editor.loading.value, false)
+  assert.equal(editor.editing.value?.name, 'OIDC v2')
+})

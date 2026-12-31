@@ -11,6 +11,7 @@ const {
   createUserSyncConfig, createDraft, fromApplication, loginMethods, toApplicationPayload,
   canKeepUserSyncSecret, userSyncPayload, userSyncSamples, isUserSyncUrl,
   userSyncDraft, missingUserSyncDimension, isUserSyncTokenName, validVariableNames,
+  isUserSyncHeaderName, isUserSyncJsonBody,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 
 function application(method = 'oidc') {
@@ -319,4 +320,98 @@ test('preview keeps safe columns including departmentNames for up to three users
     { displayName: 'Alice', externalUserId: '13300000000', username: 'alice', departmentNames: ['研发部'], email: 'a***', active: false },
   ])
   assert.equal(userSyncSamples([{ displayName: 'Alice', externalUserId: 'alice' }], 'userName')[0].externalUserId, 'alice')
+})
+
+test('endpoint request config supports POST json/form, custom headers, validation and upstream variable detection', () => {
+  const base = createUserSyncConfig()
+  base.enabled = true
+  base.usersUrl = 'https://api.corp.test/users/search'
+  base.variables = { tenantId: 'corp_01' }
+  base.mapping.groupVariables = { deptCode: 'code' }
+  base.usersRequest = {
+    method: 'POST',
+    headers: { 'X-Tenant-Id': '{tenantId}' },
+    bodyType: 'json',
+    body: '{"dept":"{deptCode}","page":{page},"pageSize":{pageSize},"keyword":"{keyword}"}',
+    formFields: { ignored: '1' },
+  }
+
+  assert.equal(missingUserSyncDimension(base), 'groupId')
+  base.fetchGroups = true
+  base.groupsUrl = 'https://api.corp.test/depts'
+  assert.equal(missingUserSyncDimension(base), undefined)
+
+  assert.equal(isUserSyncJsonBody(base.usersRequest.body, 'users', base), true)
+  assert.equal(isUserSyncJsonBody('{"x":"{undeclared}"}', 'users', base), false)
+  assert.equal(isUserSyncJsonBody('{bad json}', 'users', base), false)
+
+  assert.equal(isUserSyncHeaderName('X-Tenant-Id', base), true)
+  assert.equal(isUserSyncHeaderName('Host', base), false)
+  assert.equal(isUserSyncHeaderName('Authorization', base), false)
+  assert.equal(isUserSyncHeaderName('X-Api-Key', { ...base, authType: 'header_token', tokenParamName: 'X-Api-Key' }), false)
+
+  const postJsonPayload = userSyncPayload(base)
+  assert.deepEqual(postJsonPayload.usersRequest, {
+    method: 'POST',
+    headers: { 'X-Tenant-Id': '{tenantId}' },
+    bodyType: 'json',
+    body: '{"dept":"{deptCode}","page":{page},"pageSize":{pageSize},"keyword":"{keyword}"}',
+  })
+
+  base.usersRequest = {
+    method: 'GET',
+    headers: {},
+    bodyType: 'json',
+    body: '{"stale":true}',
+    formFields: { stale: '1' },
+  }
+  assert.equal(userSyncPayload(base).usersRequest, undefined)
+})
+
+test('full field path helpers format, split and inspect full options from sample structure', async () => {
+  const { outputFiles: inspectBundle } = await build({
+    entryPoints: [new URL('../views/system/ThirdPartyLogin/components/inspectFields.ts', import.meta.url).pathname],
+    bundle: true, write: false, platform: 'node', format: 'esm',
+  })
+  const { formatFullFieldPath, splitFullFieldPath, inspectFields } = await import(
+    `data:text/javascript;base64,${Buffer.from(inspectBundle[0].text).toString('base64')}`,
+  )
+
+  const sampleResult = {
+    connected: true,
+    detectedListPaths: ['data.result', 'other'],
+    rawSample: {
+      data: { result: [{ login: 'rd-01', name: '研发部' }] },
+      other: [{ code: 'alt' }],
+    },
+  }
+
+  assert.equal(formatFullFieldPath('data.result', 'login'), 'data.result.login')
+  assert.equal(formatFullFieldPath('', 'login'), 'login')
+  assert.equal(formatFullFieldPath('data.result', ''), '')
+
+  const inspected = inspectFields(sampleResult, '')
+  assert.deepEqual(
+    inspected.fullFields.map(item => item.value),
+    ['data.result.login', 'data.result.name', 'other.code'],
+  )
+  assert.equal(inspected.example('data.result.login'), 'rd-01')
+  assert.equal(inspected.example('other.code'), 'alt')
+
+  assert.deepEqual(
+    splitFullFieldPath('data.result.login', '', sampleResult),
+    { listPath: 'data.result', fieldPath: 'login' },
+  )
+  assert.deepEqual(
+    splitFullFieldPath('other.code', 'data.result', sampleResult),
+    { listPath: 'other', fieldPath: 'code' },
+  )
+  assert.deepEqual(
+    splitFullFieldPath('data.result[].login', ''),
+    { listPath: 'data.result', fieldPath: 'login' },
+  )
+  assert.deepEqual(
+    splitFullFieldPath('data.result.name', 'data.result'),
+    { listPath: 'data.result', fieldPath: 'name' },
+  )
 })

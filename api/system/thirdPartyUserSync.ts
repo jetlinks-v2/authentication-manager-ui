@@ -7,6 +7,16 @@ import { queryUserListNoPaging } from './user'
 
 export type UserSyncAuthType = 'reuse_sso_credentials' | 'oauth2_client_credentials' | 'bearer_token' | 'query_token' | 'header_token'
 export type UserSyncQueryMode = 'list_and_search' | 'exact_lookup'
+export type UserSyncRequestMethod = 'GET' | 'POST'
+export type UserSyncBodyType = 'json' | 'form'
+
+export interface UserSyncEndpointRequest {
+  method: UserSyncRequestMethod
+  headers?: Record<string, string>
+  bodyType: UserSyncBodyType
+  body?: string
+  formFields?: Record<string, string>
+}
 
 export interface UserSyncSsoCredentials {
   method: 'oauth2' | 'oidc' | 'wechat' | 'dingtalk'
@@ -47,6 +57,9 @@ export interface ThirdPartyUserSyncConfig {
   groupsUrl: string
   fetchRoles: boolean
   rolesUrl: string
+  usersRequest?: UserSyncEndpointRequest
+  groupsRequest?: UserSyncEndpointRequest
+  rolesRequest?: UserSyncEndpointRequest
   authType: UserSyncAuthType
   tokenUrl: string
   clientId: string

@@ -1,5 +1,8 @@
 <template>
   <j-page-container>
+    <PageChrome>
+      <PageBack :label="$t('ThirdPartyLogin.back')" @back="back" />
+    </PageChrome>
     <FullPage flex transparent-background :padding="0">
       <a-spin v-if="loading" class="login-save-loading" />
       <a-result
@@ -33,6 +36,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { PageBack, PageChrome } from '@jetlinks-web-core/components'
 import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
@@ -49,7 +53,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const menu = useMenuStore()
 const { t } = useI18n()
-const { canSave, loading, error, editing, callbackBasePath, saving, load, reset, save } = useLoginEditor()
+const { canSave, loading, error, editing, callbackBasePath, saving, load, reload, reset, save } = useLoginEditor()
 const method = computed(() => loginMethods.find(value => value === route.query.method) || loginMethods[0])
 const initialTab = computed<ConfigTab>(() => route.query.tab === 'userSync' ? 'userSync' : 'sso')
 const canSyncUsers = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.userAdd))
@@ -67,10 +71,15 @@ watch([active, canSave, () => route.query.id], ([visible, permitted, id]) => {
 }, { immediate: true })
 
 async function onSave(draft: LoginConfigDraft) {
+  const isEditing = Boolean(editing.value?.id)
   try {
     if (!await save(draft)) return
     onlyMessage(t('ThirdPartyLogin.saved'))
-    back()
+    if (isEditing) {
+      await reload()
+    } else {
+      back()
+    }
   } catch {
     onlyMessage(t('ThirdPartyLogin.saveFailed'), 'error')
   }

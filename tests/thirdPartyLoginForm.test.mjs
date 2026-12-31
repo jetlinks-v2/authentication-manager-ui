@@ -22,6 +22,29 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@authentication-manager-ui\/api\/system\/documentHelp$/ }, () => ({
         path: fileURLToPath(new URL('../api/system/documentHelp.ts', import.meta.url)),
       }))
+      plugin.onResolve({ filter: /^@authentication-manager-ui\/api\/system\/thirdPartyLogin$/ }, args => ({ path: args.path, namespace: 'ssoTestApi' }))
+      plugin.onLoad({ filter: /.*/, namespace: 'ssoTestApi' }, () => ({
+        contents: `
+          export const startApplicationSsoTestLogin = (...args) => globalThis.startSsoTestLogin ? globalThis.startSsoTestLogin(...args) : Promise.resolve({ success: true, result: {} })
+          export const getApplicationSsoTestLoginResult = (...args) => globalThis.getSsoTestLoginResult ? globalThis.getSsoTestLoginResult(...args) : Promise.resolve({ success: true, result: { status: 'PENDING' } })
+          export const deleteApplicationSsoTestLogin = (...args) => globalThis.deleteSsoTestLogin ? globalThis.deleteSsoTestLogin(...args) : Promise.resolve({ success: true })
+        `,
+      }))
+      plugin.onResolve({ filter: /^\.\.\/components\/SsoLoginSandboxPreview\.vue$/ }, args => ({ path: args.path, namespace: 'ssoSandboxPreview' }))
+      plugin.onLoad({ filter: /.*/, namespace: 'ssoSandboxPreview' }, () => ({
+        contents: `
+          import { h } from "vue"
+          export default {
+            props: ["showOnLogin", "methods"],
+            emits: ["test"],
+            setup(props, { emit }) {
+              return () => h("div", { class: "sso-sandbox-preview-stub" }, props.showOnLogin
+                ? (props.methods || []).map(item => h("button", { key: item.key, type: "button", class: "method-button", onClick: () => emit("test") }, item.label))
+                : [])
+            },
+          }
+        `,
+      }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
         const { descriptor } = parse(await readFile(path, 'utf8'), { filename: path })
@@ -33,12 +56,13 @@ const { outputFiles } = await build({
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/documentHelpContent$/ }, () => ({
         path: fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/documentHelpContent.ts', import.meta.url)),
       }))
-      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web\/core|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|@jetlinks-web-core\/utils|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+      plugin.onResolve({ filter: /^(vue-i18n|ant-design-vue|@jetlinks-web\/core|@jetlinks-web-core\/locales|@jetlinks-web-core\/api\/comm|@jetlinks-web-core\/api\/document|@jetlinks-web-core\/components|@jetlinks-web-core\/store\/system|@jetlinks-web-core\/utils|\.\.\/methodIcons)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
-        contents: path === 'vue-i18n' ? 'import { ref } from "vue"; export const useI18n = () => ({ t: key => key, locale: globalThis.testLocale || ref("zh") })'
+        contents: path === 'vue-i18n' ? 'import { ref } from "vue"; export const useI18n = () => ({ t: key => key, te: () => false, locale: globalThis.testLocale || ref("zh") })'
           : path === '@jetlinks-web/core' ? 'export const request = { get: (url, params, options) => url === "/system/config/document-help" && globalThis.fetchDocumentHelp ? globalThis.fetchDocumentHelp(url, params, options) : Promise.resolve({ success: true, result: {} }) }'
           : path === '@jetlinks-web-core/locales' ? 'export default { global: { t: key => key } }'
-          : path === 'ant-design-vue' ? 'export const message = { success() {}, error() {} }'
+          : path === 'ant-design-vue' ? 'import { h } from "vue"; export const message = { success() {}, error() {} }; export const Popover = { setup: (_, { slots }) => () => h("div", slots.default?.()) }'
+          : path === '@jetlinks-web-core/store/system' ? 'export const useSystemStore = () => ({ layout: { title: "Demo Project", logo: "/logo.png" }, systemInfo: { front: {} } })'
           : path === '@jetlinks-web-core/utils' ? 'export const onlyMessage = () => {}'
             : path === '@jetlinks-web-core/api/document' ? 'export const getDocumentHelpSettings = () => Promise.resolve({ success: true, result: {} })'
             : path === '@jetlinks-web-core/components' ? 'import { h } from "vue"; export const MarkdownPreview = { props: ["content"], setup: p => () => h("div", { class: "markdown-preview" }, p.content) }; export const StatusTag = { props: ["text", "status"], setup: p => () => h("span", { class: "status-tag" }, p.text) }'
@@ -144,7 +168,7 @@ async function mount(t, editing, testConnection, extra = {}) {
   for (const name of ['a-collapse', 'a-collapse-panel', 'a-spin', 'BasisSection', 'StickyActionBar', 'a-upload', 'a-radio-button', 'a-row', 'a-col', 'a-tag', 'a-table', 'j-badge-status', 'AIcon']) {
     app.component(name, { setup: (_, { attrs, slots }) => () => h('div', attrs, slots.default?.()) })
   }
-  for (const name of ['a-auto-complete', 'a-input', 'a-input-password', 'a-switch', 'a-select', 'a-radio-group', 'form-item-role', 'form-item-org']) {
+  for (const name of ['a-auto-complete', 'a-input', 'a-input-password', 'a-textarea', 'a-switch', 'a-select', 'a-radio-group', 'form-item-role', 'form-item-org']) {
     app.component(name, {
       props: ['value', 'checked'], emits: ['update:value', 'update:checked'],
       setup: (p, { emit, attrs, slots }) => () => h(name, {
@@ -220,7 +244,7 @@ test('navigation keeps SSO steps focused and isolates external directory in its 
   const ssoSteps = () => walk(ssoStepsBar()).filter(item => item.props['data-step'])
   const keys = () => ssoSteps().map(item => item.props['data-step'])
   const counts = () => ssoSteps().map(item => Number(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
-  const activeStepKey = () => keys()[ssoStepsBar().props.current]
+  const activeStepKey = () => ssoSteps().find(item => String(item.props.class || '').includes('is-open'))?.props['data-step']
   for (const method of ['wechat', 'dingtalk', 'oauth2', 'oidc']) {
     await form.set('method', method)
     assert.deepEqual(keys(), ['basic', 'credentials', 'accountBinding', 'defaultPermissions'])
@@ -264,7 +288,7 @@ test('initialTab opens external directory directly when supported and exposes Sy
   const ssoSteps = walk(form.find(item => item.props['data-steps'] === 'sso')).filter(item => item.props['data-step'])
   assert.deepEqual(ssoSteps.map(item => item.props['data-step']), ['basic', 'credentials', 'accountBinding', 'defaultPermissions'])
   const allSteps = walk(form.root).filter(item => item.props['data-step'])
-  assert.deepEqual(allSteps.slice(4).map(item => item.props['data-step']), ['connection', 'groups', 'members'])
+  assert.deepEqual(allSteps.slice(4).map(item => item.props['data-step']), ['connection', 'groups', 'roles', 'members'])
   assert.deepEqual(walk(form.root).filter(item => String(item.props.class || '').includes('variable-picker__token')).map(textOf), ['{page}', '{pageSize}', '{keyword}'])
   await form.set(['userSync', 'mapping', 'usernameField'], 'login')
   assert.equal(form.field(['userSync', 'mapping', 'usernameField']).props.value, 'login')
@@ -322,11 +346,11 @@ test('inspection keeps separate samples, updates options and reuses credentials 
   await inspect('groups')
   assert.equal(calls[0][0], 'existing')
   assert.equal(calls[0][2].hasSecret, true)
-  assert.deepEqual(options('groupsListPath'), ['data.list', 'other'])
-  await form.set(mapping('groupsListPath'), 'other')
-  assert.deepEqual(options('groupIdField'), ['code'])
-  await form.set(mapping('groupsListPath'), 'data.list')
-  assert.deepEqual(options('groupIdField'), ['id', 'info.login'])
+  assert.deepEqual(options('groupIdField'), ['data.list.id', 'data.list.info.login', 'other.code'])
+  await form.set(mapping('groupIdField'), 'other.code')
+  assert.equal(form.field(mapping('groupIdField')).props.value, 'other.code')
+  await form.set(mapping('groupIdField'), 'data.list.info.login')
+  assert.equal(form.field(mapping('groupIdField')).props.value, 'data.list.info.login')
   await form.setTab('sso')
   await form.setTab('userSync')
   await form.set(sync('usersUrl'), 'https://example.com/')
@@ -336,7 +360,6 @@ test('inspection keeps separate samples, updates options and reuses credentials 
   assert.equal(calls[1][2].usersUrl, 'https://example.com/{org}')
   assert.equal(calls[1][2].hasSecret, true)
   assert.deepEqual(calls[1][4], { org: 'ops' })
-  assert.deepEqual(options('usersListPath'), [''])
   assert.deepEqual(options('activeValue'), ['false', 'true'])
   assert.equal(form.field(sync('externalIdField')).props.options[0].label, 'uid')
   await form.save()
@@ -1020,8 +1043,9 @@ test('default permissions stay editable and roles remain optional when auto-crea
   const keys = () => ssoSteps().map(item => item.props['data-step'])
   const counts = () => ssoSteps().slice(-2).map(item => String(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
   const permissions = () => form.find(item => item.props['data-section'] === 'defaultPermissions')
+  const activeStepKey = () => ssoSteps().find(item => String(item.props.class || '').includes('is-open'))?.props['data-step']
   await form.save()
-  assert.equal(keys()[ssoStepsBar().props.current], 'accountBinding')
+  assert.equal(activeStepKey(), 'accountBinding')
   assert.deepEqual(counts(), ['1', '0'])
   await form.setAutoCreate(false)
   assert.deepEqual(counts(), ['0', '0'])
@@ -1182,30 +1206,258 @@ test('userSync inspect and test propagate cross-step validation errors to step b
     },
   }), async () => ({ connected: true, samples: [] }), { initialTab: 'userSync' })
 
-  const syncStepsBar = () => walk(form.root).filter(item => typeof item.props.setCurrent === 'function')[1]
+  const syncStepsBar = () => form.find(item => item.props['data-steps'] === 'userSync')
   const syncSteps = () => walk(syncStepsBar()).filter(item => item.props['data-step'])
-  const stepKeys = () => syncSteps().map(item => item.props['data-step'])
   const stepCounts = () => syncSteps().map(item => Number(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
+  const activeSyncStep = () => syncSteps().find(item => String(item.props.class || '').includes('is-open'))?.props['data-step']
+  const openSyncStep = async (key) => {
+    const node = syncSteps().find(item => item.props['data-step'] === key)
+    if (!String(node.props.class || '').includes('is-open')) {
+      walk(node).find(item => String(item.props.class || '').includes('sync-node__head')).props.onClick()
+      await settle()
+    }
+  }
 
-  // Move to Step 3 (members) and trigger inspect -> missing clientSecret in Step 1 should badge Step 1 and jump there
-  syncStepsBar().props.setCurrent(2)
-  await settle()
-  assert.equal(stepKeys()[syncStepsBar().props.current], 'members')
+  // Open members node and trigger inspect -> missing clientSecret in connection node should badge connection and open it
+  await openSyncStep('members')
+  assert.equal(activeSyncStep(), 'members')
 
   const membersSection = form.find(item => item.props['data-section'] === 'members')
   await walk(membersSection).find(item => item.tag === 'button' && textOf(item) === 'ScimConfig.inspect').props.onClick()
   await settle()
-  assert.equal(stepKeys()[syncStepsBar().props.current], 'connection')
-  assert.deepEqual(stepCounts(), [1, 0, 0])
+  assert.equal(activeSyncStep(), 'connection')
+  assert.deepEqual(stepCounts(), [1, 0, 0, 0])
 
-  // Fill clientSecret, go back to Step 3 (members) and trigger test -> invalid groupsUrl in Step 2 should badge Step 2 and jump there
+  // Fill clientSecret, go back to members and trigger test -> invalid groupsUrl in groups should badge groups and open it
   await form.set(sync('clientSecret'), 'fresh-token')
-  syncStepsBar().props.setCurrent(2)
-  await settle()
-  assert.equal(stepKeys()[syncStepsBar().props.current], 'members')
+  await openSyncStep('members')
+  assert.equal(activeSyncStep(), 'members')
 
   await form.button('ScimConfig.test').props.onClick()
   await settle()
-  assert.equal(stepKeys()[syncStepsBar().props.current], 'groups')
-  assert.deepEqual(stepCounts(), [0, 1, 0])
+  assert.equal(activeSyncStep(), 'groups')
+  assert.deepEqual(stepCounts(), [0, 1, 0, 0])
+})
+
+test('SSO sandbox test login runs 5-step trace, filters untrusted postMessage origins, and shows destination', async t => {
+  const listeners = new Set()
+  const popup = { closed: false, close() { this.closed = true } }
+  let resultCalls = 0
+  let deleted = null
+  const previousStart = globalThis.startSsoTestLogin
+  const previousResult = globalThis.getSsoTestLoginResult
+  const previousDelete = globalThis.deleteSsoTestLogin
+  t.after(() => {
+    globalThis.startSsoTestLogin = previousStart
+    globalThis.getSsoTestLoginResult = previousResult
+    globalThis.deleteSsoTestLogin = previousDelete
+  })
+
+  globalThis.startSsoTestLogin = async (appId) => ({
+    success: true,
+    result: {
+      testId: 'test-1',
+      startUrl: 'http://localhost:9200/api/sso/browser/start/ticket-1',
+      appId,
+      appName: 'Gitee OAuth2',
+      provider: 'third-party',
+      callbackUrl: 'http://localhost:9200/api/application/sso/app-1/notify',
+      expiresAt: Date.now() + 120_000,
+    },
+  })
+  globalThis.getSsoTestLoginResult = async () => {
+    resultCalls++
+    return {
+      success: true,
+      result: {
+        testId: 'test-1',
+        appId: 'app-1',
+        appName: 'Gitee OAuth2',
+        provider: 'third-party',
+        callbackUrl: 'http://localhost:9200/api/application/sso/app-1/notify',
+        status: 'SUCCEEDED',
+        startedAt: Date.now() - 420,
+        completedAt: Date.now(),
+        durationMs: 420,
+        expiresAt: Date.now() + 120_000,
+        identity: {
+          thirdPartyUserId: 'ext-1001',
+          name: 'Alice',
+          username: 'alice',
+          email: 'alice@example.com',
+          attributes: { department: 'R&D' },
+        },
+        bindingPreview: {
+          status: 'AUTO_CREATE',
+          predictedUsername: 'gitee_alice',
+          roleCount: 2,
+          orgCount: 1,
+        },
+        persisted: false,
+      },
+    }
+  }
+  globalThis.deleteSsoTestLogin = async (appId, testId) => {
+    deleted = { appId, testId }
+    return { success: true }
+  }
+
+  const form = await mount(t, {
+    id: 'app-1',
+    name: 'Gitee OAuth2',
+    method: 'oauth2',
+    enabled: true,
+    showOnLogin: true,
+    logoUrl: '',
+    appId: '',
+    appKey: '',
+    clientId: 'cid',
+    secret: 'sec',
+    hasSecretRef: false,
+    authenticationMethod: 'client_secret_basic',
+    discovery: true,
+    issuer: '',
+    authorizationUrl: 'https://gitee.com/oauth/authorize',
+    tokenUrl: 'https://gitee.com/oauth/token',
+    jwksUrl: '',
+    fetchUserInfo: true,
+    userInfoUrl: 'https://gitee.com/api/v5/user',
+    scope: 'user_info',
+    customCallbackParams: false,
+    userIdField: 'id',
+    usernameField: 'login',
+    nameField: 'name',
+    autoCreateUser: true,
+    usernamePrefix: 'gitee_',
+    defaultPasswd: '',
+    roleIdList: ['role-1', 'role-2'],
+    orgIdList: ['org-1'],
+  })
+  globalThis.window.location = { origin: 'http://localhost:9200', href: 'http://localhost:9200/#/system/ThirdPartyLogin/Save?id=app-1' }
+  globalThis.window.addEventListener = (type, fn) => { if (type === 'message') listeners.add(fn) }
+  globalThis.window.removeEventListener = (type, fn) => { if (type === 'message') listeners.delete(fn) }
+  globalThis.window.open = () => popup
+
+  const previewBtn = form.find(item => item.tag === 'button' && String(item.props.class || '').includes('method-button'))
+  await previewBtn.props.onClick()
+  await settle()
+
+  assert.equal(listeners.size, 1)
+  assert.ok(textOf(form.root).includes('ThirdPartyLogin.testTraceTitle'))
+
+  // Untrusted origin from another window OR even from the popup itself must be ignored
+  for (const fn of listeners) {
+    fn({ origin: 'https://evil.example', source: {}, data: { type: 'jetlinks:sso-test-complete', testId: 'test-1' } })
+    fn({ origin: 'https://evil.example', source: popup, data: { type: 'jetlinks:sso-test-complete', testId: 'test-1' } })
+  }
+  await settle()
+  assert.equal(resultCalls, 0)
+
+  // Trusted completion from popup triggers result fetch and renders all 5 steps
+  for (const fn of listeners) {
+    fn({ origin: 'http://localhost:9200', source: popup, data: { type: 'jetlinks:sso-test-complete', testId: 'test-1' } })
+  }
+  await settle()
+
+  assert.equal(resultCalls, 1)
+  assert.equal(popup.closed, true)
+  const content = textOf(form.root)
+  assert.ok(content.includes('ThirdPartyLogin.testSuccess'))
+  assert.ok(content.includes('ext-1001'))
+  assert.ok(content.includes('ThirdPartyLogin.testStepDestination'))
+  assert.ok(content.includes('ThirdPartyLogin.testDestWorkspace'))
+  assert.equal(deleted, null)
+})
+
+test('SSO sandbox test login surfaces BINDING stage errors and userSync badges roles errors on roles node', async t => {
+  const listeners = new Set()
+  const popup = { closed: false, close() { this.closed = true } }
+  const previousStart = globalThis.startSsoTestLogin
+  const previousResult = globalThis.getSsoTestLoginResult
+  t.after(() => {
+    globalThis.startSsoTestLogin = previousStart
+    globalThis.getSsoTestLoginResult = previousResult
+  })
+
+  globalThis.startSsoTestLogin = async (appId) => ({
+    success: true,
+    result: {
+      testId: 'test-binding-err',
+      startUrl: 'http://localhost:9200/api/sso/browser/start/ticket-err',
+      appId,
+      appName: 'Gitee OAuth2',
+      provider: 'third-party',
+      callbackUrl: 'http://localhost:9200/api/application/sso/app-1/notify',
+      expiresAt: Date.now() + 120_000,
+    },
+  })
+  globalThis.getSsoTestLoginResult = async () => ({
+    success: true,
+    result: {
+      testId: 'test-binding-err',
+      appId: 'app-1',
+      appName: 'Gitee OAuth2',
+      provider: 'third-party',
+      callbackUrl: 'http://localhost:9200/api/application/sso/app-1/notify',
+      status: 'FAILED',
+      startedAt: Date.now() - 200,
+      completedAt: Date.now(),
+      durationMs: 200,
+      expiresAt: Date.now() + 120_000,
+      failedStage: 'BINDING',
+      errorCode: 'binding_lookup_failed',
+      errorMessage: 'Binding lookup timed out',
+      identity: { thirdPartyUserId: 'ext-9', name: 'Carol', username: 'carol' },
+      bindingPreview: null,
+      persisted: false,
+    },
+  })
+
+  const form = await mount(t, oidc({
+    id: 'app-1',
+    userSync: {
+      enabled: true,
+      authType: 'bearer_token',
+      hasSecret: true,
+      fetchRoles: true,
+      rolesUrl: 'http://example.com/roles',
+      usersUrl: 'https://example.com/users',
+    },
+  }), async () => ({ connected: true, samples: [] }))
+
+  globalThis.window.location = { origin: 'http://localhost:9200', href: 'http://localhost:9200/#/system/ThirdPartyLogin/Save?id=app-1' }
+  globalThis.window.addEventListener = (type, fn) => { if (type === 'message') listeners.add(fn) }
+  globalThis.window.removeEventListener = (type, fn) => { if (type === 'message') listeners.delete(fn) }
+  globalThis.window.open = () => popup
+
+  const previewBtn = form.find(item => item.tag === 'button' && String(item.props.class || '').includes('method-button'))
+  await previewBtn.props.onClick()
+  await settle()
+  for (const fn of listeners) {
+    fn({ origin: 'http://localhost:9200', source: popup, data: { type: 'jetlinks:sso-test-complete', testId: 'test-binding-err' } })
+  }
+  await settle()
+
+  const content = textOf(form.root)
+  assert.ok(content.includes('binding_lookup_failed'))
+  assert.ok(content.includes('Binding lookup timed out'))
+
+  // Also verify rolesUrl validation error badges roles node (index 2) instead of groups node (index 1)
+  const syncForm = await mount(t, oidc({
+    userSync: {
+      enabled: true,
+      authType: 'bearer_token',
+      hasSecret: false,
+      fetchRoles: true,
+      rolesUrl: 'http://example.com/roles',
+      usersUrl: 'https://example.com/users',
+    },
+  }), async () => ({ connected: true, samples: [] }), { initialTab: 'userSync' })
+  await syncForm.set(sync('clientSecret'), 'fresh-token')
+  await syncForm.button('ScimConfig.test').props.onClick()
+  await settle()
+  const syncStepsBar = syncForm.find(item => item.props['data-steps'] === 'userSync')
+  const syncSteps = walk(syncStepsBar).filter(item => item.props['data-step'])
+  const stepCounts = syncSteps.map(item => Number(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
+  assert.deepEqual(stepCounts, [0, 0, 1, 0])
 })

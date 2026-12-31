@@ -283,6 +283,8 @@ const getContentPanelOverrides = () => ({
   'system/Menu/Detail': { padding: 0 },
   'system/Dictionary': { padding: 0 },
   'system/Calendar': { padding: 0 },
+  'system/ThirdPartyLogin': { padding: 0 },
+  '/system/third-party-login': { padding: 0 },
   'project/Workbench': false,
   '/workbench': false,
   'resources/Dashboard': false,

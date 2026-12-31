@@ -37,17 +37,135 @@ function fields(records: unknown[], includeArrays = true) {
   return [...options.values()]
 }
 
+export function formatFullFieldPath(listPath: string, fieldPath: string): string {
+  const field = fieldPath.trim()
+  if (!field) return ''
+  const prefix = listPath.trim().replace(/^\$\.?/, '').replace(/\.$/, '')
+  if (!prefix) return field
+  if (field === '$') return prefix
+  if (field === prefix || field.startsWith(`${prefix}.`)) return field
+  return `${prefix}.${field}`
+}
+
+function candidateArrayPaths(result: InspectResult | undefined, currentListPath: string): string[] {
+  const paths: string[] = []
+  const add = (value: string) => {
+    const normalized = value.trim().replace(/^\$\.?/, '').replace(/\.$/, '')
+    if (!paths.includes(normalized)) paths.push(normalized)
+  }
+  if (currentListPath.trim()) add(currentListPath)
+  for (const path of result?.detectedListPaths ?? []) add(path)
+  if (!paths.length && result?.rawSample !== undefined) {
+    add(Array.isArray(result.rawSample) ? '' : 'Resources')
+  }
+  return paths
+}
+
+function detectArrayPrefixInSample(sample: unknown, fullPath: string): { listPath: string; fieldPath: string } | null {
+  if (!sample || typeof sample !== 'object') return null
+  if (Array.isArray(sample)) return { listPath: '', fieldPath: fullPath }
+  const segments = fullPath.split('.').filter(Boolean)
+  let current: unknown = sample
+  const prefix: string[] = []
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]
+    if (!current || typeof current !== 'object' || !Object.prototype.hasOwnProperty.call(current, segment)) {
+      return null
+    }
+    current = (current as Record<string, unknown>)[segment]
+    prefix.push(segment)
+    if (Array.isArray(current)) {
+      const rest = segments.slice(i + 1).join('.')
+      return { listPath: prefix.join('.'), fieldPath: rest || '$' }
+    }
+  }
+  return null
+}
+
+export function splitFullFieldPath(
+  input: string,
+  currentListPath: string,
+  result?: InspectResult,
+): { listPath: string; fieldPath: string } {
+  const raw = input.trim().replace(/^\$\.?/, '')
+  const fallbackList = currentListPath.trim()
+  if (!raw) return { listPath: fallbackList, fieldPath: '' }
+
+  const bracketIndex = raw.indexOf('[]')
+  if (bracketIndex >= 0) {
+    const listPath = raw.slice(0, bracketIndex).replace(/\.$/, '')
+    const fieldPath = raw.slice(bracketIndex + 2).replace(/^\./, '')
+    return { listPath, fieldPath: fieldPath || '$' }
+  }
+
+  if (result?.rawSample !== undefined) {
+    const knownArrays = candidateArrayPaths(result, fallbackList)
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+    for (const arrayPath of knownArrays) {
+      if (raw === arrayPath) return { listPath: arrayPath, fieldPath: '$' }
+      if (raw.startsWith(`${arrayPath}.`)) {
+        return { listPath: arrayPath, fieldPath: raw.slice(arrayPath.length + 1) }
+      }
+    }
+    const detected = detectArrayPrefixInSample(result.rawSample, raw)
+    if (detected) return detected
+  }
+
+  if (fallbackList) {
+    if (raw === fallbackList) return { listPath: fallbackList, fieldPath: '$' }
+    if (raw.startsWith(`${fallbackList}.`)) {
+      return { listPath: fallbackList, fieldPath: raw.slice(fallbackList.length + 1) }
+    }
+  }
+
+  return { listPath: fallbackList, fieldPath: raw }
+}
+
 export function inspectFields(result: InspectResult | undefined, listPath: string, activeField = 'active') {
   const sample = result?.rawSample
-  const list = readPath(sample, listPath.trim() || (Array.isArray(sample) ? '' : 'Resources'))
-  const records = Array.isArray(list) ? list : []
-  const values = records.map(record => scalar(readPath(record, activeField.trim() || 'active'))).filter(Boolean)
+  const activeListPath = listPath.trim() || result?.detectedListPaths?.[0] || (Array.isArray(sample) ? '' : 'Resources')
+  const activeList = readPath(sample, activeListPath)
+  const activeRecords = Array.isArray(activeList) ? activeList : []
+  const values = activeRecords
+    .map(record => scalar(readPath(record, activeField.trim() || 'active')))
+    .filter(Boolean)
+
+  const fullFieldOptions = new Map<string, ReturnType<typeof option>>()
+  const fullExamples = new Map<string, string>()
+  const relativeFields = fields(activeRecords)
+
+  if (sample !== undefined) {
+    const arrayPaths = candidateArrayPaths(result, listPath)
+    for (const arrayPath of arrayPaths) {
+      const candidateList = readPath(sample, arrayPath)
+      if (!Array.isArray(candidateList)) continue
+      const candidateFields = fields(candidateList)
+      for (const item of candidateFields) {
+        const full = formatFullFieldPath(arrayPath, item.value)
+        if (!fullFieldOptions.has(full)) {
+          fullFieldOptions.set(full, option(full))
+        }
+        if (!fullExamples.has(full)) {
+          const ex = item.value === '$' ? scalar(candidateList[0]) : scalar(readPath(candidateList[0], item.value))
+          if (ex) fullExamples.set(full, ex)
+        }
+      }
+    }
+  }
+
   return {
     paths: (result?.detectedListPaths ?? []).map(path => option(path)),
-    fields: fields(records),
+    fields: relativeFields,
+    fullFields: [...fullFieldOptions.values()],
     totals: fields([sample], false),
     activeValues: [...new Set(values)].map(value => ({ value, label: value })),
-    example: (path: string) => path.trim() ? scalar(readPath(records[0], path)) : '',
+    example: (path: string) => {
+      const key = path.trim()
+      if (!key) return ''
+      if (fullExamples.has(key)) return fullExamples.get(key) || ''
+      return scalar(readPath(activeRecords[0], key))
+    },
   }
 }
 
