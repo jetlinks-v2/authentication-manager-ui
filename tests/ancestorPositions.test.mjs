@@ -27,6 +27,13 @@ function setup(t) {
   return { hooks, scope, props, requests, people }
 }
 
+test('organization display path uses the viewed node and its visible parents only', t => {
+  const { props, hooks } = setup(t)
+  assert.equal(hooks.organizationDisplayPath(props, 'Team'), 'Root/Parent/Team')
+  props.orgId = 'other'
+  assert.equal(hooks.organizationDisplayPath(props, 'Office'), 'Office')
+})
+
 test('ancestors use the organization path, deduplicate by ID and keep namesakes', async t => {
   const { scope, props, requests, hooks } = setup(t)
   const state = scope.run(() => hooks.useAncestorPositions(props))

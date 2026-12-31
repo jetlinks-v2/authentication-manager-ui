@@ -66,6 +66,10 @@
           <a-button type="link" class="position-name" :title="row.name" @click="onJumpPage(row)">
             {{ row.name }}
           </a-button>
+          <div class="position-id">
+            <span>{{ $t('Department.organization.positionId') }}</span>
+            <a-typography-text :content="row.id" :copyable="{ text: row.id }" :ellipsis="{ tooltip: row.id }">{{ row.id }}</a-typography-text>
+          </div>
           <div v-if="row.description" class="position-description" :title="row.description">
             {{ row.description }}
           </div>
@@ -411,6 +415,15 @@ const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(handle
   min-height: 0;
 }
 
+.position-id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+}
+.position-id > :first-child { white-space: nowrap; }
+.position-id :deep(.ant-typography) { min-width: 0; color: inherit; font-size: inherit; }
 .position-name {
   display: block;
   max-width: 100%;

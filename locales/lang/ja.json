@@ -391,6 +391,7 @@
   "Department.organization.newPosition": "役職を作成",
   "Department.organization.editPosition": "役職を編集",
   "Department.organization.positionName": "役職名",
+  "Department.organization.positionId": "役職 ID",
   "Department.organization.boundRoles": "ロール",
   "Department.organization.space": "スペース",
   "Department.organization.tree": "ツリー",

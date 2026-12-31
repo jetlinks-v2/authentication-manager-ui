@@ -391,6 +391,7 @@
   "Department.organization.newPosition": "New position",
   "Department.organization.editPosition": "Edit position",
   "Department.organization.positionName": "Position name",
+  "Department.organization.positionId": "Position ID",
   "Department.organization.boundRoles": "Roles",
   "Department.organization.space": "Spaces",
   "Department.organization.tree": "Tree",

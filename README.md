@@ -27,6 +27,8 @@
 
 ## 组织人员与职位
 
+在组织树中查看组织详情，可复制组织路径和组织 ID。路径按可见的上级组织逐级拼接，无法确认完整路径时可直接用组织 ID 导入。岗位列表可在名称下复制岗位 ID。数据归属中的设备名称只跳转到当前已授权的设备详情菜单。入口见 `views/system/Department/index.vue`、`positions/index.vue` 和 `device/index.vue`。
+
 「系统设置 → 组织与用户 → 组织管理」提供人员和职位入口。组织内可维护人员档案、关联账号和资质。职位详情复用人员列表，可为当前职位新建人员，或通过姓名和已关联账号查找已有档案并增加任职。新增人员可从有权查看的组织和职位中多选。编辑时仅调整当前组织的任职，保留其他组织的职位。
 
 `views/system/Department/person/` 通过 `api/system/person.ts` 对接 `POST /person/_query/detail`、人员写入及资质接口。账号候选使用 `POST /user/detail/_query` 返回的 `linked` 标明关联状态，建档可选多个未关联账号。关联或解绑成功后，`PersonUsersDrawer.vue` 通过 `changed` 通知 `index.vue` 按当前分页和筛选条件刷新成员的登录账号及状态。删除人员后刷新当前列表。职位列表使用 `POST /position/_counts` 批量查询人员数量。账号编辑使用 `GET /user/detail/{userId}/_edit` 回填直接绑定的组织、角色和职位；用户管理列表和导出也只展示直接绑定的角色，人员岗位派生角色只参与登录鉴权。
@@ -84,8 +86,9 @@
 - 目标与范围：运行端认证模块 `views/system/Department/person/`。在 `index.vue` 将盾牌及证书数量链接指向同一人员详情的资质页签，姓名仍进概况。`Detail/index.vue` 支持刷新定位及原路径返回，沿用查、改、删权限。
 - 布局：沿用人员摘要和页签，在 `PersonQualificationPanel.vue` 中展示「证书」卡片、记录或「还没有证书」、通栏虚线「＋ 添加证书」。点击后原位展开，右下角取消或添加。
 - 点击「资质详情」直接弹窗展示证书照片和历史详情。`usePersonQualifications.ts` 通过 `api/system/person.ts` 按文件 ID 鉴权读取当前图片，支持翻页和放大，关闭或切换时释放图片。
-- 新增和编辑共用 `PersonQualificationForm.vue` 的证书、有效期至、编号（选填）和证书照片（选填）。`usePersonQualifications.ts` 提供当前人员的证书名称候选，也可手动输入。`usePersonQualificationForm.ts` 保留历史分类、颁发方、开始时间、说明和原附件。新选日期按当天结束保存，原日期未修改时保留原时间。长期有效的证书可改为指定日期，已有截止日期时因更新接口忽略空值而禁用「长期有效」。
-- 资质编辑保留历史分类、颁发方、开始时间、说明和原附件，并允许修改这些字段。新选截止日期按当天结束保存，未修改的历史日期保留原时间。长期有效的证书可改为指定日期。
+- `PersonQualificationForm.vue` 的新增和编辑统一只显示资质、有效期至、编号（选填）和资质照片（选填）。`usePersonQualifications.ts` 提供当前人员的资质名称候选，也可手动输入。
+- `usePersonQualificationForm.ts` 编辑保存时原样保留历史分类、颁发方、有效期开始和说明，沿用原附件回填和日期校验。新选截止日期按当天结束保存，未修改时保留原时间。长期有效的资质可改为指定日期，已有截止日期时因更新接口忽略空值而禁用「长期有效」。
+- 在本模块执行 `node --test tests/personQualificationForm.test.mjs`，6 项通过。Chrome 使用本地数据在 960px 和 1920px 下核对了表单字段顺序、附件回填、提交内容和取消事件，未连接真实后端。模块无独立 lint 脚本，`pnpm exec vue-tsc --noEmit -p tsconfig.json` 仍有其他文件的类型错误，两个表单文件无诊断。本次局部修复未运行宿主生产构建，需要时在运行端根目录执行 `pnpm -F jetlinks-web-core build --outDir <仓外目录>`。
 
 #### 人员详情入口与未分配组织位置
 
