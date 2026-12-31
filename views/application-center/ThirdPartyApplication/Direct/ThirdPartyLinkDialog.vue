@@ -40,7 +40,9 @@ const { t } = useI18n()
 const points = shallowRef(getThirdPartyLinkPoints())
 onScopeDispose(moduleRegistry.onChange(() => { points.value = getThirdPartyLinkPoints() }))
 
-const original = new Map(linksOf(props.application).filter(Boolean).map(link => [thirdPartyPointId(link), link]))
+const original = new Map(linksOf(props.application).filter(Boolean).map(link => [
+  thirdPartyPointId(link), { ...link, url: typeof link.url === 'string' ? link.url : '' },
+]))
 let nextId = 0
 const rows = ref(Array.from(original, ([pointId, link]) => ({ id: nextId++, pointId, url: link.url })))
 function add() {
@@ -81,6 +83,7 @@ const canPublish = computed(() => changes.value.length > 0 && rows.value.every((
 ))
 
 async function publish() {
+  if (!canPublish.value) return
   if (await props.save(changes.value)) emit('close')
 }
 </script>

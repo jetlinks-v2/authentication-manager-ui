@@ -39,9 +39,10 @@ const fixtures = {
         if (path === '/application/sso/third-party-links') {
           window.queries.push(params)
           if (window.outage) throw Error('Unavailable')
+          if (window.businessFailure) return {status:200, success:false, result:[]}
           const link = app.configurations.thirdPartyLinks.find(item => item.code === params.code && item.key === params.key)
           const result = link ? [{id:app.id,name:app.name,configurations:{thirdPartyLinks:[link]}}] : []
-          if (window.multiple) result.push(other('Beta','https://beta.example/portal'),other('Invalid','javascript:void(0)'))
+          if (window.multiple) result.push({id:'missing',configurations:{}},other('Beta','https://beta.example/portal'),other('Invalid','javascript:void(0)'))
           return {result}
         }
         if (path === '/application/credentials/providers') {
@@ -145,6 +146,7 @@ test('application links preserve configuration, filter targets and open only the
     const option = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({hasText:name})
     await expect(option).toHaveCount(1)
     await option.click()
+    await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0)
   }
   const open = async (link, url) => {
     const opening = context.waitForEvent('page',{timeout:5000})
@@ -213,7 +215,11 @@ test('application links preserve configuration, filter targets and open only the
   await open(market.getByRole('link',{name:'前往Alpha',exact:true}), homeUrl)
   await page.evaluate(() => { window.multiple = true; window.outage = true; window.reloadApp() })
   await expect(market.getByRole('button',{name:/重试/})).toBeVisible()
-  await page.evaluate(() => { window.outage = false })
+  await page.evaluate(() => { window.outage = false; window.businessFailure = true })
+  await market.getByRole('button',{name:/重试/}).click()
+  await expect.poll(() => page.evaluate(() => window.queries.length)).toBe(4)
+  await expect(market.getByRole('button',{name:/重试/})).toBeVisible()
+  await page.evaluate(() => { window.businessFailure = false })
   await market.getByRole('button',{name:/重试/}).click()
   await market.getByRole('button',{name:'前往第三方平台'}).click()
   const menu = page.getByRole('menu')
@@ -225,7 +231,7 @@ test('application links preserve configuration, filter targets and open only the
   await expect(urls.first()).toBeDisabled()
   await expect(publish).toHaveCount(0)
   await expect(remove).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await dialog.press('Escape')
   await expect(dialog).toHaveCount(0)
   await page.evaluate(() => { window.writable.value = true })
   await settings.click()
@@ -236,7 +242,7 @@ test('application links preserve configuration, filter targets and open only the
   await expect(dialog).toHaveCount(0)
   assert.deepEqual(await page.evaluate(() => window.updates[1].configurations.thirdPartyLinks), [])
   await page.evaluate(() => { window.multiple = false; window.providerCount = 0; window.reloadApp() })
-  await expect.poll(() => page.evaluate(() => window.queries.length)).toBe(5)
+  await expect.poll(() => page.evaluate(() => window.queries.length)).toBe(6)
   await expect(market).toBeEmpty()
   await expect(settings).toBeVisible()
   assert.deepEqual(errors, [])

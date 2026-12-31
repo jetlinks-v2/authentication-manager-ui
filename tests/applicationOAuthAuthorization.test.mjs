@@ -125,3 +125,14 @@ test('unrelated link changes preserve a concurrent authorization update', async 
   assert.equal(await f.state.saveLinks([{ code: 'application-center/ThirdPartyApplication', key: 'home', url: 'http://platform.example' }]), true)
   assert.equal(f.updates[0].patch.configurations.userAuthorization.enabled, true)
 })
+
+test('link save rejects empty and invalid changes while allowing removal', async () => {
+  const f = fixture()
+  await f.state.load()
+  const removal = { code: 'application/ability/model', key: 'toolbar', url: '' }
+  assert.equal(await f.state.saveLinks([]), false)
+  assert.equal(await f.state.saveLinks([removal, { ...removal, key: 'other', url: 'javascript:void(0)' }]), false)
+  assert.equal(f.updates.length, 0)
+  assert.equal(await f.state.saveLinks([removal]), true)
+  assert.equal(f.updates.length, 1)
+})

@@ -102,8 +102,10 @@ export const useDirectDetail = () => {
       return false
     } finally { if (current === generation) saving.value = false }
   }
-  const saveLinks = (changes: ThirdPartyLink[]) =>
-    saveConfigurations(latest => mergeLinks(latest, changes))
+  const saveLinks = async (changes: ThirdPartyLink[]) => {
+    if (!changes.length || changes.some(link => link.url && !validLink(link.url))) return false
+    return saveConfigurations(latest => mergeLinks(latest, changes))
+  }
   const authorizationSnapshot = (value?: ApiApplication): UserAuthorization => ({
     enabled: !!value?.configurations?.userAuthorization?.enabled,
     redirectUri: value?.configurations?.userAuthorization?.redirectUri || '',

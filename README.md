@@ -25,7 +25,7 @@ thirdPartyLinkPoints: {
 
 业务页面通过 `moduleRegistry.getResourceItem<Component>('authentication-manager-ui', 'components', 'ThirdPartyLinkButton')` 获取组件，传入 `<ThirdPartyLinkButton v-if="ThirdPartyLinkButton" :point="modelToolbarPoint" />` 即可。组件通过 `useThirdPartyLinkTargets` 加载当前点位，过滤无效地址。无可用应用时隐藏，单个显示「前往 + 应用名称」（如「前往自训练平台」），多个通过「前往第三方平台」按名称下拉选择，查询失败可重试。链接在新标签页打开，保留原地址参数，不追加令牌。
 
-登录用户调用 `GET /application/sso/third-party-links?code=application%2Fability%2Fmodel&key=toolbar`，无需应用资产或接口权限。`result` 只包含已启用且已发布到该点位的 API 应用。每项的 `configurations` 只含命中链接。
+组件使用主账号会话查询跳转点，即使在项目路径下也不携带项目会话、租户域名、应用或组织范围。登录用户调用 `GET /application/sso/third-party-links?code=application%2Fability%2Fmodel&key=toolbar`，无需应用资产或接口权限。`result` 只包含已启用且已发布到该点位的 API 应用。每项的 `configurations` 只含命中链接。
 
 ```json
 [{"id":"alpha","name":"自训练平台","configurations":{"thirdPartyLinks":[{"code":"application/ability/model","key":"toolbar","url":"https://alpha.example/models"}]}}]
@@ -33,11 +33,11 @@ thirdPartyLinkPoints: {
 
 ### 验证范围
 
-- 弹窗共用列标题后，两个组件通过样式检查和脚本打包。用 Vue 服务端渲染核对了单行、多行、移除首行及只读状态，有内容时均只显示一组列标题。未启动浏览器。
-- 在 `ui/` 使用 Node 22.18.0。7 个变更 Vue 文件通过 `check:ui-style`，项目未提供独立 lint 脚本。两个模块的 `vue-tsc --noEmit -p modules/<模块>/tsconfig.json` 分别有 480 和 673 条诊断，均未指向本次变更文件。
+- 弹窗共用列标题后，两个组件通过样式检查和脚本打包。用 Vue 服务端渲染核对了单行、多行、移除首行及只读状态，有内容时均只显示一组列标题。
+- 在 `ui/` 使用 Node 22.18.0。7 个变更 Vue 文件通过 `check:ui-style`，项目未提供独立 lint 脚本。本模块执行 `vue-tsc --noEmit -p tsconfig.json` 仍有 484 条既有诊断，修复前后输出一致。
 - `pnpm -F jetlinks-web-core run build` 受 `edge-master-ui` 无法解析 `@device-manager-ui/api/device` 阻塞。使用 `pnpm -F jetlinks-web-core run build -- --exclude-modules edge-master-ui` 构建通过，包含认证和市场模块。
-- `applicationOAuthAuthorization.test.mjs` 和 `thirdPartyButtonPermissions.test.mjs` 共 16 项通过。市场回归通过 4/5，原四栏断言遗漏已有的算法模型栏目。Node 内存模拟已检查跨模块发现、点位去重、配置合并与移除、零至多个应用、无效地址过滤及失败重试。
-- 跳转入口和弹窗调整后，3 个组件通过样式检查，三语文案和排除 `edge-master-ui` 的生产构建通过。Node 模拟核对了无注册点位或全部选完时可新增行、已选项禁用、移除后恢复可选及空行阻止发布。`tests/thirdPartyLinks.browser.mjs` 已同步按钮名称和下拉选项断言，通过语法与打包检查，未启动浏览器。后续可在本模块运行 `node --test tests/thirdPartyLinks.browser.mjs` 核对弹窗、只读权限及新标签跳转。实际工具栏布局和后端联调待验证。
+- `applicationOAuthAuthorization.test.mjs`、`thirdPartyButtonPermissions.test.mjs` 和 `thirdPartyLinks.test.mjs` 共 21 项通过，覆盖请求范围、业务失败重试、异常配置和保存校验。市场回归通过 4/5，原四栏断言遗漏已有的算法模型栏目。Node 内存模拟已检查跨模块发现、点位去重、配置合并与移除、零至多个应用、无效地址过滤及失败重试。
+- 跳转入口和弹窗调整后，3 个组件通过样式检查，三语文案和排除 `edge-master-ui` 的生产构建通过。Node 模拟核对了无注册点位或全部选完时可新增行、已选项禁用、移除后恢复可选及空行阻止发布。在本模块运行 `node --test tests/thirdPartyLinks.browser.mjs`，使用模拟接口验证弹窗、只读权限、失败重试和新标签跳转，Chromium 和 Chrome 均通过。实际工具栏布局和后端联调待验证。
 
 ## 项目工作台
 

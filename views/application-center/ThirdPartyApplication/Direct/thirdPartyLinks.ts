@@ -42,11 +42,14 @@ export function useThirdPartyLinkTargets(point: () => ThirdPartyPoint) {
     targets.value = []
     failed.value = false
     try {
-      const { result } = await getThirdPartyLinkApplications({ code, key })
+      const response = await getThirdPartyLinkApplications({ code, key })
       if (!active) return
+      if (!response || response.success === false || !Array.isArray(response.result)) {
+        throw new Error('ThirdPartyApplication.requestError')
+      }
       // 接口已按点位投影，每个应用只有当前入口的一个地址。
-      targets.value = result.flatMap(({ id, name, configurations }) => {
-        const [link] = configurations.thirdPartyLinks
+      targets.value = response.result.flatMap(({ id, name, configurations }) => {
+        const [link] = Array.isArray(configurations?.thirdPartyLinks) ? configurations.thirdPartyLinks : []
         return link && validLink(link.url) ? [{ id, name, url: link.url }] : []
       })
     } catch {

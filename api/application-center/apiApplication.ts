@@ -148,7 +148,7 @@ export const getApiApplication = (id: string) =>
 
 export const getThirdPartyLinkApplications = ({ code, key }: ThirdPartyPoint) =>
   apiRequest.get<ThirdPartyLinkApplication[]>('/application/sso/third-party-links', { code, key }, {
-    projectContext: false, applicationScope: false, hiddenError: true,
+    projectContext: false, applicationScope: false, tenantDomain: false, orgScope: false, hiddenError: true,
   })
 
 export const saveApiApplication = (data: {
