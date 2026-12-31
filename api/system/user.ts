@@ -55,7 +55,8 @@ export const updatePassword_api = (
     }
 });
 // 修改用户状态
-export const changeUserStatus_api = (data: object) => request.patch(`/user`,data);
+export const changeUserStatus_api = (data: { id: string; status: number }) =>
+  request.put(`/user/${encodeURIComponent(data.id)}/${data.status}`);
 // 删除用户
 export const deleteUser_api = (id: string) => request.remove(`/user/${id}`);
 
