@@ -200,6 +200,7 @@
         </div>
         <CorePagination
           v-if="page?.total"
+          class="sync-pagination"
           :current="query.pageIndex + 1"
           :page-size="query.pageSize"
           :page-size-options="SYNC_PAGE_SIZE_OPTIONS"
@@ -207,7 +208,7 @@
           show-size-changer
           @change="paginate"
         />
-        <StickyActionBar v-if="selected.length">
+        <StickyActionBar v-if="selected.length" class="sync-action-bar">
           <template #hint>
             <span class="selection-hint">
               {{ t('PreProvision.selection', { count: selected.length, channels: selectedChannelCount }) }}
@@ -905,6 +906,7 @@ async function confirmResetPassword() {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) 0;
 
   h1 {
     margin: 0;
@@ -932,12 +934,33 @@ async function confirmResetPassword() {
 .count { font-size: var(--fs-12); font-variant-numeric: tabular-nums; color: var(--text-color-secondary); }
 .sync-toolbar {
   width: 100%;
+  box-sizing: border-box;
   flex: none;
+  padding: 0 var(--space-6);
 }
 .table-area {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+
+  // 表格通栏贴边，让纵向滚动条贴齐工作区右缘；首尾列内缩对齐工具栏。
+  :deep(.ant-table-thead > tr > th:first-child),
+  :deep(.ant-table-tbody > tr:not(.ant-table-measure-row) > td:first-child) {
+    padding-inline-start: var(--space-6);
+  }
+
+  :deep(.ant-table-thead > tr > th:last-child:not(.ant-table-cell-scrollbar)),
+  :deep(.ant-table-thead > tr > th:has(+ .ant-table-cell-scrollbar)),
+  :deep(.ant-table-tbody > tr:not(.ant-table-measure-row) > td:last-child) {
+    padding-inline-end: var(--space-6);
+  }
+}
+.sync-pagination {
+  flex: none;
+  padding: 0 var(--space-6) var(--space-4);
+}
+.sync-action-bar {
+  padding-inline: var(--space-6);
 }
 .source-cell { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .source-avatar {

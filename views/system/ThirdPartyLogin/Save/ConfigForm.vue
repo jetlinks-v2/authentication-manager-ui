@@ -271,14 +271,6 @@
                 />
                 <div v-if="!draft.showOnLogin" class="sso-preview__hidden">
                   <span>{{ $t('ThirdPartyLogin.previewHiddenHint') }}</span>
-                  <a-button
-                    v-if="editing?.id"
-                    size="small"
-                    :loading="ssoTest.running"
-                    @click="runSsoTestLogin()"
-                  >
-                    {{ $t('ThirdPartyLogin.testRetry') }}
-                  </a-button>
                 </div>
 
                 <div v-if="!editing?.id" class="sso-test-hint">
@@ -289,6 +281,14 @@
                     {{ $t('ThirdPartyLogin.testUnsavedHint') }}
                   </div>
                   <div class="sso-test-toolbar">
+                    <a-button
+                      size="small"
+                      type="primary"
+                      :loading="ssoTest.running"
+                      @click="runSsoTestLogin()"
+                    >
+                      {{ $t('ThirdPartyLogin.testStart') }}
+                    </a-button>
                     <a-button
                       size="small"
                       :disabled="ssoTest.running"

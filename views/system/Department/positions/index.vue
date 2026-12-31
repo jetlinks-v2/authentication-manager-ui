@@ -42,6 +42,7 @@
       <j-pro-table
         ref="tableRef"
         class="pro-table__no-padding position-table"
+        flush
         mode="TABLE"
         :columns="columns.filter((column) => column.key !== 'parentId' && column.key !== 'description')"
         :body-style="{ padding: 0, background: 'transparent' }"
@@ -396,13 +397,14 @@ const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(handle
 }
 
 .department-positions__results {
+  --jtable-flush-inset: var(--space-5);
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 0 var(--space-5) var(--space-3);
+  padding: 0 0 var(--space-3);
 }
 
 .department-positions__ancestors {

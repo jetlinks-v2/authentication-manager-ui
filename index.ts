@@ -280,6 +280,7 @@ const getContentPanelOverrides = () => ({
   'system/Role': { padding: 0 },
   'system/Role/Detail': { padding: 0 },
   'system/User': { padding: 0 },
+  'system/User/Sync': { padding: 0 },
   'system/Menu/Detail': { padding: 0 },
   'system/Dictionary': { padding: 0 },
   'system/Calendar': { padding: 0 },
