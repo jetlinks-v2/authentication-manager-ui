@@ -532,7 +532,8 @@ const columns = computed<TableColumnsType<UserSyncSnapshotUser>>(() => [
   { key: 'role', className: 'external-role', title: t('PreProvision.externalRole'), ellipsis: true, width: 130 },
   { key: 'contact', title: t('PreProvision.contact'), width: 180 },
   { key: 'status', title: t('PreProvision.syncStatus'), width: 200 },
-  { key: 'action', title: t('PreProvision.action'), fixed: 'right', width: 184 },
+  // 为双按钮文案和边框预留固定宽度，按钮及单元格间距随根字号缩放。
+  { key: 'action', title: t('PreProvision.action'), fixed: 'right', width: 'calc(var(--space-6) + 136px + 3.5rem)' },
 ])
 const identity = (username: string, employeeNumber: string) => [username, employeeNumber].filter(Boolean).join(' · ')
 const selected = shallowRef<UserSyncSnapshotUser[]>([])
@@ -579,7 +580,7 @@ const canConfirmResetPassword = computed(() => Boolean(
 
 const rowSelection = computed(() => ({
   fixed: true,
-  columnWidth: 52,
+  columnWidth: 'calc(var(--space-6) + 2rem)',
   preserveSelectedRowKeys: true,
   selectedRowKeys: selected.value.map(userSelectionKey),
   getCheckboxProps: (user: UserSyncSnapshotUser) => ({
@@ -959,7 +960,7 @@ async function confirmResetPassword() {
   flex: none;
   padding: 0 var(--space-6) var(--space-4);
 }
-.sync-action-bar {
+.sync-action-bar.sticky-action-bar {
   padding-inline: var(--space-6);
 }
 .source-cell { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
