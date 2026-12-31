@@ -284,25 +284,19 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :loading="ssoTest.running"
+                      :loading="ssoTest.running && !ssoTest.incognito"
+                      :disabled="ssoTest.running && ssoTest.incognito"
                       @click="runSsoTestLogin()"
                     >
                       {{ $t('ThirdPartyLogin.testStart') }}
                     </a-button>
                     <a-button
                       size="small"
-                      :disabled="ssoTest.running"
+                      :loading="ssoTest.running && ssoTest.incognito"
+                      :disabled="ssoTest.running && !ssoTest.incognito"
                       @click="runSsoTestLogin({ incognito: true })"
                     >
                       {{ $t('ThirdPartyLogin.testSwitchAccount') }}
-                    </a-button>
-                    <a-button
-                      v-if="ssoTest.running && ssoTest.startUrl"
-                      size="small"
-                      type="link"
-                      @click="copySsoTestAuthUrl"
-                    >
-                      {{ $t('ThirdPartyLogin.testCopyAuthUrl') }}
                     </a-button>
                   </div>
                 </template>
@@ -336,10 +330,9 @@
                       <a-button v-if="ssoTest.running" size="small" type="text" @click="cancelSsoTestLogin">
                         {{ $t('ThirdPartyLogin.testCancel') }}
                       </a-button>
-                      <template v-else>
-                        <a-button size="small" type="text" @click="runSsoTestLogin()">{{ $t('ThirdPartyLogin.testRetry') }}</a-button>
-                        <a-button size="small" type="text" @click="clearSsoTestLogin">{{ $t('ThirdPartyLogin.testClear') }}</a-button>
-                      </template>
+                      <a-button v-else size="small" type="text" @click="clearSsoTestLogin">
+                        {{ $t('ThirdPartyLogin.testClear') }}
+                      </a-button>
                     </div>
                   </div>
 
