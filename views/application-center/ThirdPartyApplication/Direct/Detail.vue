@@ -46,9 +46,9 @@
               <TextFeedback field="name" />
             </template>
             <template v-if="application" #actions>
-              <a-button :disabled="saving" @click="showPlatforms = true">
-                <template #icon><AIcon type="ExportOutlined" /></template>
-                {{ $t('ThirdPartyApplication.links.launch') }}
+              <a-button :disabled="saving || textSaving" @click="error = ''; showLinkConfig = true">
+                <template #icon><AIcon type="LinkOutlined" /></template>
+                {{ $t('ThirdPartyApplication.links.configure') }}
               </a-button>
               <a-popconfirm v-if="apiState(application) === 'disabled'" :disabled="saving || textSaving" :title="$t('ThirdPartyApplication.direct.deleteConfirm')" @confirm="remove">
                 <a-button danger :disabled="saving || textSaving"><template #icon><AIcon type="DeleteOutlined" /></template>{{ $t('ApiApplication.actions.delete') }}</a-button>
@@ -63,16 +63,13 @@
         </ContentPanel>
         <SlantedTabs v-if="application" :active-key="activeTab" :options="tabOptions" @change="activeTab = String($event)" />
       </PageChrome>
-      <ThirdPartyLinkDialog v-if="application && showPlatforms" :point="applicationDetailPoint" @close="showPlatforms = false" />
-      <a-alert v-if="error" type="error" show-icon :message="error" class="detail-alert" />
+      <ThirdPartyLinkDialog v-if="application && showLinkConfig" :application="application" :can-save="canSaveConfiguration"
+        :busy="saving" :save="saveLinks" :error="error" @close="showLinkConfig = false; error = ''" />
+      <a-alert v-if="error && !showLinkConfig" type="error" show-icon :message="error" class="detail-alert" />
       <a-spin :spinning="loading">
         <div v-if="application" class="detail-workspace">
           <CredentialPanel v-if="activeTab === 'basic'" :key="application.id" :application-id="application.id" :active="true" compact>
             <template #applicationFields>
-              <a-descriptions-item :label="$t('ThirdPartyApplication.links.address')">
-                <ThirdPartyLinkField :application="application" :can-save="canSaveConfiguration"
-                  :busy="saving || textSaving" :save="saveLinks" />
-              </a-descriptions-item>
               <a-descriptions-item>
                 <template #label>
                   {{ $t('ThirdPartyApplication.oauth.title') }}
@@ -136,9 +133,8 @@ import SubscriptionPanel from '../components/SubscriptionPanel.vue'
 import GrantPanel from './GrantPanel.vue'
 import AccessGuide from './AccessGuide.vue'
 import AccessDebug from './AccessDebug.vue'
-import { applicationDetailPoint, validLink } from './thirdPartyLinks'
+import { validLink } from './thirdPartyLinks'
 import ThirdPartyLinkDialog from './ThirdPartyLinkDialog.vue'
-import ThirdPartyLinkField from './ThirdPartyLinkField.vue'
 import CallLogs from './CallLogs.vue'
 
 defineOptions({ name: 'DirectThirdPartyDetail' })
@@ -165,8 +161,8 @@ async function saveRedirect(value: string) {
   return saveAuthorization({ redirectUri: url })
 }
 
-const showPlatforms = ref(false)
-watch(() => application.value?.id, () => { showPlatforms.value = false })
+const showLinkConfig = ref(false)
+watch(() => application.value?.id, () => { showLinkConfig.value = false })
 const [DefineTextFeedback, TextFeedback] = createReusableTemplate<{ field: ApplicationTextField }>()
 </script>
 <style scoped>
