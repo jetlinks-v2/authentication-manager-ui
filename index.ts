@@ -114,6 +114,22 @@ const getExtraRoutesMap = () => {
         meta: detailRouteLoadingMeta,
       },
     ],
+    'system/User': [
+      {
+        code: 'Sync',
+        url: '/Sync',
+        name: i18n.global.t('PreProvision.title'),
+        component: () => import('./views/system/User/Sync/index.vue')
+      }
+    ],
+    'system/ThirdPartyLogin': [
+      {
+        code: 'Save',
+        url: '/Save',
+        name: i18n.global.t('ThirdPartyLogin.configure'),
+        component: () => import('./views/system/ThirdPartyLogin/Save/index.vue')
+      }
+    ],
     'system/Apply': [
       {
         code: 'Save',
@@ -265,9 +281,12 @@ const getContentPanelOverrides = () => ({
   'system/Role': { padding: 0 },
   'system/Role/Detail': { padding: 0 },
   'system/User': { padding: 0 },
+  'system/User/Sync': { padding: 0 },
   'system/Menu/Detail': { padding: 0 },
   'system/Dictionary': { padding: 0 },
   'system/Calendar': { padding: 0 },
+  'system/ThirdPartyLogin': { padding: 0 },
+  '/system/third-party-login': { padding: 0 },
   'project/Workbench': false,
   '/workbench': false,
   'resources/Dashboard': false,

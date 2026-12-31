@@ -1,0 +1,194 @@
+{
+  "[\"system/ThirdPartyLogin\",\"sso:github:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:github:basic",
+    "enabled": true,
+    "content": "## GitHub（OAuth2）应用与回调\n\n[打开 GitHub Developer Settings](https://github.com/settings/developers) · [查看官方 OAuth2 文档](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)\n\n1. 进入 `Settings -> Developer settings -> OAuth Apps -> New OAuth App`，填写 Application name 与 Homepage URL。\n2. 保存本配置后复制真实回调地址，回填到 GitHub 的 `Authorization callback URL`。\n\n> GitHub 要求回调地址严格匹配，建议保持「开启自定义参数回调」为关闭状态。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:github:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:github:credentials",
+    "enabled": true,
+    "content": "## 获取 GitHub 凭据与地址\n\n[查看官方 OAuth2 文档](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)\n\n1. 在 `OAuth App 详情页 -> Client secrets` 复制 `Client ID`，点击 `Generate a new client secret` 生成并填入 `client_secret`。\n2. 授权、令牌、用户信息地址及 `userIdField`（`id`）已由模板自动填充。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:gitlab:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:gitlab:basic",
+    "enabled": true,
+    "content": "## GitLab（OAuth2）应用与回调\n\n[打开 GitLab Applications](https://gitlab.com/-/user_settings/applications) · [查看官方 OAuth2 文档](https://docs.gitlab.com/ee/api/oauth2.html)\n\n1. 进入 `User Settings / Admin Area -> Applications -> Add new application`，勾选 `read_user` 并保持 `Confidential` 开启。\n2. 将本平台真实回调地址填入 `Redirect URI` 并保存。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:gitlab:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:gitlab:credentials",
+    "enabled": true,
+    "content": "## 获取 GitLab 凭据与地址\n\n[查看官方 OAuth2 文档](https://docs.gitlab.com/ee/api/oauth2.html)\n\n1. 将 `Application ID` 填入 `client_id`，`Secret` 填入 `client_secret`。\n2. 若为私有化部署，直接将下方端点地址中的 `https://gitlab.com` 替换为私有域名（不带末尾斜杠）。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:gitee:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:gitee:basic",
+    "enabled": true,
+    "content": "## Gitee（OAuth2）应用与回调\n\n[打开 Gitee 第三方应用](https://gitee.com/oauth/applications) · [查看官方 OAuth2 文档](https://gitee.com/api/v5/oauth_doc)\n\n1. 进入 `个人设置 -> 第三方应用 -> 创建应用`，勾选 `user_info` 权限。\n2. 保存本配置后复制真实回调地址填入 Gitee 的「应用回调地址」。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:gitee:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:gitee:credentials",
+    "enabled": true,
+    "content": "## 获取 Gitee 凭据与地址\n\n[查看官方 OAuth2 文档](https://gitee.com/api/v5/oauth_doc)\n\n1. 在 `应用详情页 -> 基本信息` 复制 `Client ID` 与 `Client Secret`。\n2. 端点地址与 `userIdField`（`id`）已由模板自动填充。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:feishu-oauth2:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:feishu-oauth2:basic",
+    "enabled": true,
+    "content": "## 飞书（OAuth2）应用与回调\n\n[打开飞书开放平台](https://open.feishu.cn/app) · [查看官方 OAuth2 文档](https://open.feishu.cn/document/authentication-management/access-token/obtain-oauth-code)\n\n1. 进入 `飞书开发者后台 -> 企业自建应用 -> 创建应用`。\n2. 在 `应用详情 -> 安全设置 -> 重定向 URL` 添加本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:feishu-oauth2:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:feishu-oauth2:credentials",
+    "enabled": true,
+    "content": "## 获取飞书 App ID 与 App Secret\n\n[查看官方 OAuth2 文档](https://open.feishu.cn/document/authentication-management/access-token/obtain-oauth-code)\n\n1. 在 `应用详情 -> 凭证与基础信息` 复制 `App ID` 填入 `client_id`，`App Secret` 填入 `client_secret`。\n2. 请在「权限管理」中为应用开通获取用户基本信息权限。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:feishu-oidc:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:feishu-oidc:basic",
+    "enabled": true,
+    "content": "## 飞书（OIDC）应用与回调\n\n[打开飞书开放平台](https://open.feishu.cn/app) · [查看官方 OIDC 文档](https://open.feishu.cn/document/common-capabilities/sso/web-application-sso/overview)\n\n1. 进入 `飞书开发者后台 -> 企业自建应用 -> 创建应用`。\n2. 在 `应用详情 -> 安全设置 -> 重定向 URL` 登记本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:feishu-oidc:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:feishu-oidc:credentials",
+    "enabled": true,
+    "content": "## 获取飞书 OIDC 凭据\n\n[查看官方 OIDC 文档](https://open.feishu.cn/document/common-capabilities/sso/web-application-sso/overview)\n\n1. 在 `应用详情 -> 凭证与基础信息` 复制 `App ID` 与 `App Secret`。\n2. 签发方（`https://open.feishu.cn`）与 POST 认证方式已自动预填，`scope` 须包含 `openid`。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:entra-id:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:entra-id:basic",
+    "enabled": true,
+    "content": "## Microsoft Entra ID 应用与回调\n\n[打开 Microsoft Entra 管理中心](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) · [查看官方 OIDC 文档](https://learn.microsoft.com/entra/identity-platform/v2-protocols-oidc)\n\n1. 进入 `应用注册 -> 新注册`，平台类型选择 `Web`。\n2. 在 `身份验证 -> 添加平台 -> Web` 添加本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:entra-id:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:entra-id:credentials",
+    "enabled": true,
+    "content": "## 获取 Entra ID 租户与密钥\n\n[查看官方 OIDC 文档](https://learn.microsoft.com/entra/identity-platform/v2-protocols-oidc)\n\n1. 在 `概述` 中复制「目录(租户) ID」填入模板参数，「应用程序(客户端) ID」填入 `client_id`。\n2. 在 `证书和密码 -> 客户端密码` 新建密码，**复制「值（Value）」填入 `client_secret`**，切勿误填「机密 ID」。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:okta:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:okta:basic",
+    "enabled": true,
+    "content": "## Okta（OIDC）应用与回调\n\n[打开 Okta 管理控制台](https://developer.okta.com/login/) · [查看官方 OIDC 文档](https://developer.okta.com/docs/guides/implement-grant-type/authcode/main/)\n\n1. 进入 `Applications -> Create App Integration`，选择 `OIDC` 与 `Web Application`。\n2. 在 `General -> LOGIN -> Sign-in redirect URIs` 添加本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:okta:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:okta:credentials",
+    "enabled": true,
+    "content": "## 获取 Okta 域名与凭据\n\n[查看官方 OIDC 文档](https://developer.okta.com/docs/guides/implement-grant-type/authcode/main/)\n\n1. 填入 Okta 域名自动拼装签发方地址，再从 `General -> Client Credentials` 复制 `Client ID` 与 `Client Secret`。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:keycloak:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:keycloak:basic",
+    "enabled": true,
+    "content": "## Keycloak（OIDC）应用与回调\n\n[打开 Keycloak 文档](https://www.keycloak.org/documentation) · [查看官方 OIDC 文档](https://www.keycloak.org/securing-apps/oidc-layers)\n\n1. 进入 `Realm -> Clients -> Create client`，类型选 `OpenID Connect` 并开启 `Client authentication`。\n2. 在 `Settings -> Valid redirect URIs` 添加本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:keycloak:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:keycloak:credentials",
+    "enabled": true,
+    "content": "## 获取 Keycloak 凭据\n\n[查看官方 OIDC 文档](https://www.keycloak.org/securing-apps/oidc-layers)\n\n1. 填入服务地址与 Realm，再从 `Client -> Credentials` 复制 `Client ID` 与 `Client Secret`。\n2. 旧版 Keycloak（< 17）签发方路径通常含 `/auth/realms/{realm}`，可直接微调。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:authing:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:authing:basic",
+    "enabled": true,
+    "content": "## Authing（OIDC）应用与回调\n\n[打开 Authing 控制台](https://console.authing.cn/) · [查看官方 OIDC 文档](https://docs.authing.cn/v2/concepts/oidc-common-questions.html)\n\n1. 进入 `应用 -> 自建应用 -> 创建自建应用`，选择标准 Web 应用。\n2. 在 `应用配置 -> 登录回调 URL` 填入本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:authing:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:authing:credentials",
+    "enabled": true,
+    "content": "## 获取 Authing 凭据\n\n[查看官方 OIDC 文档](https://docs.authing.cn/v2/concepts/oidc-common-questions.html)\n\n1. 在 `应用配置 -> 认证配置` 获取应用域名、`App ID` 与 `App Secret`，分别填入模板参数和表单。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:wechat:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:wechat:basic",
+    "enabled": true,
+    "content": "## 微信登录准备与回调域名\n\n[打开微信公众平台](https://mp.weixin.qq.com/) · [查看官方 OAuth2 文档](https://developers.weixin.qq.com/doc/offiaccount/OA_Web_Apps/Wechat_webpage_authorization.html)\n\n1. 确认服务号或开放平台应用已开通网页授权能力。\n2. 进入 `设置与开发 -> 功能设置 -> 网页授权域名`，添加本平台访问域名。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:wechat:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:wechat:credentials",
+    "enabled": true,
+    "content": "## 获取微信 AppID 与 AppSecret\n\n1. 进入 `设置与开发 -> 基本配置 -> 公众号开发信息`。\n2. 复制 `AppID` 与 `AppSecret` 填入左侧表单。\n\n> 若调用接口报 IP 白名单错误，请在基本配置中添加平台后端出口 IP。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:dingtalk:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:dingtalk:basic",
+    "enabled": true,
+    "content": "## 钉钉登录应用与回调\n\n[打开钉钉开放平台](https://open-dev.dingtalk.com/) · [查看官方 OAuth2 文档](https://open.dingtalk.com/document/orgapp/obtain-identity-credentials)\n\n1. 进入 `应用开发 -> 企业内部开发` 创建企业内部应用并开通登录权限。\n2. 在 `应用详情 -> 分享设置 / 登录与分享` 中添加本平台回调地址。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:dingtalk:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:dingtalk:credentials",
+    "enabled": true,
+    "content": "## 获取钉钉 AppKey 与 AppSecret\n\n1. 进入 `应用详情 -> 凭证与基础信息`。\n2. 复制 `Client ID`（原 AppKey）与 `Client Secret`（原 AppSecret）填入左侧表单。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:oauth2:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:oauth2:basic",
+    "enabled": true,
+    "content": "## OAuth2 自定义接入指南\n\n[查看 OAuth 2.0 官方规范](https://oauth.net/2/)\n\n1. 确认目标系统支持标准授权码模式（Authorization Code）。\n2. 保存本配置后复制真实回调地址登记到第三方后台。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:oauth2:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:oauth2:credentials",
+    "enabled": true,
+    "content": "## OAuth2 端点与凭据说明\n\n[查看 OAuth 2.0 官方规范](https://oauth.net/2/)\n\n1. 填写授权地址、令牌地址、用户信息地址，以及 `client_id` 与 `client_secret`。\n2. 指定用户信息接口返回的唯一标识字段（常见 `id`、`sub`、`open_id`）。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:oidc:basic\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:oidc:basic",
+    "enabled": true,
+    "content": "## OIDC 自定义接入指南\n\n[查看 OpenID Connect 官方文档](https://openid.net/developers/how-connect-works/)\n\n1. 在身份源创建 Web 类型 OIDC 客户端。\n2. 保存后复制本平台回调地址登记到 OIDC 客户端的 Redirect URI 列表。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:oidc:credentials\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:oidc:credentials",
+    "enabled": true,
+    "content": "## OIDC 签发方与凭据说明\n\n[查看 OpenID Connect 官方文档](https://openid.net/developers/how-connect-works/)\n\n1. 开启「自动发现」时平台将自动请求 `{issuer}/.well-known/openid-configuration`。\n2. 填入 `client_id`、`client_secret` 与认证方式；`scope` 必须包含独立的 `openid`。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:accountBinding\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:accountBinding",
+    "enabled": true,
+    "content": "## 账号绑定与自动建号\n\n1. **自动创建用户**：开启后，未绑定本平台账号的第三方用户首次登录时自动创建账号；关闭则仅允许已绑定或预置用户登录。\n2. **用户名前缀与默认密码**：默认密码仅对后续自动新建的用户生效，不影响已有用户。"
+  },
+  "[\"system/ThirdPartyLogin\",\"sso:defaultPermissions\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "sso:defaultPermissions",
+    "enabled": true,
+    "content": "## 默认权限与启用\n\n1. 为通过该渠道首次自动创建的用户分配默认角色和所属组织。\n2. 点击右下角保存后，在第三方登录列表页开启状态开关即可在登录页生效。"
+  },
+  "[\"system/ThirdPartyLogin\",\"userSync:connection\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "userSync:connection",
+    "enabled": true,
+    "content": "## 外部通讯录 · 连接与认证\n\n开启外部通讯录后，平台将按此处配置的服务端凭据拉取外部组织、角色与成员。\n\n- **复用单点登录凭据**：直接复用当前渠道的 OAuth2/OIDC 客户端凭据。\n- **独立 OAuth2 客户端凭据**：适用于通讯录使用独立 Token 地址或密钥的场景。\n- **Bearer / Query / Header 固定令牌**：适用于提供静态 API Token 的企业网关。"
+  },
+  "[\"system/ThirdPartyLogin\",\"userSync:groups\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "userSync:groups",
+    "enabled": true,
+    "content": "## 外部通讯录 · 组织与角色（可选）\n\n1. **组织 / 部门接口**：填写组织列表接口 URL，支持插入 `{page}`、`{pageSize}` 与静态变量，点击「探测返回结构」自动识别列表路径和字段候选项；若成员接口需要按组织 ID 拉取，可导出变量（如 `orgId`）供成员步骤引用。\n2. **外部角色接口**：按需开启后填写可访问的 HTTPS 或内网角色列表接口 URL，探测并核对列表路径、角色 ID 与角色名称字段；不需要按角色筛选时保持关闭即可。\n\n```text\nhttps://api.example.com/v1/orgs?page={page}&size={pageSize}\n```"
+  },
+  "[\"system/ThirdPartyLogin\",\"userSync:members\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "userSync:members",
+    "enabled": true,
+    "content": "## 外部通讯录 · 成员接口与预览（核心步骤）\n\n1. **动态变量**：支持 `{page}`、`{pageSize}`、`{keyword}`、静态变量及前序步骤导出的组织/角色变量。\n2. **外部唯一标识**：必须与单点登录回调返回的用户标识完全一致，首次登录才能自动匹配。\n3. **查询方式**：支持「列表与搜索」或「仅精准查单人」。\n\n```text\nhttps://api.example.com/orgs/{orgId}/members?page={page}&per_page={pageSize}\n```\n\n### 测试连接与常见问题排查\n\n- 若提示 `401/403`，请检查认证方式、密钥或接口 Scope 权限。\n- 若列表为空，请核对字段映射中的「列表路径」是否指向数组节点。\n- 若组织或角色失败但成员正常，可检查对应可选接口或暂时关闭。"
+  },
+  "[\"system/ThirdPartyLogin\",\"userSync:default\"]": {
+    "code": "system/ThirdPartyLogin",
+    "key": "userSync:default",
+    "enabled": true,
+    "content": "## 外部通讯录配置说明\n\n1. 在「连接与认证」开启外部通讯录并配置服务端鉴权与公共静态变量。\n2. 按需在「组织与角色」配置外部组织和外部角色列表接口及导出变量。\n3. 在「成员接口」填写用户列表地址、字段映射并点击「测试连接并预览」核对样本数据。"
+  }
+}

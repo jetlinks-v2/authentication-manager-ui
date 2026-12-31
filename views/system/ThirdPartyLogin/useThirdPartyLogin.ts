@@ -1,6 +1,8 @@
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useAuthStore } from '@jetlinks-web-core/store/auth'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import { listPreProvisionChannels, type ThirdPartyUserSyncChannel } from '@authentication-manager-ui/api/system/thirdPartyUserSync'
 import {
   createThirdPartyApplication,
   deleteThirdPartyApplication,
@@ -12,39 +14,53 @@ import {
   type ThirdPartyApplication,
 } from '@authentication-manager-ui/api/system/thirdPartyLogin'
 import {
+  CHANNEL_HEALTH_STATUS,
+  HEALTH_POLL_INITIAL_MS,
+  HEALTH_POLL_MAX_MS,
+  THIRD_PARTY_PERMISSION,
+  THIRD_PARTY_ROUTE,
+} from './constants'
+import {
   filterConfigs,
   fromApplication,
   isSupportedApplication,
   toApplicationPayload,
   type LoginConfig,
   type LoginConfigDraft,
-  type LoginMethod,
   type MethodFilter,
 } from './model'
 
-export function useThirdPartyLogin() {
+const permission = THIRD_PARTY_PERMISSION.base
+
+function useLoginPermission() {
   const auth = useAuthStore()
-  const permission = 'system/ThirdPartyLogin'
   // 既有 save 同时授权新增、编辑和启停，提交时重新读取以响应权限撤回。
-  const canSave = computed(() => auth.hasPermission(permission + ':save'))
-  const canDelete = computed(() => auth.hasPermission(permission + ':delete'))
+  const canSave = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.save))
+  const canDelete = computed(() => auth.hasPermission(THIRD_PARTY_PERMISSION.delete))
+  return { canSave, canDelete }
+}
+
+export function useThirdPartyLogin() {
+  const menu = useMenuStore()
+  const { canSave, canDelete } = useLoginPermission()
   const records = ref<LoginConfig[]>([])
   const selectedMethod = ref<MethodFilter>('all')
   const filterTerms = ref<ConditionFilterTerm[]>([])
-  const drawerOpen = ref(false)
-  const editing = ref<LoginConfig>()
-  const editingApplication = ref<ThirdPartyApplication>()
-  const creatingMethod = ref<LoginMethod>('wechat')
   const loading = ref(true)
-  let listRequest = 0
-  const saving = ref(false)
-  const error = ref(false)
-  const callbackBasePath = ref('')
   const loaded = ref(false)
-  const detailLoading = ref(false)
-  const detailError = ref(false)
-  const detailSessionId = ref(0)
-  const detailRecord = ref<LoginConfig>()
+  const error = ref(false)
+  let listRequest = 0
+  const health = ref(new Map<string, ThirdPartyUserSyncChannel['health']>())
+  let healthTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function loadHealth(request: number, delay = HEALTH_POLL_INITIAL_MS) {
+    const channels = await listPreProvisionChannels({ hiddenError: true }).catch(() => undefined)
+    if (request !== listRequest || !channels) return
+    health.value = new Map(channels.map(channel => [channel.id, channel.health]))
+    if (delay <= HEALTH_POLL_MAX_MS && channels.some(channel => channel.health?.status === CHANNEL_HEALTH_STATUS.unknown && channel.userSync.enabled)) {
+      healthTimer = setTimeout(() => void loadHealth(request, delay * 2), delay)
+    }
+  }
 
   const visibleRecords = computed(() => filterConfigs(records.value, selectedMethod.value, filterTerms.value))
   const countFor = (method: MethodFilter) => method === 'all'
@@ -54,6 +70,9 @@ export function useThirdPartyLogin() {
   /** 从应用管理读取并筛选当前后端已支持的第三方 SSO 应用。 */
   async function loadRecords() {
     const request = ++listRequest
+    clearTimeout(healthTimer)
+    health.value.clear()
+    void loadHealth(request)
     loading.value = true
     error.value = false
     try {
@@ -67,6 +86,7 @@ export function useThirdPartyLogin() {
       loaded.value = true
     } catch (reason) {
       if (request !== listRequest) return
+      clearTimeout(healthTimer)
       error.value = true
       throw reason
     } finally {
@@ -74,88 +94,15 @@ export function useThirdPartyLogin() {
     }
   }
 
-  async function loadCallbackBasePath() {
-    try {
-      const response = await getSystemPaths()
-      if (response.success === false) throw new Error()
-      callbackBasePath.value = response.result['base-path']?.replace(/\/+$/, '') || ''
-    } catch {
-      console.warn('Unable to load the SSO callback base path')
-      callbackBasePath.value = ''
-    }
-  }
-
-  function closeDrawer() {
-    drawerOpen.value = false
-    detailSessionId.value++
-    detailRecord.value = undefined
-    detailLoading.value = false
-    detailError.value = false
-    editing.value = undefined
-    editingApplication.value = undefined
-  }
-
   function openCreate() {
-    if (!canSave.value || saving.value) return
-    closeDrawer()
-    creatingMethod.value = selectedMethod.value === 'all' ? 'wechat' : selectedMethod.value
-    drawerOpen.value = true
+    if (!canSave.value) return
+    const method = selectedMethod.value
+    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: method === 'all' ? {} : { method } })
   }
 
-  /** 先打开抽屉，再按会话代次回填完整配置，避免详情请求阻塞主表。 */
-  async function openEdit(record: LoginConfig) {
-    if (!canSave.value || saving.value) return
-    detailRecord.value = record
-    editing.value = record
-    editingApplication.value = undefined
-    drawerOpen.value = true
-    return loadEditDetail()
-  }
-
-  async function loadEditDetail() {
-    const session = ++detailSessionId.value
-    const record = detailRecord.value
-    if (!record) return
-    detailLoading.value = true
-    detailError.value = false
-    try {
-      const response = await getThirdPartyApplication(record.id)
-      if (session !== detailSessionId.value || !drawerOpen.value) return
-      if (!canSave.value) return closeDrawer()
-      if (response.success === false || response.result?.id !== record.id) throw new Error()
-      const config = fromApplication(response.result, true)
-      if (!config) throw new Error('Unsupported SSO configuration')
-      editingApplication.value = response.result
-      editing.value = config
-    } catch {
-      if (session === detailSessionId.value) detailError.value = true
-    } finally {
-      if (session === detailSessionId.value) detailLoading.value = false
-    }
-  }
-
-  function retryEdit() {
-    if (drawerOpen.value && canSave.value && detailRecord.value && !detailLoading.value) return loadEditDetail()
-  }
-
-  /** 新增或更新现有应用 SSO 配置，成功后刷新服务端列表。 */
-  async function save(draft: LoginConfigDraft): Promise<boolean> {
-    if (!drawerOpen.value || !canSave.value || saving.value || detailLoading.value || detailError.value) return false
-    if (editing.value && editingApplication.value?.id !== editing.value.id) return false
-    const session = detailSessionId.value
-    saving.value = true
-    try {
-      const payload = toApplicationPayload(draft, editingApplication.value)
-      const response = editing.value
-        ? await updateThirdPartyApplication(editing.value.id, payload)
-        : await createThirdPartyApplication(payload)
-      if (response.success === false || response.result === false) throw new Error()
-      if (session === detailSessionId.value) closeDrawer()
-      await loadRecords().catch(() => undefined)
-      return true
-    } finally {
-      saving.value = false
-    }
+  function openEdit(record: LoginConfig, tab?: 'sso' | 'userSync') {
+    if (!canSave.value) return
+    menu.jumpPage(THIRD_PARTY_ROUTE.save, { query: tab ? { id: record.id, tab } : { id: record.id } })
   }
 
   /** 删除应用后重新读取列表，避免保留服务端已失效的数据。 */
@@ -176,19 +123,119 @@ export function useThirdPartyLogin() {
     return true
   }
 
-  onMounted(() => {
-    onBeforeUnmount(() => {
-      listRequest++
-      closeDrawer()
-    })
-    void loadRecords().catch(() => undefined)
-    void loadCallbackBasePath()
+  const refresh = () => loadRecords().catch(() => undefined)
+  let reentering = false
+  onMounted(refresh)
+  onDeactivated(() => {
+    reentering = true
+    clearTimeout(healthTimer)
+    listRequest++
+  })
+  onActivated(() => {
+    if (reentering) void refresh()
+  })
+  onBeforeUnmount?.(() => {
+    clearTimeout(healthTimer)
+    listRequest++
   })
 
   return {
-    closeDrawer, permission, canSave, canDelete,
-    records, selectedMethod, filterTerms, visibleRecords, drawerOpen, editing, creatingMethod,
-    loading, saving, error, callbackBasePath, loaded, detailLoading, detailError, detailSessionId,
-    countFor, loadRecords, openCreate, openEdit, retryEdit, save, remove, updateEnabled,
+    permission, canSave, canDelete,
+    records, selectedMethod, filterTerms, visibleRecords, loading, loaded, error, health,
+    countFor, loadRecords, openCreate, openEdit, remove, updateEnabled,
   }
+}
+
+export function useLoginEditor() {
+  const { canSave } = useLoginPermission()
+  const editing = ref<LoginConfig>()
+  const loading = ref(false)
+  const saving = ref(false)
+  const error = ref(false)
+  const callbackBasePath = ref('')
+  let application: ThirdPartyApplication | undefined
+  let revision = 0
+
+  function reset() {
+    revision++
+    application = undefined
+    editing.value = undefined
+    callbackBasePath.value = ''
+    error.value = false
+    loading.value = false
+  }
+
+  function loadCallbackBasePath(current: number) {
+    void getSystemPaths().then(({ result }) => {
+      if (current === revision) callbackBasePath.value = result['base-path']?.replace(/\/+$/, '') || ''
+    }).catch(() => undefined)
+  }
+
+  async function load(id?: string) {
+    reset()
+    if (!canSave.value) return
+    const current = revision
+    if (id === undefined) {
+      loadCallbackBasePath(current)
+      return
+    }
+    loading.value = true
+    try {
+      if (!id) throw new Error()
+      const { result, success } = await getThirdPartyApplication(id)
+      if (current !== revision || !canSave.value) return
+      const config = success !== false && result?.id === id && fromApplication(result, true)
+      if (!config) throw new Error()
+      application = result
+      editing.value = config
+      loadCallbackBasePath(current)
+    } catch {
+      if (current === revision) error.value = true
+    } finally {
+      if (current === revision) loading.value = false
+    }
+  }
+
+  async function save(draft: LoginConfigDraft) {
+    if (!canSave.value || saving.value || loading.value || error.value) return false
+    const current = revision
+    saving.value = true
+    try {
+      const payload = toApplicationPayload(draft, application)
+      if (application) {
+        const { result, success } = await updateThirdPartyApplication(application.id, payload)
+        if (success === false || !result) throw new Error()
+      } else {
+        const { result, success } = await createThirdPartyApplication(payload)
+        if (current !== revision || !canSave.value) return false
+        if (success === false) throw new Error()
+        if (!result?.id) {
+          error.value = true
+          throw new Error()
+        }
+        application = result
+      }
+      return current === revision && canSave.value
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function reload() {
+    if (!canSave.value || !application?.id) return
+    const current = revision
+    const id = application.id
+    try {
+      const { result, success } = await getThirdPartyApplication(id)
+      if (current !== revision || !canSave.value) return
+      const config = success !== false && result?.id === id && fromApplication(result, true)
+      if (!config) return
+      application = result
+      editing.value = config
+    } catch {
+      // 静默刷新失败时保留当前编辑态，不阻断停留在当前页。
+    }
+  }
+
+  return { canSave, editing, loading, saving, error, callbackBasePath, load, reload, reset, save }
 }

@@ -51,9 +51,16 @@ function fixture({ secure = true, denied = false, legacy = () => true, standalon
   const imports = {
     vue,
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@vueuse/core': {
+      createReusableTemplate: () => [{}, {}],
+      useElementSize: () => ({ width: vue.ref(1200), height: vue.ref(800) }),
+    },
     'ant-design-vue': { message: {
       success: key => messages.push(['success', key]), error: key => messages.push(['error', key]),
     } },
+    '@jetlinks-web-core/utils': {
+      onlyMessage: (key, type = 'success') => messages.push([type, key]),
+    },
     './consts': { edgeDefaultUrl: '/edge/' },
     './project-storage': { isProjectStorageEnabled: () => false },
     './useThirdPartyLogin': { useThirdPartyLogin: () => ({}) },

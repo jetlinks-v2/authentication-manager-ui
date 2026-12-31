@@ -49,6 +49,12 @@
                         {{ $t('User.index.673867-21') }}
                       </j-permission-button>
                     </a-menu-item>
+                    <a-menu-divider />
+                    <a-menu-item key="sync">
+                      <j-permission-button :hasPermission="`${permission}:add`" @click="onSyncUsers">
+                        {{ $t('PreProvision.title') }}
+                      </j-permission-button>
+                    </a-menu-item>
                   </a-menu>
                 </template>
               </a-dropdown>
@@ -70,6 +76,7 @@
         <j-pro-table :body-style="{ padding: 0, background: 'transparent' }"
             ref="tableRef"
             class="pro-table__no-padding"
+            flush
             :columns="visibleColumns"
             :request="requestUsers"
             @request-error="loadFailed = true"
@@ -102,9 +109,17 @@
             </j-ellipsis>
           </template>
           <template #username="slotProps">
-            <span class="user-tag">
-              <j-ellipsis>{{ slotProps.username }}</j-ellipsis>
+            <span v-if="slotProps.username" class="user-tag">
+              <span class="user-tag__text">
+                <j-ellipsis>{{ slotProps.username }}</j-ellipsis>
+              </span>
+              <a-typography-text
+                class="user-tag__copy"
+                :copyable="{ text: slotProps.username }"
+                @click.stop
+              />
             </span>
+            <span v-else>{{ $t('comm.table.empty') }}</span>
           </template>
           <!-- 职位列已屏蔽，保留原渲染。
           <template #positions="slotProps">
@@ -224,6 +239,7 @@ import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import type { ConditionQueryTerm } from '@authentication-manager-ui/views/system/conditionFilterUtils'
 
 import { createReusableTemplate } from '@vueuse/core'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 
 import EditUserDialog from './components/EditUserDialog.vue';
 import {
@@ -251,6 +267,8 @@ defineOptions({ name: 'UserMange' })
 
 const {t: $t} = useI18n();
 const permission = 'system/User';
+const menu = useMenuStore();
+const onSyncUsers = () => menu.jumpPage('system/User/Sync', {});
 const hideContactFields = componentsRegistry.getRegistry(`${permission}:user-fields`)
   .some(item => item.mode === 'hide' && item.target === 'contact');
 const { formatRoleName, loadRoleOptions, getRoleOptions } = useApplicationRoleSelection();
@@ -281,6 +299,7 @@ const columns = [
     title: $t('User.index.673867-10'),
     dataIndex: 'name',
     key: 'name',
+    width: 140,
     ellipsis: true,
     search: {
       type: 'string',
@@ -290,7 +309,7 @@ const columns = [
     title: $t('User.index.673867-11'),
     dataIndex: 'username',
     key: 'username',
-    width: 150,
+    width: 280,
     scopedSlots: true,
     search: {
       type: 'string',
@@ -300,6 +319,7 @@ const columns = [
     title: $t('User.index.673867-12'),
     dataIndex: 'type',
     key: 'type',
+    width: 110,
     ellipsis: true,
     search: {
       type: 'select',
@@ -324,6 +344,7 @@ const columns = [
     title: $t('User.index.673867-14'),
     dataIndex: 'status',
     key: 'status',
+    width: 90,
     ellipsis: true,
     search: {
       rename: 'status',
@@ -345,6 +366,7 @@ const columns = [
     title: $t('User.index.673867-15'),
     dataIndex: 'telephone',
     key: 'telephone',
+    width: 135,
     ellipsis: true,
     search: {
       type: 'string',
@@ -366,7 +388,7 @@ const columns = [
     dataIndex: 'action',
     key: 'action',
     fixed: 'right',
-    width: 100,
+    width: 120,
     scopedSlots: true,
   },
 ];
@@ -560,7 +582,7 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 0 var(--space-6) var(--space-4);
+  padding: 0 0 var(--space-4);
 }
 
 .user-tag {
@@ -572,6 +594,25 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   font-family: var(--font-mono);
   font-size: var(--fs-12);
   line-height: 1.4;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: middle;
+}
+
+.user-tag__text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.user-tag__copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+
+  :deep(.ant-typography-copy) {
+    margin-inline-start: 0;
+  }
 }
 </style>

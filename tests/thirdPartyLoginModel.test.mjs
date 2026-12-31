@@ -26,7 +26,7 @@ const {
 } = model
 
 test('only exposes login methods backed by existing providers', () => {
-  assert.deepEqual(loginMethods, ['wechat', 'dingtalk', 'oauth2', 'oidc'])
+  assert.deepEqual(loginMethods, ['oauth2', 'oidc', 'wechat', 'dingtalk'])
   const draft = createDraft('wechat')
   assert.equal(draft.name, '')
   assert.equal(draft.logoUrl, '')
@@ -102,17 +102,19 @@ test('protocol and authentication enums accept backend value objects and reject 
   assert.equal(fromApplication(current).authenticationMethod, 'client_secret_basic')
 })
 
-test('the login list counts supported protocols separately and searches OIDC by client ID', async () => {
-  const data = [
-    oidcApplication({ client: { clientId: ' oidc-CLIENT ' } }),
-    { id: 'oauth', provider: 'third-party', name: 'OAuth', sso: { configuration: { type: 'oauth2' } } },
-    { id: 'other', provider: 'third-party', name: 'Unknown', sso: { configuration: { type: 'other' } } },
-    { id: 'empty', provider: 'third-party', name: 'No SSO' },
-  ]
+function loginHooks(applications, jumps = [], lifecycle = {}) {
+  const constantsSource = readFileSync(new URL('../views/system/ThirdPartyLogin/constants.ts', import.meta.url), 'utf8')
+  const constantsModule = {}
+  new Function('exports', ts.transpileModule(constantsSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(constantsModule)
   const imports = {
-    vue: { computed, ref, onMounted() {} },
+    vue: { computed, ref, onMounted() {}, onActivated() {}, onDeactivated() {}, ...lifecycle },
+    '@authentication-manager-ui/api/system/thirdPartyUserSync': { listPreProvisionChannels: applications.listPreProvisionChannels ?? (async () => []) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage: (...args) => jumps.push(args) }) },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: () => true }) },
-    '@authentication-manager-ui/api/system/thirdPartyLogin': { queryThirdPartyApplications: async () => ({ result: { data } }) },
+    '@authentication-manager-ui/api/system/thirdPartyLogin': { getSystemPaths: async () => ({ result: {} }), ...applications },
+    './constants': constantsModule,
     './model': model,
   }
   const source = readFileSync(new URL('../views/system/ThirdPartyLogin/useThirdPartyLogin.ts', import.meta.url), 'utf8')
@@ -121,17 +123,147 @@ test('the login list counts supported protocols separately and searches OIDC by 
   })
   const exported = {}
   new Function('require', 'exports', outputText)(id => imports[id], exported)
-  const page = exported.useThirdPartyLogin()
+  return exported
+}
+
+test('directory health never blocks the list, ignores stale results and reloads after activation', async () => {
+  const stale = Promise.withResolvers()
+  const current = Promise.withResolvers()
+  const requests = [stale, current]
+  const lifecycle = {}
+  const page = loginHooks({
+    queryThirdPartyApplications: async () => ({ result: { data: [oidcApplication({})] } }),
+    listPreProvisionChannels: options => {
+      assert.deepEqual(options, { hiddenError: true })
+      return requests.shift()?.promise ?? Promise.reject(Error('offline'))
+    },
+  }, [], {
+    onActivated(callback) { lifecycle.activate = callback },
+    onDeactivated(callback) { lifecycle.deactivate = callback },
+  }).useThirdPartyLogin()
   await page.loadRecords()
+  assert.equal(page.records.value.length, 1)
+  assert.equal(page.loading.value, false)
+  lifecycle.deactivate()
+  lifecycle.activate()
+  const health = { status: 'failed', error: 'HTTP 403 Forbidden' }
+  current.resolve([{ id: 'oidc-1', health }])
+  stale.resolve([{ id: 'oidc-1', health: { status: 'healthy' } }])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(page.health.value.get('oidc-1'), health)
+  await page.loadRecords()
+  assert.equal(page.health.value.size, 0)
+  assert.equal(page.error.value, false)
+})
+
+test('the login list counts supported protocols separately and searches OIDC by client ID', async () => {
+  const jumps = []
+  const data = [
+    oidcApplication({ client: { clientId: ' oidc-CLIENT ' } }),
+    { id: 'oauth', provider: 'third-party', name: 'OAuth', sso: { configuration: { type: 'oauth2' } } },
+    { id: 'other', provider: 'third-party', name: 'Unknown', sso: { configuration: { type: 'other' } } },
+    { id: 'empty', provider: 'third-party', name: 'No SSO' },
+  ]
+  data[0].sso.userSync = { enabled: true, authType: 'bearer_token', clientSecret: 'first' }
+  data[1].sso.userSync = { enabled: false, authType: 'bearer_token', clientSecret: 'second' }
+  let queries = 0
+  const page = loginHooks({ queryThirdPartyApplications: async () => {
+    queries++
+    return { result: { data } }
+  } }, jumps).useThirdPartyLogin()
+  await page.loadRecords()
+  assert.equal(queries, 1)
+  assert.deepEqual(page.records.value.map(record => record.userSync.enabled), [true, false])
+  assert.ok(page.records.value.every(record => !('clientSecret' in record.userSync)))
+  assert.equal(page.error.value, false)
   assert.equal(page.countFor('all'), 2)
   assert.equal(page.countFor('oidc'), 1)
   assert.equal(page.countFor('oauth2'), 1)
+  page.openCreate()
   page.selectedMethod.value = 'oidc'
   page.filterTerms.value = [{ value: 'OIDC-client' }]
   assert.deepEqual(page.visibleRecords.value.map(identifierOf), ['oidc-CLIENT'])
   page.openCreate()
-  assert.equal(page.creatingMethod.value, 'oidc')
+  page.openEdit(page.visibleRecords.value[0])
+  assert.deepEqual(jumps, [
+    ['system/ThirdPartyLogin/Save', { query: {} }],
+    ['system/ThirdPartyLogin/Save', { query: { method: 'oidc' } }],
+    ['system/ThirdPartyLogin/Save', { query: { id: data[0].id } }],
+  ])
   assert.equal(fromApplication(data[2]), undefined)
+})
+
+test('one application update saves the sync configuration and preserves shared credentials even when disabling', async () => {
+  const userSync = model.createUserSyncConfig()
+  userSync.enabled = true
+  Object.assign(userSync, { usersUrl: 'https://old.test', authType: 'bearer_token', clientSecret: 'saved-token' })
+  const authentication = { clientId: 'shared', secretRef: 'login-ref', extra: 'keep' }
+  const current = oidcApplication({ useSharedClient: true }, { authentication, other: true })
+  current.sso.userSync = userSync
+  const writes = []
+  const reads = []
+  const editor = loginHooks({
+    getThirdPartyApplication: async id => { reads.push(id); return { result: current } },
+    updateThirdPartyApplication: async (id, payload) => {
+      assert.equal(id, current.id)
+      writes.push(payload)
+      return { result: writes.length > 1 }
+    },
+  }).useLoginEditor()
+  await editor.load(current.id)
+  assert.deepEqual(reads, [current.id])
+  const draft = { ...editor.editing.value, userSync: model.userSyncDraft(editor.editing.value.userSync) }
+  assert.equal(draft.userSync.clientSecret, undefined)
+  assert.equal(draft.userSync.hasSecret, true)
+  draft.clientId = 'changed'
+  draft.userSync.enabled = false
+  draft.userSync.clientSecret = 'discard'
+  await assert.rejects(editor.save(draft))
+  assert.equal(writes.length, 1)
+  assert.equal(current.sso.userSync.clientSecret, 'saved-token')
+  assert.equal(await editor.save(draft), true)
+  assert.equal(writes.length, 2)
+  assert.deepEqual(writes[0], writes[1])
+  assert.equal(writes[1].sso.userSync.enabled, false)
+  assert.equal(writes[1].sso.userSync.clientSecret, undefined)
+  assert.equal(writes[1].sso.userSync.hasSecret, true)
+  assert.equal(writes[1].sso.userSync.usersUrl, 'https://old.test')
+  assert.deepEqual(writes[1].configurations, {
+    authentication: { ...authentication, clientId: 'changed', authenticationMethod: 'client_secret_basic' }, other: true,
+  })
+})
+
+test('editor ignores stale application detail and rejects failed updates and missing create ids', async () => {
+  const current = oidcApplication({})
+  const draft = createDraft('oidc')
+  draft.userSync.enabled = true
+  const pending = Promise.withResolvers()
+  const editor = loginHooks({
+    getThirdPartyApplication: () => pending.promise,
+    updateThirdPartyApplication: async () => ({ result: false }),
+    createThirdPartyApplication: async () => ({ result: {} }),
+  }).useLoginEditor()
+  const loading = editor.load(current.id)
+  await Promise.resolve()
+  editor.reset()
+  pending.resolve({ result: current })
+  await loading
+  assert.equal(editor.editing.value, undefined)
+  await editor.load(current.id)
+  await assert.rejects(editor.save(draft))
+  editor.reset()
+  await assert.rejects(editor.save(draft))
+  assert.equal(editor.error.value, true)
+})
+
+test('editor loads callbackBasePath in create mode so guide doc displays the real host URL', async () => {
+  const editor = loginHooks({
+    getSystemPaths: async () => ({ result: { 'base-path': 'https://cloud.example/api///' } }),
+  }).useLoginEditor()
+  await editor.load()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(editor.editing.value, undefined)
+  assert.equal(editor.callbackBasePath.value, 'https://cloud.example/api')
 })
 
 test('OIDC detail preserves manual endpoints, opaque fields and references without exposing list secrets', () => {
@@ -497,11 +629,38 @@ test('saves the selected auto-create and password while retaining unrelated SSO 
   const cleared = toApplicationPayload({
     ...createDraft('oauth2'),
     name: current.name,
+    autoCreateUser: false,
     usernamePrefix: '  ',
   }, current)
+  assert.equal(cleared.sso.autoCreateUser, false)
   assert.equal('usernamePrefix' in cleared.sso, false)
   assert.deepEqual(cleared.sso.roleIdList, [])
   assert.deepEqual(cleared.sso.orgIdList, [])
+})
+
+test('default permissions round-trip independently of auto-create and external role collection', () => {
+  for (const method of ['oauth2', 'oidc']) {
+    const draft = createDraft(method)
+    draft.autoCreateUser = false
+    draft.userSync.enabled = true
+    draft.userSync.fetchRoles = true
+    draft.userSync.usersUrl = 'https://example.com/Users'
+    draft.userSync.rolesUrl = ' https://example.com/Roles '
+    draft.roleIdList = ['platform-role']
+    const saved = toApplicationPayload(draft)
+    const reopened = fromApplication(saved, true)
+    assert.equal(reopened.autoCreateUser, false)
+    assert.equal(saved.configurations, undefined)
+    assert.equal(reopened.userSync.enabled, true)
+    assert.equal(reopened.userSync.fetchRoles, true)
+    assert.equal(reopened.userSync.rolesUrl, 'https://example.com/Roles')
+    assert.deepEqual(reopened.roleIdList, ['platform-role'])
+    reopened.userSync.fetchRoles = false
+    const updated = toApplicationPayload(reopened, saved)
+    assert.equal(updated.sso.userSync.rolesUrl, '')
+    assert.deepEqual(updated.sso.roleIdList, ['platform-role'])
+    assert.deepEqual(updated.sso.orgIdList, [])
+  }
 })
 
 test('editing each provider preserves disabled auto-create and existing password, roles and organizations', () => {
@@ -534,4 +693,27 @@ test('missing legacy auto-create is false and a missing password is never genera
   assert.equal(draft.autoCreateUser, false)
   assert.equal(draft.defaultPasswd, '')
   assert.equal(toApplicationPayload(draft, application).sso.defaultPasswd, '')
+})
+
+test('editor reload refreshes editing in place without toggling loading after save', async () => {
+  let version = 1
+  const editor = loginHooks({
+    getThirdPartyApplication: async id => ({
+      result: { ...oidcApplication({}), id, name: `OIDC v${version}` },
+    }),
+    updateThirdPartyApplication: async () => {
+      version = 2
+      return { result: true }
+    },
+  }).useLoginEditor()
+
+  await editor.load('app-reload')
+  assert.equal(editor.editing.value?.name, 'OIDC v1')
+  assert.equal(editor.loading.value, false)
+
+  const draft = { ...editor.editing.value, name: 'OIDC v2', userSync: model.userSyncDraft(editor.editing.value.userSync) }
+  assert.equal(await editor.save(draft), true)
+  await editor.reload()
+  assert.equal(editor.loading.value, false)
+  assert.equal(editor.editing.value?.name, 'OIDC v2')
 })

@@ -1,5 +1,53 @@
 # Authentication Manager UI
 
+## 第三方登录 · 外部通讯录与同步用户
+
+「第三方登录」配置渠道如何访问外部通讯录，「用户管理 → 批量操作 → 同步用户」决定预创建或绑定哪些账号。OAuth2/OIDC 渠道的外部通讯录默认关闭。`provider` 为空或 `default` 时使用默认 HTTP 同步，按 SCIM 2.0 解析，也可配置其他响应格式。
+
+### 渠道配置与保存顺序
+
+`system/ThirdPartyLogin/Save`（`views/system/ThirdPartyLogin/Save/index.vue`）沿用 `system/ThirdPartyLogin:save`。新增沿用列表所选登录方式，未指定时默认 OAuth2。保存时校验各分区并定位错误，取消不提交。`Save/sections.ts` 分开处理「账号绑定规则」和「默认权限分配」：关闭首次登录自动建号后保留前缀和密码草稿但不校验，默认角色和所属组织可用于同步预填；开启时默认角色必填，所属组织选填。
+
+`views/system/ThirdPartyLogin/useThirdPartyLogin.ts` 通过 `api/system/thirdPartyLogin.ts` 随应用一次读写 `ApplicationEntity.sso.userSync`。用户同步与默认密码、自动建号等同属单点登录扩展配置，不新增表。应用响应可能含同步密钥；页面只显示是否已配置，不应记录完整响应。渠道摘要不含密钥。
+
+1. `components/UserSyncFields.vue` 使用独立完整地址。启用后必填用户接口 `usersUrl`，打开组织或角色开关后分别必填 `groupsUrl`、`rolesUrl`。使用 HTTPS；开发环境的私网 IPv4 HTTP 还需服务端放行。页面不推导路径。
+2. 默认复用单点登录凭据（OIDC 免密除外）。也可选择独立 OAuth2、Bearer、查询参数令牌或请求头令牌。后两种需填写 `tokenParamName`（例如 `access_token` 或 `X-Api-Key`），只允许 `[A-Za-z0-9_.~-]+`，请求头还禁止 `Host`、`Content-Length` 等保留名称。令牌值填在密码框，不写入地址。
+3. `model.ts` 的列表和编辑模型只保留 `hasSecret`，预览和保存都不回传已存密钥。鉴权方式不变且各启用接口与原地址同源（协议、主机、有效端口相同）时，留空沿用密钥；跨源或切换独立鉴权方式须重新输入。关闭已有配置时只停用，不提交本次未保存的编辑。
+
+组织、角色、成员地址均可点击标签或按回车追加公共静态变量、`{page}` 和 `{pageSize}`。仅成员地址可用 `{keyword}` 和已开启的组织、角色接口导出的变量。三处自定义变量名须匹配 `^[A-Za-z][A-Za-z0-9_]*$`、全局唯一且不能使用 `page`、`pageSize`、`keyword`，固定值或响应字段路径必填。探测组织、角色列表时无需先填完导出变量。
+
+`groupId`、`roleId` 不再自动提供，已有模板需显式声明。例如 Gitee 组织地址填 `https://gitee.com/api/v5/user/orgs`，组织标识映射为 `login`，另添加导出变量 `groupId`，字段路径填 `login`。成员地址填 `https://gitee.com/api/v5/orgs/{groupId}/members?page={page}&per_page={pageSize}`，用户名映射为 `login`、姓名映射为 `name`。列表路径留空时使用 SCIM `Resources` 或根数组，也可填写 `data.list` 等点分路径。用户唯一标识需与登录返回值一致。「测试连接并预览」不保存配置。
+
+**变量验证**：第三方登录与用户同步七个定向 Node 测试文件 148/148 通过，覆盖列表独立探测、成员样本、预览、保存与三语文案。`CHROME_CHANNEL=chrome node --test --test-name-pattern='user sync variable insertion' tests/thirdPartyPreProvision.browser.mjs` 通过 1/1，验证三个地址的标签点选、回车插入与开关联动。浏览器使用模拟接口，未验证真实身份源。
+
+#### 单点登录与外部通讯录界面重构及接口请求头/请求体动态变量配置
+
+- **目标**：按最新 `DESIGN.md` 纯中性白瓷与炭黑克制规范，将 `Save/ConfigForm.vue`（单点登录）与 `components/UserSyncFields.vue`（外部通讯录）统一重构为「左侧摘要态可折叠节点卡 + 右侧实时预览/实时验收与配置说明切换栏」双栏工作台；同时为组织、角色、成员三个接口补齐 `GET`/`POST`、自定义请求头与请求体（JSON / Form 表单）动态变量配置，并移除外部通讯录中的快捷模板区块；右侧单点登录预览直接复用 `@jetlinks-web-core/views/login/components/LoginPanelHeader.vue` 与 `LoginMethodActions.vue`，点击即可发起真实沙箱测试登录（弹窗授权 + `BroadcastChannel` / `postMessage` + 轮询展示外部身份与绑定预判结果），同时修正图标重置文案为「恢复默认图标」并仅在已上传自定义图标时展示。
+- **影响范围**：仅改动 `runtime-ui/modules/authentication-manager-ui`（`api/system/thirdPartyLogin.ts`、`api/system/thirdPartyUserSync.ts`、`views/system/ThirdPartyLogin/model.ts`、`views/system/ThirdPartyLogin/Save/sections.ts`、`views/system/ThirdPartyLogin/Save/ConfigForm.vue`、`views/system/ThirdPartyLogin/components/UserSyncFields.vue`、`locales/lang/{zh,en,ja}.json` 与对应测试）；不改动 `ui/`。
+- **验证结果**：`node --test tests/thirdPartyLoginForm.test.mjs tests/thirdPartyLoginModel.test.mjs tests/thirdPartyUserSync.test.mjs tests/thirdPartyUserSyncModel.test.mjs tests/thirdPartyButtonPermissions.test.mjs` 通过 **135/135**，改动文件 `vue-tsc` **0 错误**，`pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 构建通过，`git diff --check` 通过；commit / PR：`pending`。
+
+### 同步用户与平台授权
+
+`api/system/thirdPartyUserSync.ts` 通过 `/application/sso/{appId}/user-sync` 下的 `POST /_test`（请求体 `{ userSync, sso? }`）、`POST /users/_query` 和 `POST /groups/_query` 测试连接、查询用户和组。渠道、快照、绑定映射和管理员解绑使用 `/user/third-party/user-sync` 下的 `GET /channels`、`GET /{appId}/bindings`、`POST /users/_query`、`POST /_refresh` 和 `POST /{appId}/_unbind`。手工导入与预置提交使用 `/user/third-party/{appId}` 下的 `GET /pre-provision/template.{format}`、`POST /pre-provision/_parse` 及 `POST /_pre-provision`。右侧配置说明通过 `/system/config/document-help` 读取文档管理配置并按当前语言解析 `i18nMessages`；`docs/third-party-login-document-help.json` 提供可直接导入文档管理的种子 JSON 模板（覆盖 SSO 与 `userSync:connection` / `userSync:groups` / `userSync:members` / `userSync:default`）。
+
+「第三方登录」首次加载和返回列表时并行读取渠道 `health`。保存后服务端异步探测，`unknown` 时列表限次重查；缺少状态或渠道查询失败不影响主列表。已启用外部通讯录且状态为 `failed` 时，悬停标签旁红色图标可查看脱敏原因，有 `system/ThirdPartyLogin:save` 权限时点击图标或标签直达「外部通讯录」。测试连接和探测返回结构失败时就地显示服务端返回的 `error`。
+
+**渠道健康验证**：第三方登录与同步用户七个定向 Node 测试文件 150/150 通过。`CHROME_CHANNEL=chrome node --test --test-name-pattern='directory health|snapshot refresh' tests/thirdPartyPreProvision.browser.mjs` 对应的 3 个模拟用例通过，覆盖状态重查、详情悬停、修复跳转和 960px、1440px 同步页刷新，未连接真实身份源。
+
+`system/User/Sync`（`views/system/User/Sync/index.vue`）要求 `system/User:add`，不授予应用管理权限。主列表接入 `@jetlinks-web-core/components` 的 `VirtualTable` 虚拟滚动（支持 50/100/200/500 条/页与虚拟切片全选），数据来自后端持久化通讯录表（同时涵盖自动拉取渠道与手工导入渠道），可按状态、来源渠道、外部部门、外部角色和关键词筛选。刷新不再展示单个渠道的失败横幅或弹窗，页面数据加载失败仍可重试。支持单人或跨页、跨渠道选择；停用、缺少外部标识或已绑定但缺少 `boundUserId` 的用户不可选。
+
+「手工录入」（`ManualOrExactSyncDrawer.vue`）顶部将来源渠道选择器、「批量导入」下拉按钮（与设备列表「批量操作」同款样式，含 Excel 导入及 `.xlsx`/`.csv` 模板下载）和「去开启外部通讯录 / 通讯录配置」合并为一排。手工录入默认以**平台账号列表**（`ManualBindAccountsPanel.vue`）为准，面向零星几个外部账号直接填写外部唯一标识绑定已有平台账号，并在界面提供场景说明，平台账号列表与绑定结果表均使用 `VirtualTable` 虚拟滚动（取消客户端分页，筛选变化时自动回顶）；点击「批量导入 → Excel 导入」切换至**流式批量导入**视图，支持 5MB / 5000 行内 `.xlsx`/`.csv`（4 列外部账号模板 `账号`、`用户名`、`组织`、`角色`）与「自动创建平台不存在的组织 / 角色（区分大小写）」勾选，通过 `createRuntimeNdJson` 消费 `/pre-provision/_import-stream` 实时渲染进度条与成功/失败计数；校验通过行自动入库并刷新主列表，失败行仅保留错误数据并在末尾追加 `错误信息` 列返回 `detailFile`，前端通过 `getFileDownloadUrl` 提供「下载错误明细」并支持修正后直接重新上传导入。
+
+`SyncConfirmDrawer.vue` 与 `PreProvisionAccounts.vue` 均使用 `VirtualTable` 承载数百至上千行配置与结果。顶部提供「开启账号前缀」开关（渠道已配 `usernamePrefix` 如 Gitee 时默认开启并复用，未配前缀时默认关闭、开启后前端生成 6 位随机小写字母数字前缀并支持刷新/编辑，仅作用于新建账号且不覆盖手工编辑的行），并同排支持覆盖初始密码（渠道列表接口仅下发 `hasDefaultPassword` 布尔标识、不下发明文默认密码，单行资料气泡支持独立设置密码）。上方提供带说明与高亮应用动作的「批量设置平台组织与角色」卡片工具栏（支持覆盖/追加应用到全部或当前筛选行），行内移除「应用到空行」仅保留「移除」；主列表不在页头或详情气泡暴露渠道默认密码，仅在勾选已同步用户后由底部操作栏统一提供「批量修改密码」（受 `system/User:update` 按钮权限及运行时校验控制，需确认新密码并通过二次确认弹窗后按 500 条分片调用 `/_reset-password`）。`preProvisionExternalUsers` 按 500 条分片提交，失败项可单独重试。`syncExternalOrganizations`、`syncExternalRoles` 开启后优先按大小写敏感完全匹配复用平台已有组织与角色，不存在时按权限自动新建（新角色不自动获得平台权限）。
+
+**本轮验证**：`node --test tests/thirdPartyPreProvision.test.mjs tests/thirdPartyUserSync.test.mjs tests/thirdPartyUserSyncModel.test.mjs tests/thirdPartyLoginModel.test.mjs tests/thirdPartyLoginForm.test.mjs tests/thirdPartyButtonPermissions.test.mjs` **157/157 通过**（覆盖流式 NDJSON 导入与服务端错误边界、三语文案键与占位符一致、随机 6 位前缀与渠道前缀复用、批量与单行密码提交、500 条分片改密及含手工录入平台账号列表在内的全链路 `VirtualTable` 接入）；`vue-tsc` 对本次改动文件 0 诊断；`vite build -- --module-name authentication-manager-ui` 隔离构建通过（6.88s）；`git diff --check` 通过。模块无独立 lint 脚本；真实浏览器虚拟滚动大样本渲染与前后端联调待环境验收（PR: https://github.com/jetlinks-v2/authentication-manager-ui/pull/229）。
+
+已绑定且可选的用户可「调整权限」。`views/system/User/preProvision.ts` 用 `boundOrgIds` 和 `boundRoleIds` 预填，按 `update_grants` 提交 `targetUserId` 和目标组织、角色集合，不更换绑定。清空选择可能移除可管理范围内的关联；范围外授权及不可分配角色保留。
+
+**历史验证（非本轮）**：模块内 `node --test tests/thirdParty*.test.mjs` 改前 136/138，改后 145/146，仅 `tests/thirdPartyLoginMenu.test.mjs:35` 既有 `system/Apply` 菜单归属断言失败。登录模型、表单、用户同步和预创建定向测试 118/118 通过。`CHROME_CHANNEL=chrome node --test tests/thirdPartyPreProvision.browser.mjs` 在 960px、1440px 下 4/4 通过，覆盖五种鉴权、折叠映射区、编辑回显、跨页选择、失败重试和手工录入。浏览器使用模拟接口，真实租户与身份源仍需联调。
+
+宿主 `vue-tsc --noEmit -p tsconfig.json` 退出码为 0，但 `--listFilesOnly` 未枚举源码；`vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false` 退出码为 2，改前、改后均为 390 条诊断，日志逐字节一致，本次目标文件 0 条。仓外副本中 `vite build --outDir <仓外模块目录>/dist -- --module-name authentication-manager-ui` 通过。模块未配置独立 lint 脚本。
+
 ## 开放平台 · OAuth2 用户授权
 
 在「开放平台 → 应用详情 → 接入凭据」填写与接入方请求完全一致的 HTTP 或 HTTPS 回调地址。按回车或失焦保存，按 Esc 撤销。地址保存在 `configurations.userAuthorization.redirectUri`，保存后可切换「OAuth2 用户授权」开关 `enabled`。启用期间须保留有效地址，停用时保留地址。修改用户授权后需重新授权。回调地址和跳转点独立保存。
