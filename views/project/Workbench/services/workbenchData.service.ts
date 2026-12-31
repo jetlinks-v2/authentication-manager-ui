@@ -322,11 +322,24 @@ export async function fetchWorkbenchSpaces(fallbackTypeLabel: string): Promise<W
   return summarizeSpaceTree(tree, fallbackTypeLabel)
 }
 
-const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<string, string> | null> => {
-  const map = new Map<string, string>()
-  const uniqueIds = [...new Set(deviceIds.filter(Boolean))]
-  if (!uniqueIds.length) return map
+interface DeviceSpaceNames {
+  names: Map<string, string>
+  boundDeviceIds: Set<string>
+}
 
+const isDeviceBinding = (row: JsonRecord): boolean => {
+  if (textOf(row.channelId, row.channelRecordId)) return false
+  const objectType = textOf(row.objectType, recordOf(row.extensions).assetType)
+  return !objectType || objectType === 'device'
+}
+
+const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<DeviceSpaceNames | null> => {
+  const map = new Map<string, string>()
+  const boundDeviceIds = new Set<string>()
+  const uniqueIds = [...new Set(deviceIds.filter(Boolean))]
+  if (!uniqueIds.length) return { names: map, boundDeviceIds }
+
+  let bindings: JsonRecord[]
   try {
     const response = await request.post(
       '/space/data-bind/_query/no-paging',
@@ -336,19 +349,51 @@ const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<
       },
       { hiddenError: true },
     )
-    for (const row of rowsOf(response)) {
+    bindings = rowsOf(response).filter(isDeviceBinding)
+    const pendingSpaceIds = new Map<string, string>()
+    for (const row of bindings) {
       const ext = recordOf(row.extensions)
-      const deviceId = textOf(row.deviceId, ext.deviceId)
+      // 有持久化 objectType 时不回退到扩展里的父设备 ID，避免通道行污染整机。
+      const deviceId = textOf(row.deviceId, row.objectType ? undefined : ext.deviceId)
       const spaceName = textOf(ext.spaceName, row.spaceName)
-      if (deviceId && spaceName && !map.has(deviceId)) {
-        map.set(deviceId, spaceName)
+      if (deviceId && spaceName && !map.has(deviceId)) map.set(deviceId, spaceName)
+      const spaceId = textOf(row.spaceId)
+      if (deviceId && spaceId && !map.has(deviceId)) {
+        pendingSpaceIds.set(deviceId, spaceId)
+        boundDeviceIds.add(deviceId)
+      }
+    }
+
+    if (pendingSpaceIds.size) {
+      try {
+        const spaceResponse = await request.post(
+          '/space/_query/tree',
+          { paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }] },
+          { hiddenError: true },
+        )
+        const spaceNames = new Map<string, string>()
+        const collect = (nodes: RawSpaceNode[]): void => {
+          for (const node of nodes) {
+            const id = textOf(node.id)
+            const name = textOf(node.name, node.code, node.id)
+            if (id && name) spaceNames.set(id, name)
+            if (Array.isArray(node.children) && node.children.length) collect(node.children)
+          }
+        }
+        collect(rowsOf(spaceResponse) as RawSpaceNode[])
+        for (const [deviceId, spaceId] of pendingSpaceIds) {
+          const spaceName = spaceNames.get(spaceId)
+          if (spaceName) map.set(deviceId, spaceName)
+        }
+      } catch {
+        // 保留绑定查询已得到的名称及 spaceId 状态，待补名设备显示未知。
       }
     }
   } catch {
     // 请求失败不能判断为未绑定。
     return null
   }
-  return map
+  return { names: map, boundDeviceIds }
 }
 
 export interface DeviceLabelOptions {
@@ -431,7 +476,8 @@ export async function fetchWorkbenchDevices(
       name: textOf(row.name, id),
       productName: textOf(row.productName, recordOf(row.product).name) || '—',
       spaceName: includeSpaces
-        ? spaceNameMap?.get(id) || textOf(row.spaceName) || (spaceNameMap ? labels.unboundSpaceLabel : '—')
+        ? spaceNameMap?.names.get(id) || textOf(row.spaceName)
+          || (spaceNameMap?.boundDeviceIds.has(id) ? '—' : spaceNameMap ? labels.unboundSpaceLabel : '—')
         : '',
       state,
       stateLabel,

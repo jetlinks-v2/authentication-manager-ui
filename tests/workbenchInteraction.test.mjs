@@ -754,3 +754,120 @@ test('已订阅应用探测失败不吞错伪装成无订阅，重试后恢复�
   const links = walk(race.byClass('wb2-sub-apps')[0], node => node.type === 'a')
   assert.deepEqual(links.map(link => link.props.href), ['/app/proj-b/eldercare/#/'])
 })
+
+test('设备绑定只返回 spaceId 时，工作台按空间树补齐空间名称', async () => {
+  const requests = []
+  const service = loadDataService(async (url, body) => {
+    requests.push([url, body])
+    if (url === '/device/instance/_count') return { result: 1 }
+    if (url === '/device/instance/detail/_query') {
+      return { result: { total: 1, data: [{ id: 'dev-1', state: 'offline' }] } }
+    }
+    if (url === '/space/data-bind/_query/no-paging') {
+      return { result: [{ deviceId: 'dev-1', spaceId: 'space-child', extensions: {} }] }
+    }
+    if (url === '/space/_query/tree') {
+      return { result: [{ id: 'space-root', name: '南昌视频测试区域', children: [{ id: 'space-child', name: '南昌房建监控区' }] }] }
+    }
+    throw new Error(`unexpected request: ${url}`)
+  })
+
+  const devices = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
+  assert.equal(devices.items[0].spaceName, '南昌房建监控区')
+  assert.deepEqual(requests.map(([url]) => url), [
+    '/device/instance/_count',
+    '/device/instance/_count',
+    '/device/instance/_count',
+    '/device/instance/_count',
+    '/device/instance/detail/_query',
+    '/space/data-bind/_query/no-paging',
+    '/space/_query/tree',
+  ])
+})
+
+test('通道和其他对象的空间绑定不污染整机设备', async () => {
+  const requests = []
+  const service = loadDataService(async url => {
+    requests.push(url)
+    if (url === '/device/instance/_count') return { result: 1 }
+    if (url === '/device/instance/detail/_query') {
+      return { result: { total: 1, data: [{ id: 'dev-1', state: 'offline' }] } }
+    }
+    if (url === '/space/data-bind/_query/no-paging') {
+      return { result: [
+        { deviceId: 'dev-1', spaceId: 'space-channel', objectType: 'mediaChannel', channelId: 'channel-1' },
+        { deviceId: 'dev-1', spaceId: 'space-object', objectType: 'managed-object' },
+      ] }
+    }
+    throw new Error(`unexpected request: ${url}`)
+  })
+
+  const devices = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
+  assert.equal(devices.items[0].spaceName, '未绑定空间')
+  assert.equal(requests.includes('/space/_query/tree'), false)
+})
+
+test('空间树未命中已绑定空间时显示未知而不是未绑定', async () => {
+  const service = loadDataService(async url => {
+    if (url === '/device/instance/_count') return { result: 2 }
+    if (url === '/device/instance/detail/_query') {
+      return { result: { total: 2, data: [
+        { id: 'dev-visible', state: 'offline' },
+        { id: 'dev-hidden', state: 'offline' },
+      ] } }
+    }
+    if (url === '/space/data-bind/_query/no-paging') {
+      return { result: [
+        { deviceId: 'dev-visible', spaceId: 'space-hidden' },
+        { deviceId: 'dev-hidden', spaceId: 'space-missing' },
+      ] }
+    }
+    if (url === '/space/_query/tree') return { result: [{ id: 'other-space', name: '其他空间' }] }
+    throw new Error(`unexpected request: ${url}`)
+  })
+
+  const devices = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
+  assert.deepEqual(devices.items.map(item => item.spaceName), ['—', '—'])
+})
+
+test('空间树补查失败保留已有空间名称并标记待补名设备为未知', async () => {
+  const service = loadDataService(async url => {
+    if (url === '/device/instance/_count') return { result: 2 }
+    if (url === '/device/instance/detail/_query') {
+      return { result: { total: 2, data: [
+        { id: 'dev-known', state: 'offline' },
+        { id: 'dev-failed', state: 'offline' },
+      ] } }
+    }
+    if (url === '/space/data-bind/_query/no-paging') {
+      return { result: [
+        { deviceId: 'dev-known', extensions: { spaceName: '已有空间名称' } },
+        { deviceId: 'dev-failed', spaceId: 'space-failed' },
+      ] }
+    }
+    if (url === '/space/_query/tree') throw new Error('space tree unavailable')
+    throw new Error(`unexpected request: ${url}`)
+  })
+
+  const devices = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
+  assert.deepEqual(devices.items.map(item => item.spaceName), ['已有空间名称', '—'])
+})
+
+test('绑定已带空间名称时不重复查询空间树', async () => {
+  const requests = []
+  const service = loadDataService(async url => {
+    requests.push(url)
+    if (url === '/device/instance/_count') return { result: 1 }
+    if (url === '/device/instance/detail/_query') {
+      return { result: { total: 1, data: [{ id: 'dev-1', state: 'offline' }] } }
+    }
+    if (url === '/space/data-bind/_query/no-paging') {
+      return { result: [{ deviceId: 'dev-1', extensions: { spaceName: '已有空间名称' } }] }
+    }
+    throw new Error(`unexpected request: ${url}`)
+  })
+
+  const devices = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
+  assert.equal(devices.items[0].spaceName, '已有空间名称')
+  assert.equal(requests.includes('/space/_query/tree'), false)
+})
