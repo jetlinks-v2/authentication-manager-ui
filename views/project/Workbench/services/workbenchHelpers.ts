@@ -16,7 +16,6 @@ import type {
 export { shouldShowWorkbenchUsage }
 
 const VALID_HIDEABLE_KEYS = new Set<WorkbenchHideableBlockKey>([
-  'subscribedApps',
   'templateStart',
   'space',
   'act',

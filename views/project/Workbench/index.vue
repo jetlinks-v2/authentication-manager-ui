@@ -79,15 +79,6 @@
       </div>
 
       <div class="wb2-col wb2-col--side">
-        <WorkbenchSubscribedAppsCard
-          v-if="showSubscribedApps"
-          :section="subscribedApps"
-          :can-manage-roles="access.canViewRoles"
-          @open-roles="openTarget(WORKBENCH_TARGETS.roles)"
-          @retry="reloadSubscribedApps"
-          @hide="hideBlock('subscribedApps')"
-        />
-
         <WorkbenchSetupCard
           v-if="showSetup && setupSteps.length > 0"
           :steps="setupSteps"
@@ -159,7 +150,6 @@ import WorkbenchNoticesCard from './components/WorkbenchNoticesCard.vue'
 import WorkbenchQuickLinksCard from './components/WorkbenchQuickLinksCard.vue'
 import WorkbenchSetupCard from './components/WorkbenchSetupCard.vue'
 import WorkbenchSpaceCard from './components/WorkbenchSpaceCard.vue'
-import WorkbenchSubscribedAppsCard from './components/WorkbenchSubscribedAppsCard.vue'
 import WorkbenchTemplateStartCard from './components/WorkbenchTemplateStartCard.vue'
 import WorkbenchUsageCard from './components/WorkbenchUsageCard.vue'
 import { useWorkbenchActions } from './composables/useWorkbenchActions'
@@ -201,9 +191,7 @@ const {
   showSetup,
   showNotices,
   showQuickLinks,
-  showSubscribedApps,
   availableHideableBlocks,
-  subscribedApps,
   alarms,
   alarmConfigStatus,
   alarmListTarget,
@@ -222,7 +210,6 @@ const {
   statusChips,
   setDeviceFilter,
   setNoticeTab,
-  reloadSubscribedApps,
   reloadAlarms,
   reloadTemplateCatalog,
   refreshModels,

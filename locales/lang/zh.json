@@ -17,19 +17,11 @@
       "hideBlock": "隐藏「{name}」"
     },
     "blocks": {
-      "subscribedApps": "已订阅的应用",
       "activity": "告警趋势",
       "setup": "开始使用",
       "quickLinks": "快速链接",
       "templateStart": "模板中心",
       "space": "空间"
-    },
-    "subscribedApps": {
-      "title": "已订阅的应用",
-      "roleManage": "角色管理",
-      "loadFailed": "模块入口加载失败，请重试",
-      "retry": "重试",
-      "openInNewTab": "在新标签页打开 {name}"
     },
     "hero": {
       "setupProgress": "开始使用 {done} / {total}",

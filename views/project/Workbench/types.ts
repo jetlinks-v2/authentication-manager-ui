@@ -1,18 +1,6 @@
 import type { RecentVisitLink } from '@authentication-manager-ui/visDashboard/Base/Saas/useRecentVisitNavigation'
-import type { SubscribedAppAccent, SubscribedAppIconSvg } from '@jetlinks-web-core/types/module'
 
-export type WorkbenchHideableBlockKey = 'subscribedApps' | 'templateStart' | 'space' | 'act' | 'setup' | 'quick'
-
-export interface WorkbenchSubscribedAppItem {
-  appId: string
-  name: string
-  desc: string
-  href: string
-  accent: SubscribedAppAccent
-  logoUrl?: string
-  icon?: string
-  iconSvg?: SubscribedAppIconSvg
-}
+export type WorkbenchHideableBlockKey = 'templateStart' | 'space' | 'act' | 'setup' | 'quick'
 
 export type WorkbenchSetupStepKey = 'space' | 'people' | 'device' | 'vision' | 'alarm' | 'knowledge' | 'inspection'
 

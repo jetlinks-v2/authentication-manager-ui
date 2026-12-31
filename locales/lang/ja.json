@@ -17,19 +17,11 @@
       "hideBlock": "「{name}」を非表示"
     },
     "blocks": {
-      "subscribedApps": "契約済みアプリ",
       "activity": "アラーム推移",
       "setup": "はじめに",
       "quickLinks": "クイックリンク",
       "templateStart": "テンプレートセンター",
       "space": "スペース"
-    },
-    "subscribedApps": {
-      "title": "契約済みアプリ",
-      "roleManage": "ロール管理",
-      "loadFailed": "モジュールの読み込みに失敗しました",
-      "retry": "再試行",
-      "openInNewTab": "新しいタブで {name} を開く"
     },
     "hero": {
       "setupProgress": "はじめに {done} / {total}",

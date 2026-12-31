@@ -48,14 +48,16 @@ export const useMenuSetting = (options: UseMenuSettingOptions = {}) => {
   const visible = ref(false)
 
   const appGroups = computed(() => collectAppMenuGroups(
-    drafts.value.app,
+    drafts.value[activeOwner.value],
     options.orderedAppIds?.() ?? [],
   ))
 
   const appFilterOptions = computed<MenuAppFilterOption[]>(() => {
-    if (activeOwner.value !== 'app') return []
     if (!appGroups.value.some(group => Boolean(group.appId))) return []
     const total = appGroups.value.reduce((sum, group) => sum + group.count, 0)
+    const ungroupedLabel = activeOwner.value === 'iot'
+      ? t('Role.globalPermissions.projectPlatform')
+      : t('MenuSetting.appFilter.ungrouped')
     return [
       {
         value: APP_MENU_FILTER_ALL,
@@ -71,7 +73,7 @@ export const useMenuSetting = (options: UseMenuSettingOptions = {}) => {
           key: group.key,
           label: group.appId
             ? (options.resolveAppLabel?.(group.appId) || group.appId)
-            : t('MenuSetting.appFilter.ungrouped'),
+            : ungroupedLabel,
           count: group.count,
         },
       })),
@@ -79,10 +81,6 @@ export const useMenuSetting = (options: UseMenuSettingOptions = {}) => {
   })
 
   watch([activeOwner, appGroups], () => {
-    if (activeOwner.value !== 'app') {
-      activeAppFilter.value = APP_MENU_FILTER_ALL
-      return
-    }
     if (
       activeAppFilter.value !== APP_MENU_FILTER_ALL
       && !appGroups.value.some(group => group.key === activeAppFilter.value)
@@ -92,9 +90,7 @@ export const useMenuSetting = (options: UseMenuSettingOptions = {}) => {
   })
 
   const treeData = computed(() => (
-    activeOwner.value === 'app'
-      ? filterMenuTreeByAppId(drafts.value.app, activeAppFilter.value)
-      : drafts.value[activeOwner.value]
+    filterMenuTreeByAppId(drafts.value[activeOwner.value], activeAppFilter.value)
   ))
   const selectedKeys = computed(() => flattenMenus(treeData.value)
     .filter(menu => menu.options?.show === true).map(menu => menu.id))

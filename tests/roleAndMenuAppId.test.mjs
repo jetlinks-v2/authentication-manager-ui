@@ -18,7 +18,8 @@ const roleBoundaries = {
     export const request = Object.fromEntries(['get', 'post', 'put'].map(method => [method, (url, data, config) => {
       http.calls.push({ method, url, data, config }); return http.handler(method, url, data);
     }]));`,
-  '@jetlinks-web/utils': 'export const notices = []; export const onlyMessage = (...args) => notices.push(args);',
+  '@jetlinks-web-core/utils': 'export const notices = []; export const onlyMessage = (...args) => notices.push(args);',
+  '@jetlinks-web/utils': 'export { notices, onlyMessage } from "@jetlinks-web-core/utils";',
   'vue-i18n': 'export const useI18n = () => ({ t: key => key, te: () => false });',
   'vue-router': `import { reactive } from 'vue'; export const route = reactive({ params: { id: 'role-1' } }); export const useRoute = () => route; export const useRouter = () => ({});`,
   '@jetlinks-web-core/hooks': `export { useMenuAssetPermissionEditor } from '${core}/hooks/useMenuAssetPermissionEditor';
@@ -286,4 +287,90 @@ test('menu setting groups app tab by appId, prevents cross-module drag, and pres
   assert.equal(byId.get('fire-2').appId, 'fire-control')
   assert.equal(byId.get('park-1').appId, 'smart-park')
   assert.equal(byId.get('other-1').appId, undefined)
+})
+
+test('migrated owner=iot business apps strip legacy appId, group by businessAppCode, block cross-group drag, and preserve sibling sort', () => {
+  const base = [
+    { id: 'iot-1', code: 'iot-1', name: '设备', owner: 'iot', sortIndex: 10 },
+    { id: 'iot-2', code: 'iot-2', name: '空间', owner: 'iot', sortIndex: 20 },
+    {
+      id: 'park-1', code: 'cockpit', name: '综合驾驶舱', owner: 'iot', sortIndex: 10,
+      options: { meta: { businessAppCode: 'smart-park' } },
+      children: [
+        { id: 'park-1-a', code: 'cockpit/a', name: '总览', owner: 'iot', sortIndex: 10, options: { meta: { businessAppCode: 'smart-park' } } },
+      ],
+    },
+    { id: 'park-2', code: 'traffic', name: '通行管理', owner: 'iot', sortIndex: 20, options: { meta: { businessAppCode: 'smart-park' } } },
+    { id: 'iframe-1', code: 'ext', name: '外部嵌入', owner: 'iot', appId: 'third-party-1', sortIndex: 90 },
+  ]
+  // Simulate legacy DB records that still carry owner='app' and top-level appId='smart-park'
+  const saved = [
+    { id: 'iot-1', code: 'iot-1', name: '设备', owner: 'iot', sortIndex: 10, options: { show: true } },
+    { id: 'park-1', code: 'cockpit', name: '综合驾驶舱', owner: 'app', appId: 'smart-park', sortIndex: 10, options: { show: true } },
+    { id: 'park-1-a', code: 'cockpit/a', name: '总览', owner: 'app', parentId: 'park-1', appId: 'smart-park', sortIndex: 10, options: { show: true } },
+    { id: 'park-2', code: 'traffic', name: '通行管理', owner: 'app', appId: 'smart-park', sortIndex: 20, options: { show: true } },
+    { id: 'iframe-1', code: 'ext', name: '外部嵌入', owner: 'iot', appId: 'third-party-1', sortIndex: 90, options: { show: true } },
+  ]
+
+  const { drafts, preserved } = menuMod.createMenuDrafts(base, saved)
+  assert.equal(drafts.app.length, 0)
+  const iotGroups = menuMod.collectAppMenuGroups(drafts.iot, ['fire-control', 'smart-park'])
+  assert.deepEqual(iotGroups, [
+    { key: 'smart-park', appId: 'smart-park', count: 3 },
+    { key: '__ungrouped__', count: 3 },
+  ])
+
+  const parkOnly = menuMod.filterMenuTreeByAppId(drafts.iot, 'smart-park')
+  assert.deepEqual(parkOnly.map(node => node.id), ['park-1', 'park-2'])
+
+  // Cross-group drag between smart-park and IoT platform is rejected
+  const crossDrag = menuMod.moveMenu(drafts.iot, { dragId: 'park-2', targetId: 'iot-1', placement: 'inside' })
+  assert.equal(crossDrag.find(node => node.id === 'park-2')?.parentId, null)
+
+  // Dragging within smart-park reorders only smart-park roots and keeps IoT platform sortIndex untouched
+  const reordered = menuMod.moveMenu(drafts.iot, { dragId: 'park-2', targetId: 'park-1', placement: 'before' })
+  assert.equal(reordered.find(node => node.id === 'park-2')?.sortIndex, 10)
+  assert.equal(reordered.find(node => node.id === 'park-1')?.sortIndex, 20)
+  assert.equal(reordered.find(node => node.id === 'iot-1')?.sortIndex, 10)
+  assert.equal(reordered.find(node => node.id === 'iot-2')?.sortIndex, 20)
+
+  // Save & sync strip legacy appId on migrated business apps while preserving businessAppCode and third-party iframe appId
+  const synced = menuMod.synchronizeMenuDefinitions({ ...drafts, iot: reordered }, base)
+  const payloads = menuMod.buildMenuPayloads(synced, preserved)
+  const byId = new Map(payloads.iot.map(item => [item.id, item]))
+  assert.equal(byId.get('park-1').owner, 'iot')
+  assert.equal(byId.get('park-1').appId, undefined)
+  assert.equal(byId.get('park-1').options.meta.businessAppCode, 'smart-park')
+  assert.equal(byId.get('park-1-a').appId, undefined)
+  assert.equal(byId.get('park-1-a').options.meta.businessAppCode, 'smart-park')
+  assert.equal(byId.get('iframe-1').appId, 'third-party-1')
+})
+
+test('role permission tree groups migrated owner=iot businessAppCode menus into dedicated app groups and isolates revocation', () => {
+  const candidates = [
+    makeMenu('iot-device', 'iot'),
+    makeMenu('fire-root', 'iot', {
+      options: { meta: { businessAppCode: 'fire-control' } },
+      children: [
+        makeMenu('fire-room', 'iot', { options: { meta: { businessAppCode: 'fire-control' } } }),
+      ],
+    }),
+    makeMenu('park-cockpit', 'iot', {
+      options: { meta: { businessAppCode: 'smart-park' } },
+    }),
+  ]
+  const groups = roleMod.buildGlobalRoleMenuGroups(candidates, candidates, {
+    orderedAppIds: ['fire-control', 'smart-park'],
+    iotLabel: '项目平台',
+    resolveAppLabel: code => ({ 'fire-control': '智慧消防', 'smart-park': '智慧园区' }[code] || code),
+  })
+  assert.deepEqual(groups.map(group => [group.key, group.label, group.visibleOwner, group.menus.map(m => m.id)]), [
+    ['iot', '项目平台', 'iot', ['iot-device']],
+    ['app:fire-control', '智慧消防', 'iot', ['fire-root', 'fire-room']],
+    ['app:smart-park', '智慧园区', 'iot', ['park-cockpit']],
+  ])
+
+  const editTree = roleMod.buildOwnerEditTree(candidates)
+  assert.deepEqual(editTree.map(node => node.id), ['iot-device', 'fire-root', 'park-cockpit'])
+  assert.equal(editTree[1].children[0].parentId, 'fire-root')
 })

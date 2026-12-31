@@ -58,7 +58,8 @@ test('parseWorkbenchPreferences 过滤非法键与已移除的 application/overv
   })
 
   const parsed = parseWorkbenchPreferences(raw)
-  assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true, subscribedApps: true })
+  // 已下线的 subscribedApps 历史隐藏偏好会被静默过滤，不阻塞工作台加载。
+  assert.deepEqual(parsed.hiddenBlocks, { act: false, space: true })
   assert.deepEqual(parsed.quickLinkIds, ['space', 'devices'])
   assert.deepEqual(parsed.completedSteps, { space: true, vision: false, knowledge: true, inspection: false })
   assert.equal('overview' in WORKBENCH_TARGETS, false)
@@ -522,7 +523,6 @@ test('工作台只依赖本模块和公共能力，不静态引入其他业务�
   const files = [
     'index.vue',
     'constants.ts',
-    'components/WorkbenchSubscribedAppsCard.vue',
     'components/WorkbenchTemplateStartCard.vue',
     'components/WorkbenchModelCatalog.vue',
     'components/WorkbenchAlarmCard.vue',
@@ -540,7 +540,7 @@ test('工作台只依赖本模块和公共能力，不静态引入其他业务�
   }
 })
 
-test('resolveWorkbenchAccess 仅在项目运行态且菜单就绪时开放已订阅应用挂件探测', () => {
+test('resolveWorkbenchAccess 不再暴露已移除的已订阅应用卡片开关', () => {
   const base = {
     isPrivate: false,
     isProjectRuntime: true,
@@ -553,8 +553,5 @@ test('resolveWorkbenchAccess 仅在项目运行态且菜单就绪时开放已订
     hasPermission: () => false,
     hasMarketplaceService: false,
   }
-  assert.equal(resolveWorkbenchAccess(base).canViewSubscribedApps, true)
-  assert.equal(resolveWorkbenchAccess({ ...base, menuReady: false }).canViewSubscribedApps, false)
-  assert.equal(resolveWorkbenchAccess({ ...base, isProjectRuntime: false }).canViewSubscribedApps, false)
-  assert.equal(resolveWorkbenchAccess({ ...base, isApplicationRuntime: true }).canViewSubscribedApps, false)
+  assert.equal('canViewSubscribedApps' in resolveWorkbenchAccess(base), false)
 })

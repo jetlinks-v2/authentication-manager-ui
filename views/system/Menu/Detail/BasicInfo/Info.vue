@@ -99,7 +99,7 @@
                 name="sortIndex"
                 :rules="[
                   {
-                    pattern: /^[0-9]*[1-9][0-9]*$/,
+                    pattern: /^(0|[1-9][0-9]*)$/,
                     message: $t('BasicInfo.Info.607342-13'),
                   },
                 ]"
@@ -191,9 +191,14 @@ const checkCode = async (_rule: any, value: string): Promise<any> => {
     // 编辑时不校验原本的编码
     return Promise.resolve('')
   } else {
+    const businessAppCode = typeof props.value?.options?.meta?.businessAppCode === 'string'
+      ? props.value.options.meta.businessAppCode.trim()
+      : ''
     const resp: any = await validMenuCode({
       code: value,
-      owner: OWNER_KEY,
+      owner: props.value?.owner || OWNER_KEY,
+      ...(props.value?.appId ? { appId: props.value.appId } : {}),
+      ...(businessAppCode ? { businessAppCode } : {}),
     })
     if (resp.result.passed) return Promise.resolve()
     else return Promise.reject($t('BasicInfo.Info.607342-17'))

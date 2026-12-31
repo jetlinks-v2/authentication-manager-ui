@@ -17,19 +17,11 @@
       "hideBlock": "Hide \"{name}\""
     },
     "blocks": {
-      "subscribedApps": "Subscribed Apps",
       "activity": "Alarm Trend",
       "setup": "Getting Started",
       "quickLinks": "Quick Links",
       "templateStart": "Template Center",
       "space": "Spaces"
-    },
-    "subscribedApps": {
-      "title": "Subscribed Apps",
-      "roleManage": "Roles",
-      "loadFailed": "Failed to load subscribed modules",
-      "retry": "Retry",
-      "openInNewTab": "Open {name} in a new tab"
     },
     "hero": {
       "setupProgress": "Getting started {done} / {total}",

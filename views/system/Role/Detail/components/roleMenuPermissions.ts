@@ -21,6 +21,17 @@ const normalizeAppId = (value: unknown): string => (
   typeof value === 'string' ? value.trim() : ''
 )
 
+const normalizeBusinessAppCode = (menu?: MenuPermissionNode | null): string => {
+  if (!menu) return ''
+  const options = (menu as Record<string, unknown>).options as Record<string, unknown> | undefined
+  const optionsMeta = options && typeof options === 'object' && !Array.isArray(options)
+    ? options.meta as Record<string, unknown> | undefined
+    : undefined
+  const directMeta = (menu as Record<string, unknown>).meta as Record<string, unknown> | undefined
+  const raw = optionsMeta?.businessAppCode ?? directMeta?.businessAppCode
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
 const flattenMenus = (menus: MenuPermissionNode[]): MenuPermissionNode[] =>
   menus.flatMap(menu => [menu, ...flattenMenus(menu.children || [])])
 
@@ -29,17 +40,26 @@ interface FlattenedCandidate {
   effectiveAppId: string
 }
 
-/** 展平候选菜单树；对于 owner='app' 子树沿祖先继承有效 appId，便于前后端兼容。 */
+/**
+ * 展平候选菜单树并沿同 owner 祖先继承业务应用归属：
+ * - owner='iot' 优先识别结构性 options.meta.businessAppCode；
+ * - owner='app' 兼容固定 appId 与 businessAppCode。
+ */
 const flattenCandidatesWithAppId = (
   menus: MenuPermissionNode[],
   inheritedAppId = '',
+  inheritedOwner = '',
 ): FlattenedCandidate[] => menus.flatMap(menu => {
-  const effectiveAppId = menu.owner === MODULE_APP_MENU_OWNER
-    ? (normalizeAppId(menu.appId) || inheritedAppId)
-    : ''
+  const owner = String(menu.owner ?? '')
+  const sameOwnerInherited = owner === inheritedOwner ? inheritedAppId : ''
+  const effectiveAppId = owner === MODULE_APP_MENU_OWNER
+    ? (normalizeAppId(menu.appId) || normalizeBusinessAppCode(menu) || sameOwnerInherited)
+    : owner === GLOBAL_MENU_OWNER
+      ? (normalizeBusinessAppCode(menu) || sameOwnerInherited)
+      : ''
   return [
     { menu, effectiveAppId },
-    ...flattenCandidatesWithAppId(menu.children || [], effectiveAppId),
+    ...flattenCandidatesWithAppId(menu.children || [], effectiveAppId, owner),
   ]
 })
 
@@ -71,6 +91,7 @@ export function buildGlobalRoleMenuGroups(
     menus: [],
   }
   const appGroupMenus = new Map<string, MenuPermissionGroupDefinition['menus']>()
+  const appGroupOwners = new Map<string, Set<string>>()
 
   for (const { menu, effectiveAppId } of flattenCandidatesWithAppId(candidates)) {
     const userMenu = userMap.get(menu.id)
@@ -82,16 +103,30 @@ export function buildGlobalRoleMenuGroups(
       .map(button => button.id)
 
     if (menu.owner === GLOBAL_MENU_OWNER) {
-      iotGroup.menus.push({ id: menu.id, buttonIds })
+      if (effectiveAppId) {
+        const userBusinessCode = normalizeBusinessAppCode(userMenu)
+        if (userBusinessCode && userBusinessCode !== effectiveAppId) continue
+        const bucket = appGroupMenus.get(effectiveAppId) ?? []
+        bucket.push({ id: menu.id, buttonIds })
+        appGroupMenus.set(effectiveAppId, bucket)
+        const owners = appGroupOwners.get(effectiveAppId) ?? new Set<string>()
+        owners.add(GLOBAL_MENU_OWNER)
+        appGroupOwners.set(effectiveAppId, owners)
+      } else {
+        iotGroup.menus.push({ id: menu.id, buttonIds })
+      }
       continue
     }
 
     if (menu.owner === MODULE_APP_MENU_OWNER && effectiveAppId) {
-      const userAppId = normalizeAppId(userMenu.appId)
+      const userAppId = normalizeAppId(userMenu.appId) || normalizeBusinessAppCode(userMenu)
       if (userAppId && userAppId !== effectiveAppId) continue
       const bucket = appGroupMenus.get(effectiveAppId) ?? []
       bucket.push({ id: menu.id, buttonIds })
       appGroupMenus.set(effectiveAppId, bucket)
+      const owners = appGroupOwners.get(effectiveAppId) ?? new Set<string>()
+      owners.add(MODULE_APP_MENU_OWNER)
+      appGroupOwners.set(effectiveAppId, owners)
     }
   }
 
@@ -103,37 +138,47 @@ export function buildGlobalRoleMenuGroups(
     return left.localeCompare(right)
   })
 
-  const appGroups: MenuPermissionGroupDefinition[] = sortedAppIds.map(appId => ({
-    key: toModuleAppGroupKey(appId),
-    label: options.resolveAppLabel?.(appId) || appId,
-    visibleOwner: MODULE_APP_MENU_OWNER,
-    menus: appGroupMenus.get(appId)!,
-  }))
+  const appGroups: MenuPermissionGroupDefinition[] = sortedAppIds.map(appId => {
+    const owners = appGroupOwners.get(appId)
+    const visibleOwner = owners && owners.size === 1 ? [...owners][0] : undefined
+    return {
+      key: toModuleAppGroupKey(appId),
+      label: options.resolveAppLabel?.(appId) || appId,
+      visibleOwner,
+      menus: appGroupMenus.get(appId)!,
+    }
+  })
 
   return [iotGroup, ...appGroups]
 }
 
 /**
- * 编辑器按子节点推导父节点授权；编辑树只连接同归属桶（iot / app:<appId> / app:）的最近祖先，
- * 避免不同行业模块或历史无 appId 节点互相连带修改授权。
+ * 编辑器按子节点推导父节点授权；编辑树只连接同归属桶（iot / iot:<businessAppCode> / app:<appId> / app:）的最近祖先，
+ * 避免不同行业模块、业务应用与平台菜单或历史无 appId 节点互相连带修改授权。
  */
 export function buildOwnerEditTree(menus: MenuPermissionNode[]): MenuPermissionNode[] {
   const roots: MenuPermissionNode[] = []
   const ancestors = new Map<string, { id: string; children: MenuPermissionNode[] }>()
-  const visit = (source: MenuPermissionNode, inheritedAppId = '') => {
-    const effectiveAppId = source.owner === MODULE_APP_MENU_OWNER
-      ? (normalizeAppId(source.appId) || inheritedAppId)
-      : ''
-    const bucketKey = source.owner === MODULE_APP_MENU_OWNER
+  const visit = (source: MenuPermissionNode, inheritedAppId = '', inheritedOwner = '') => {
+    const owner = String(source.owner ?? '')
+    const sameOwnerInherited = owner === inheritedOwner ? inheritedAppId : ''
+    const effectiveAppId = owner === MODULE_APP_MENU_OWNER
+      ? (normalizeAppId(source.appId) || normalizeBusinessAppCode(source) || sameOwnerInherited)
+      : owner === GLOBAL_MENU_OWNER
+        ? (normalizeBusinessAppCode(source) || sameOwnerInherited)
+        : ''
+    const bucketKey = owner === MODULE_APP_MENU_OWNER
       ? `${MODULE_APP_MENU_OWNER}:${effectiveAppId}`
-      : String(source.owner ?? '')
+      : owner === GLOBAL_MENU_OWNER && effectiveAppId
+        ? `${GLOBAL_MENU_OWNER}:${effectiveAppId}`
+        : owner
     const parent = ancestors.get(bucketKey)
     const children: MenuPermissionNode[] = []
     const node = { ...source, parentId: parent?.id, children }
     const siblings = parent?.children ?? roots
     siblings.push(node)
     ancestors.set(bucketKey, node)
-    source.children?.forEach(child => visit(child, effectiveAppId))
+    source.children?.forEach(child => visit(child, effectiveAppId, owner))
     if (parent) ancestors.set(bucketKey, parent)
     else ancestors.delete(bucketKey)
   }

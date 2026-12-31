@@ -23,6 +23,60 @@ export const normalizeMenuAppId = (appId?: string | null): string | undefined =>
   return trimmed || undefined
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+)
+
+/** 读取菜单结构性业务应用归属标识（options.meta.businessAppCode / meta.businessAppCode）。 */
+export const normalizeMenuBusinessAppCode = (menu?: {
+  options?: Record<string, unknown> | null
+  meta?: Record<string, unknown> | null
+} | null): string | undefined => {
+  if (!menu) return undefined
+  const optionsMeta = isRecord(menu.options?.meta) ? menu.options.meta : undefined
+  const directMeta = isRecord(menu.meta) ? menu.meta : undefined
+  const raw = optionsMeta?.businessAppCode ?? directMeta?.businessAppCode
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
+}
+
+/** 解析菜单所属的分组标识：owner='app' 兼容 appId 与 businessAppCode，owner='iot' 识别 businessAppCode。 */
+export const resolveEffectiveMenuGroup = (
+  menu: Pick<MenuDefinition, 'owner' | 'appId' | 'options'> & { meta?: Record<string, unknown> | null },
+  inheritedGroup?: string,
+): string | undefined => {
+  const owner = normalizeOwner(menu.owner)
+  if (owner === 'app') {
+    return normalizeMenuAppId(menu.appId) ?? normalizeMenuBusinessAppCode(menu) ?? inheritedGroup
+  }
+  return normalizeMenuBusinessAppCode(menu) ?? inheritedGroup
+}
+
+const mergeMenuOptionsWithBusinessApp = (
+  local: MenuDefinition | undefined,
+  current: MenuDefinition,
+  showOverride?: boolean,
+): Record<string, unknown> => {
+  const localBusinessAppCode = normalizeMenuBusinessAppCode(local)
+  const currentBusinessAppCode = normalizeMenuBusinessAppCode(current)
+  const effectiveBusinessAppCode = localBusinessAppCode ?? currentBusinessAppCode
+  const localMeta = isRecord(local?.options?.meta) ? local.options.meta : undefined
+  const currentMeta = isRecord(current.options?.meta) ? current.options.meta : undefined
+  const mergedMeta: Record<string, unknown> = {
+    ...(localMeta || {}),
+    ...(currentMeta || {}),
+    ...(effectiveBusinessAppCode ? { businessAppCode: effectiveBusinessAppCode } : {}),
+  }
+  const nextOptions: Record<string, unknown> = {
+    ...(local?.options || {}),
+    ...(current.options || {}),
+    ...(showOverride !== undefined ? { show: showOverride } : {}),
+  }
+  if (Object.keys(mergedMeta).length > 0) {
+    nextOptions.meta = mergedMeta
+  }
+  return nextOptions
+}
+
 /** 只补齐缺失的 ID、父级与 owner，不根据父节点覆盖子节点归属。 */
 export const flattenMenus = (menus: MenuDefinition[], parentId: string | null = null): MenuRecord[] =>
   menus.flatMap(menu => {
@@ -70,14 +124,27 @@ export const createMenuDrafts = (base: MenuDefinition[], saved: MenuDefinition[]
   }
   for (const menu of flattenMenus(saved)) {
     const local = configured.get(menu.id)
-    const resolvedAppId = normalizeMenuAppId(local?.appId) ?? normalizeMenuAppId(menu.appId)
-    merged.set(menu.id, {
+    const effectiveOwner = normalizeOwner(local?.owner ?? menu.owner)
+    const localBusinessAppCode = normalizeMenuBusinessAppCode(local)
+    // 本地定义已迁入 owner='iot' 且通过 businessAppCode 归属时，清理历史残留的顶层 appId，防止被误判为第三方 iframe。
+    const isMigratedBusinessApp = Boolean(
+      local && effectiveOwner === 'iot' && localBusinessAppCode && !normalizeMenuAppId(local.appId),
+    )
+    const resolvedAppId = isMigratedBusinessApp
+      ? undefined
+      : (normalizeMenuAppId(local?.appId) ?? normalizeMenuAppId(menu.appId))
+    const nextRecord: MenuRecord = {
       ...local,
       ...menu,
-      owner: local?.owner ?? menu.owner,
-      ...(resolvedAppId !== undefined ? { appId: resolvedAppId } : {}),
-      options: { ...local?.options, ...menu.options, show: menu.options?.show !== false },
-    })
+      owner: effectiveOwner,
+      options: mergeMenuOptionsWithBusinessApp(local, menu, menu.options?.show !== false),
+    }
+    if (resolvedAppId !== undefined) {
+      nextRecord.appId = resolvedAppId
+    } else {
+      delete nextRecord.appId
+    }
+    merged.set(menu.id, nextRecord)
   }
   const hiddenCodes = new Set([USER_CENTER_MENU_CODE, messageSubscribe])
   const isHidden = (menu: MenuRecord): boolean => {
@@ -129,18 +196,33 @@ export const synchronizeMenuDefinitions = (drafts: MenuDrafts, base: MenuDefinit
       buttons.set(button.id, { ...button, ...existing,
         permissions: mergePermissions(existing?.permissions, button.permissions) })
     }
-    const syncedAppId = normalizeMenuAppId(local?.appId) ?? normalizeMenuAppId(menu.appId)
-    return { ...cloneDeep(menu), buttons: [...buttons.values()],
-      ...(syncedAppId !== undefined ? { appId: syncedAppId } : {}),
+    const localBusinessAppCode = normalizeMenuBusinessAppCode(local)
+    const isMigratedBusinessApp = Boolean(
+      local && normalizeOwner(local.owner ?? menu.owner) === 'iot' && localBusinessAppCode && !normalizeMenuAppId(local.appId),
+    )
+    const syncedAppId = isMigratedBusinessApp
+      ? undefined
+      : (normalizeMenuAppId(local?.appId) ?? normalizeMenuAppId(menu.appId))
+    const nextNode: MenuNode = {
+      ...cloneDeep(menu),
+      buttons: [...buttons.values()],
+      options: mergeMenuOptionsWithBusinessApp(local, menu),
       permissions: mergePermissions(menu.permissions, local?.permissions).filter(({ permission }) => !removedPermissions.has(permission)),
       assetTypes: [...new Set([...(menu.assetTypes || []), ...(local?.assetTypes || [])])].filter(type => !removedAssets.has(type)),
       ...(menu.assetType && removedAssets.has(menu.assetType) && { assetType: null }),
-      children: sync(menu.children || []) }
+      children: sync(menu.children || []),
+    }
+    if (syncedAppId !== undefined) {
+      nextNode.appId = syncedAppId
+    } else {
+      delete nextNode.appId
+    }
+    return nextNode
   })
   return { iot: sync(drafts.iot), app: sync(drafts.app) }
 }
 
-/** 统计应用菜单树中按 appId 分布的分组与节点数，保留已知模块排序权重。 */
+/** 统计菜单树中按业务应用标识（businessAppCode / appId）分布的分组与节点数，保留已知模块排序权重。 */
 export const collectAppMenuGroups = (
   tree: MenuNode[],
   orderedAppIds: string[] = [],
@@ -148,7 +230,7 @@ export const collectAppMenuGroups = (
   const counts = new Map<string, number>()
   const visit = (nodes: MenuNode[], inheritedAppId?: string) => {
     for (const node of nodes) {
-      const effectiveAppId = normalizeMenuAppId(node.appId) ?? inheritedAppId
+      const effectiveAppId = resolveEffectiveMenuGroup(node, inheritedAppId)
       const key = effectiveAppId ?? APP_MENU_FILTER_UNGROUPED
       counts.set(key, (counts.get(key) ?? 0) + 1)
       if (node.children?.length) visit(node.children, effectiveAppId)
@@ -179,7 +261,7 @@ export const collectAppMenuGroups = (
   return groups
 }
 
-/** 按指定 appId 过滤展示树，仅用于渲染视图，不改变完整草稿中的其他模块节点。 */
+/** 按指定业务应用标识过滤展示树，仅用于渲染视图，不改变完整草稿中的其他模块节点。 */
 export const filterMenuTreeByAppId = (
   tree: MenuNode[],
   filterKey: string,
@@ -193,7 +275,7 @@ export const filterMenuTreeByAppId = (
   )
 
   const visit = (nodes: MenuNode[], inheritedAppId?: string): MenuNode[] => nodes.flatMap(node => {
-    const effectiveAppId = normalizeMenuAppId(node.appId) ?? inheritedAppId
+    const effectiveAppId = resolveEffectiveMenuGroup(node, inheritedAppId)
     const children = visit(node.children || [], effectiveAppId)
     if (matches(effectiveAppId) || children.length) {
       return [{ ...node, children }]

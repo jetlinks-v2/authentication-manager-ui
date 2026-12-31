@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
+import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
@@ -8,16 +8,10 @@ import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import {
-  createModuleAppRuntimeHref,
   getProjectCodeFromLocation,
   isApplicationRuntime,
   isProjectRuntime,
 } from '@jetlinks-web-core/utils/project-runtime'
-import {
-  listSubscribedAppMetas,
-  resolveSubscribedAppDesc,
-  resolveSubscribedAppName,
-} from '@jetlinks-web-core/layout/runtime/subscribedModules'
 import {
   MARKETPLACE_SERVICE_ID,
   WORKBENCH_HIDEABLE_BLOCKS,
@@ -40,7 +34,6 @@ import {
   fetchWorkbenchOrganizationCount,
   fetchWorkbenchPeopleStatus,
   fetchWorkbenchSpaces,
-  fetchWorkbenchSubscribedAppIds,
   fetchWorkbenchUsage,
   fetchWorkbenchVideoDeviceCount,
   fetchWorkbenchVisionTaskCount,
@@ -77,7 +70,6 @@ import type {
   WorkbenchSetupStepView,
   WorkbenchSpaceSummary,
   WorkbenchStatusChip,
-  WorkbenchSubscribedAppItem,
   WorkbenchTemplateCatalogSummary,
   WorkbenchTemplateExtraLink,
   WorkbenchUsageSummary,
@@ -150,8 +142,7 @@ export interface UseWorkbenchDataOptions {
 }
 
 export function useWorkbenchData(options: UseWorkbenchDataOptions) {
-  const { t, te, locale } = useI18n()
-  const translateExists = typeof te === 'function' ? te : undefined
+  const { t, locale } = useI18n()
   const route = useRoute()
   const menuStore = useMenuStore()
   const auth = useAuthStore()
@@ -210,87 +201,10 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   const needsStep = (key: WorkbenchSetupStepKey) => showSetup.value && visibleSteps.value.some(step => step.key === key)
   const showNotices = computed(() => access.value.canViewNotices)
   const showQuickLinks = computed(() => access.value.canViewQuickLinks && !options.loadingPreferences.value && options.isBlockVisible('quick'))
-  const showSubscribedAppsPreference = computed(() => (
-    access.value.canViewSubscribedApps
-    && !options.loadingPreferences.value
-    && options.isBlockVisible('subscribedApps')
-  ))
   const templateStartHidden = computed(() => !options.isBlockVisible('templateStart'))
-
-  const subscribedAppIds = reactive<WorkbenchAsyncSection<string[]>>({
-    loading: false,
-    error: null,
-    data: [],
-  })
-
-  const subscribedApps = computed<WorkbenchAsyncSection<WorkbenchSubscribedAppItem[]>>(() => {
-    void locale.value
-    const authorized = new Set(subscribedAppIds.data)
-    if (!authorized.size) {
-      return {
-        loading: subscribedAppIds.loading,
-        error: subscribedAppIds.error,
-        data: [],
-      }
-    }
-
-    const metas = listSubscribedAppMetas()
-    const matchedIds = new Set<string>()
-    const items: WorkbenchSubscribedAppItem[] = []
-
-    for (const { meta } of metas) {
-      if (!authorized.has(meta.appId)) continue
-      matchedIds.add(meta.appId)
-      const href = createModuleAppRuntimeHref(meta.appId, '/', projectCode.value)
-      if (!href) continue
-      items.push({
-        appId: meta.appId,
-        name: resolveSubscribedAppName(meta, t, translateExists),
-        desc: resolveSubscribedAppDesc(meta, t, translateExists),
-        href,
-        accent: meta.accent || 'primary',
-        logoUrl: meta.logoUrl,
-        icon: meta.icon,
-        iconSvg: meta.iconSvg,
-      })
-    }
-
-    // 兜底承接后端已授权但前端未登记静态元数据的 appId，避免遗漏有效订阅入口。
-    for (const appId of [...authorized].sort()) {
-      if (matchedIds.has(appId)) continue
-      const href = createModuleAppRuntimeHref(appId, '/', projectCode.value)
-      if (!href) continue
-      items.push({
-        appId,
-        name: appId,
-        desc: '',
-        href,
-        accent: 'primary',
-        icon: 'AppstoreOutlined',
-      })
-    }
-
-    return {
-      loading: subscribedAppIds.loading,
-      error: subscribedAppIds.error,
-      data: items,
-    }
-  })
-
-  const showSubscribedApps = computed(() => (
-    showSubscribedAppsPreference.value
-    && (subscribedAppIds.loading || Boolean(subscribedAppIds.error) || subscribedApps.value.data.length > 0)
-  ))
 
   const availableHideableBlocks = computed<WorkbenchHideableBlockDefinition[]>(() => (
     WORKBENCH_HIDEABLE_BLOCKS.filter(block => {
-      if (block.key === 'subscribedApps') {
-        return access.value.canViewSubscribedApps && (
-          subscribedApps.value.data.length > 0
-          || Boolean(subscribedAppIds.error)
-          || !options.isBlockVisible('subscribedApps')
-        )
-      }
       if (block.key === 'templateStart') return access.value.canViewTemplateStart
       if (block.key === 'space') return access.value.canViewSpaces
       if (block.key === 'act') return access.value.canViewActivity
@@ -359,7 +273,6 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   const markingNoticesRead = ref(false)
 
   const seqMap = {
-    subscribedApps: 0,
     alarms: 0,
     spaces: 0,
     devices: 0,
@@ -398,48 +311,6 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   ].join(':'))
 
   const hasAlarmsSnapshot = computed(() => alarmsSettledScope.value === alarmScope.value && !alarms.error)
-
-  let subscribedAppsController: AbortController | undefined
-
-  const cancelSubscribedAppsRequest = () => {
-    subscribedAppsController?.abort()
-    subscribedAppsController = undefined
-  }
-
-  onScopeDispose(() => {
-    ++seqMap.subscribedApps
-    cancelSubscribedAppsRequest()
-  })
-
-  const reloadSubscribedApps = async () => {
-    cancelSubscribedAppsRequest()
-    const seq = ++seqMap.subscribedApps
-    if (!showSubscribedAppsPreference.value) {
-      subscribedAppIds.loading = false
-      subscribedAppIds.error = null
-      subscribedAppIds.data = []
-      delete loadedScope.subscribedApps
-      return
-    }
-    const controller = typeof AbortController === 'function' ? new AbortController() : undefined
-    subscribedAppsController = controller
-    loadedScope.subscribedApps = dataScope.value
-    subscribedAppIds.loading = true
-    subscribedAppIds.error = null
-    try {
-      const next = await fetchWorkbenchSubscribedAppIds(controller?.signal)
-      if (seq !== seqMap.subscribedApps || controller?.signal.aborted) return
-      subscribedAppIds.data = next
-    } catch (error) {
-      if (seq !== seqMap.subscribedApps || controller?.signal.aborted) return
-      subscribedAppIds.error = errorMessageOf(error)
-    } finally {
-      if (seq === seqMap.subscribedApps) {
-        subscribedAppIds.loading = false
-        if (subscribedAppsController === controller) subscribedAppsController = undefined
-      }
-    }
-  }
 
   const reloadAlarms = async () => {
     const seq = ++seqMap.alarms
@@ -723,14 +594,6 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   const ensureEligibleLoaded = () => {
     if (!menuReady.value) return
     const scope = dataScope.value
-    if (showSubscribedAppsPreference.value && loadedScope.subscribedApps !== scope) void reloadSubscribedApps()
-    else if (!showSubscribedAppsPreference.value && (subscribedAppIds.loading || loadedScope.subscribedApps)) {
-      cancelSubscribedAppsRequest()
-      ++seqMap.subscribedApps
-      subscribedAppIds.loading = false
-      subscribedAppIds.error = null
-      delete loadedScope.subscribedApps
-    }
     if (showAlarms.value && loadedScope.alarms !== alarmScope.value) void reloadAlarms()
     if (showSpaces.value && loadedScope.spaces !== scope) void reloadSpaces()
     if (showDevices.value && loadedScope.devices !== deviceScope.value) void reloadDevices()
@@ -783,14 +646,10 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   }
 
   const resetScopeState = () => {
-    cancelSubscribedAppsRequest()
     for (const key of Object.keys(seqMap) as Array<keyof typeof seqMap>) ++seqMap[key]
     for (const key of Object.keys(loadedScope) as Array<keyof typeof seqMap>) {
       delete loadedScope[key]
     }
-    subscribedAppIds.loading = false
-    subscribedAppIds.error = null
-    subscribedAppIds.data = []
     alarmsSettledScope.value = ''
     devicesSettledScope.value = ''
     userSelectedDeviceFilter.value = false
@@ -826,7 +685,6 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
   watch(
     [
       menuReady,
-      showSubscribedAppsPreference,
       showAlarms,
       showSpaces,
       showDevices,
@@ -1151,9 +1009,7 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     showSetup,
     showNotices,
     showQuickLinks,
-    showSubscribedApps,
     availableHideableBlocks,
-    subscribedApps,
     alarms,
     alarmConfigStatus,
     alarmListTarget,
@@ -1174,7 +1030,6 @@ export function useWorkbenchData(options: UseWorkbenchDataOptions) {
     statusChips,
     setDeviceFilter,
     setNoticeTab,
-    reloadSubscribedApps,
     reloadAlarms,
     reloadTemplateCatalog,
     refreshModels,

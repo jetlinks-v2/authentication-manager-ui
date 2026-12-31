@@ -1,5 +1,5 @@
 import { cloneDeep } from 'lodash-es'
-import { flattenMenus, normalizeMenuAppId } from './utils'
+import { flattenMenus, resolveEffectiveMenuGroup } from './utils'
 import type { MenuDrafts, MenuNode, MenuRecord } from './utils'
 
 export interface MenuDrop {
@@ -8,15 +8,15 @@ export interface MenuDrop {
   placement: 'inside' | 'before' | 'after'
 }
 
-const findNodeWithEffectiveAppId = (
+const findNodeWithEffectiveGroup = (
   tree: MenuNode[],
   id: string,
-  inheritedAppId = '',
-): { node: MenuNode; effectiveAppId: string } | undefined => {
+  inheritedGroup = '',
+): { node: MenuNode; effectiveGroup: string } | undefined => {
   for (const node of tree) {
-    const effectiveAppId = normalizeMenuAppId(node.appId) || inheritedAppId
-    if (node.id === id) return { node, effectiveAppId }
-    const child = findNodeWithEffectiveAppId(node.children || [], id, effectiveAppId)
+    const effectiveGroup = resolveEffectiveMenuGroup(node, inheritedGroup || undefined) || ''
+    if (node.id === id) return { node, effectiveGroup }
+    const child = findNodeWithEffectiveGroup(node.children || [], id, effectiveGroup)
     if (child) return child
   }
 }
@@ -28,7 +28,7 @@ export const selectMenu = (tree: MenuNode[], id: string, selected: boolean): Men
     node.options = { ...node.options, show: value }
     node.children?.forEach(child => setSelected(child, value))
   }
-  const target = findNodeWithEffectiveAppId(result, id)?.node
+  const target = findNodeWithEffectiveGroup(result, id)?.node
   if (target) setSelected(target, selected)
   const restoreParents = (nodes: MenuNode[]): boolean => {
     let shown = false
@@ -46,18 +46,27 @@ export const selectMenu = (tree: MenuNode[], id: string, selected: boolean): Men
   return result
 }
 
-/** 拖拽显式更新父级；未移动的跨 owner 根节点继续保留原始父级引用。 */
+/** 拖拽显式更新父级；禁止跨业务应用/跨平台拖入，仅重排受影响的同组兄弟节点。 */
 export const moveMenu = (tree: MenuNode[], drop: MenuDrop): MenuNode[] => {
   const result = cloneDeep(tree)
-  const draggedEntry = findNodeWithEffectiveAppId(result, drop.dragId)
-  const targetEntry = findNodeWithEffectiveAppId(result, drop.targetId)
+  const draggedEntry = findNodeWithEffectiveGroup(result, drop.dragId)
+  const targetEntry = findNodeWithEffectiveGroup(result, drop.targetId)
   const dragged = draggedEntry?.node
   const target = targetEntry?.node
-  if (!dragged || !target || dragged.owner !== target.owner || findNodeWithEffectiveAppId([dragged], target.id)) return result
-  if (dragged.owner === 'app' && draggedEntry.effectiveAppId !== targetEntry.effectiveAppId) return result
+  if (!dragged || !target || dragged.owner !== target.owner || findNodeWithEffectiveGroup([dragged], target.id)) return result
+  if (draggedEntry.effectiveGroup !== targetEntry.effectiveGroup) return result
+
+  const groupKey = draggedEntry.effectiveGroup
+  let removedFromSiblings: MenuNode[] | undefined
+  let insertedIntoSiblings: MenuNode[] | undefined
+
   const remove = (nodes: MenuNode[]): boolean => {
     const index = nodes.findIndex(node => node.id === dragged.id)
-    if (index >= 0) { nodes.splice(index, 1); return true }
+    if (index >= 0) {
+      nodes.splice(index, 1)
+      removedFromSiblings = nodes
+      return true
+    }
     return nodes.some(node => remove(node.children || []))
   }
   remove(result)
@@ -68,19 +77,33 @@ export const moveMenu = (tree: MenuNode[], drop: MenuDrop): MenuNode[] => {
         target.children ||= []
         dragged.parentId = target.id
         target.children.unshift(dragged)
+        insertedIntoSiblings = target.children
       } else {
         dragged.parentId = target.parentId ?? null
         nodes.splice(index + (drop.placement === 'after' ? 1 : 0), 0, dragged)
+        insertedIntoSiblings = nodes
       }
       return true
     }
     return nodes.some(node => insert(node.children || []))
   }
   insert(result)
-  const reorder = (nodes: MenuNode[]) => {
-    nodes.forEach((node, index) => { node.sortIndex = index + 1; reorder(node.children || []) })
+
+  const renumberSiblings = (siblings?: MenuNode[]) => {
+    if (!siblings) return
+    const isRootLevel = siblings === result
+    const targetNodes = isRootLevel
+      ? siblings.filter(node => (resolveEffectiveMenuGroup(node) || '') === groupKey)
+      : siblings
+    const step = isRootLevel && groupKey ? 10 : 1
+    targetNodes.forEach((node, index) => {
+      node.sortIndex = (index + 1) * step
+    })
   }
-  reorder(result)
+  renumberSiblings(removedFromSiblings)
+  if (insertedIntoSiblings && insertedIntoSiblings !== removedFromSiblings) {
+    renumberSiblings(insertedIntoSiblings)
+  }
   return result
 }
 
