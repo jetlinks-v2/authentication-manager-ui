@@ -206,8 +206,8 @@ test('the displayed tree appends the unassigned leaf while editing and export st
   const { descriptor } = parse(read('views/system/Department/components/LeftTree.vue'))
   const script = descriptor.scriptSetup.content
   const template = descriptor.template.content
-  assert.match(script, /\[\.\.\.treeData\.value, \{ id: UNASSIGNED, isLeaf: true \}\]/)
-  assert.match(template, /<a-tree\s+:tree-data="displayTree"/)
+  assert.match(script, /\[\s*\.\.\.sourceTree\.value,\s*\{\s*id:\s*UNASSIGNED,[\s\S]*?isLeaf:\s*true/)
+  assert.match(template, /<NavigationTree[\s\S]*?:tree-data="displayTree"/)
   assert.match(template, /<Save\s+v-if="visible"\s+:tree-data="sourceTree"/)
   assert.match(script, /await downloadSheet\('organization', format, false\)/)
   assert.match(template, /<DirectoryImportDialog[\s\S]*?kind="organization"[\s\S]*?@saved="getTree\(\)"/)

@@ -31,19 +31,25 @@ test('Department tree toolbar distinguishes import and export without changing t
   const compiled = compileTemplate({ source: descriptor.template.content, filename: filename.pathname, id: 'department-left-tree' })
   assert.deepEqual(compiled.errors, [])
 
-  const [toolbar] = collectNodes(descriptor.template.ast, node => getStaticAttr(node, 'class') === 'organization-tree-toolbar')
-  const [importButton, exportButton] = collectNodes(toolbar, node => getStaticAttr(node, 'class') === 'organization-tree-action')
-  assert.equal(importButton.tag, 'j-permission-button')
-  assert.equal(getBoundAttr(importButton, 'has-permission'), '`${permission}:add`')
-  assert.equal(getBoundAttr(exportButton, 'disabled'), '!sourceTree.length')
-  for (const [button, name, icon] of [[importButton, 'import', 'ImportOutlined'], [exportButton, 'export', 'ExportOutlined']]) {
-    assert.equal(getStaticAttr(button, 'shape'), 'circle')
-    assert.equal(getBoundAttr(button, 'aria-label'), `$t('Department.organization.${name}Organizations')`)
-    const [iconNode] = collectNodes(button, node => node.tag === 'AIcon')
-    assert.equal(getStaticAttr(iconNode, 'type'), icon)
+  const [header] = collectNodes(descriptor.template.ast, node => getStaticAttr(node, 'class') === 'department-org-sidebar__header')
+  const menuItems = collectNodes(header, node => node.tag === 'a-menu-item')
+  const importItem = menuItems.find(node => getStaticAttr(node, 'key') === 'import')
+  const exportXlsxItem = menuItems.find(node => getStaticAttr(node, 'key') === 'export-xlsx')
+  const exportCsvItem = menuItems.find(node => getStaticAttr(node, 'key') === 'export-csv')
+  assert.ok(importItem, 'import menu item exists')
+  assert.equal(getBoundAttr(importItem, 'disabled'), '!canAddOrganization')
+  assert.match(descriptor.scriptSetup.content, /usePermission\(`\$\{permission\}:add`\)/)
+  for (const exportItem of [exportXlsxItem, exportCsvItem]) {
+    assert.ok(exportItem, 'export menu item exists')
+    assert.equal(getBoundAttr(exportItem, 'disabled'), '!sourceTree.length || exporting')
+    const [iconNode] = collectNodes(exportItem, node => node.tag === 'AIcon')
+    assert.equal(getStaticAttr(iconNode, 'type'), 'ExportOutlined')
   }
-  const [footer] = collectNodes(descriptor.template.ast, node => getStaticAttr(node, 'class') === 'left-tree-contain__footer')
-  const [createButton] = collectNodes(footer, node => node.tag === 'j-permission-button')
+  const [importIcon] = collectNodes(importItem, node => node.tag === 'AIcon')
+  assert.equal(getStaticAttr(importIcon, 'type'), 'ImportOutlined')
+
+  const [createButton] = collectNodes(descriptor.template.ast, node => node.tag === 'j-permission-button' && getStaticAttr(node, 'class') === 'department-org-sidebar__create')
+  assert.ok(createButton, 'footer create organization button exists')
   assert.equal(getBoundAttr(createButton, 'has-permission'), '`${permission}:add`')
 })
 

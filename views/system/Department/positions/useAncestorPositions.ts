@@ -37,6 +37,12 @@ export function organizationPath(scope: OrganizationScope) {
   return { ids, visible }
 }
 
+export function organizationDisplayPath(scope: OrganizationScope, name: string) {
+  const { ids, visible } = organizationPath(scope)
+  const parents = ids.reverse().map(id => visible.get(id)?.name).filter(Boolean)
+  return [...parents, name].join('/')
+}
+
 export function useAncestorPositions(scope: OrganizationScope) {
   const path = computed(() => organizationPath(scope))
   const positions = shallowRef<AncestorPosition[]>([])

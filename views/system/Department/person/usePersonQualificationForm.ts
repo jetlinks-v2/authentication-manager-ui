@@ -23,18 +23,9 @@ export function usePersonQualificationForm(
 ) {
   const originalStart = record?.validFrom == null ? undefined : dayjs(record.validFrom)
   const originalExpiry = record?.validTo == null ? undefined : dayjs(record.validTo)
-  const draft = reactive<{
-    name: string; certificateNo: string; type?: string; issuerName?: string; description?: string;
-    validFrom?: Dayjs; validTo?: Dayjs;
-  }>({
+  const draft = reactive({
     name: record?.name ?? '',
     certificateNo: record?.certificateNo ?? '',
-    ...(record ? {
-      type: record.type ?? '',
-      issuerName: record.issuerName ?? '',
-      description: record.description ?? '',
-    } : {}),
-    validFrom: originalStart,
     validTo: originalExpiry,
   })
   const files = ref<FileItem[]>((record?.attachments ?? []).map(file => ({
@@ -71,6 +62,10 @@ export function usePersonQualificationForm(
     files.value.splice(index, 1, file)
   }
 
+  function disabledExpiryDate(current: Dayjs) {
+    return !!originalStart?.isValid() && current.isBefore(originalStart, 'day')
+  }
+
   function changeExpiry(value: Dayjs | string | null | undefined) {
     const next = value ? dayjs(value) : undefined
     // Keep the exact time on legacy certificates when the displayed date is unchanged.
@@ -78,14 +73,8 @@ export function usePersonQualificationForm(
     dateError.value = undefined
   }
 
-  function changeStart(value: Dayjs | string | null | undefined) {
-    const next = value ? dayjs(value) : undefined
-    draft.validFrom = !next ? undefined : next.isValid() && !originalStart?.isSame(next, 'day') ? next.startOf('day') : originalStart
-    dateError.value = undefined
-  }
-
   function submit() {
-    const validFrom = draft.validFrom?.valueOf()
+    const validFrom = record?.validFrom
     const validTo = permanent.value ? undefined : draft.validTo?.valueOf()
     if (!permanent.value && validTo == null) {
       dateError.value = 'expiryRequired'
@@ -97,21 +86,21 @@ export function usePersonQualificationForm(
     }
     if (uploading.value || uploadFailed.value) return
 
-    // Normalize the platform's file response to references. Access URLs and access keys never enter the record.
-    const legacy = record ? {
-      ...(record.type != null ? { type: draft.type?.trim() ?? '' } : {}),
-      ...(record.issuerName != null ? { issuerName: draft.issuerName?.trim() ?? '' } : {}),
-      ...(record.description != null ? { description: draft.description?.trim() ?? '' } : {}),
-      ...(validFrom != null ? { validFrom } : record.validFrom != null ? { validFrom: undefined } : {}),
-    } : {}
     onSubmit({
       name: draft.name.trim(),
       certificateNo: draft.certificateNo.trim(),
-      ...legacy,
+      // Keep legacy details unchanged outside the editable fields.
+      ...(record?.type != null ? { type: record.type } : {}),
+      ...(record?.issuerName != null ? { issuerName: record.issuerName } : {}),
+      ...(record?.description != null ? { description: record.description } : {}),
+      ...(validFrom != null ? { validFrom } : {}),
       ...(validTo != null ? { validTo } : {}),
       attachments: attachments.value,
     })
   }
 
-  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeStart, changeExpiry, submit }
+  return {
+    draft, permanent, files, uploading, uploadFailed, dateError, customRequest,
+    updateFiles, changeExpiry, disabledExpiryDate, submit,
+  }
 }

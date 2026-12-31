@@ -7,10 +7,10 @@
       </a-auto-complete>
     </a-form-item>
     <a-form-item :label="text('validTo')" name="validTo" :validate-status="dateError ? 'error' : undefined"
-      :help="dateError ? text(dateError) : undefined">
+      :help="expiryHelp">
       <div class="certificate-expiry">
         <a-date-picker :value="draft.validTo" :disabled="permanent || saving" :allow-clear="record?.validTo == null"
-          @update:value="changeExpiry" />
+          :disabled-date="disabledExpiryDate" @update:value="changeExpiry" />
         <a-form-item-rest>
           <a-checkbox v-model:checked="permanent" :disabled="saving || record?.validTo != null"
             @change="changeExpiry(null)">{{ text('permanent') }}</a-checkbox>
@@ -20,20 +20,6 @@
     <a-form-item name="certificateNo" :label="text('optionalNumber')">
       <a-input v-model:value="draft.certificateNo" :maxlength="128" />
     </a-form-item>
-    <template v-if="record">
-      <a-form-item name="type" :label="text('type')">
-        <a-input v-model:value="draft.type" :maxlength="128" />
-      </a-form-item>
-      <a-form-item name="issuerName" :label="text('issuerName')">
-        <a-input v-model:value="draft.issuerName" :maxlength="128" />
-      </a-form-item>
-      <a-form-item :label="text('validFrom')" name="validFrom">
-        <a-date-picker :value="draft.validFrom" :disabled="saving" @update:value="changeStart" />
-      </a-form-item>
-      <a-form-item name="description" :label="text('description')">
-        <a-textarea v-model:value="draft.description" :maxlength="512" :rows="3" />
-      </a-form-item>
-    </template>
     <a-form-item :label="text('optionalPhoto')" :validate-status="uploadFailed ? 'error' : undefined"
       :help="uploadFailed ? text('uploadFailed') : undefined">
       <a-upload name="file" accept="image/*" multiple :disabled="saving" :file-list="files" :custom-request="customRequest"
@@ -53,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PersonQualification, PersonQualificationDraft } from '@authentication-manager-ui/api/system/person'
@@ -62,9 +49,22 @@ import { usePersonQualificationForm } from './usePersonQualificationForm'
 const props = defineProps<{ record?: PersonQualification; names: string[]; saving: boolean }>()
 const emit = defineEmits<{ save: [draft: PersonQualificationDraft]; cancel: [] }>()
 const { t } = useI18n()
-const text = (key: string) => t('Department.person.qualification.' + key)
-const { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeStart, changeExpiry, submit } =
-  usePersonQualificationForm(props.record, draft => emit('save', draft))
+const text = (key: string, values?: Record<string, string | number>) => t('Department.person.qualification.' + key, values ?? {})
+const {
+  draft, permanent, files, uploading, uploadFailed, dateError, customRequest,
+  updateFiles, changeExpiry, disabledExpiryDate, submit,
+} = usePersonQualificationForm(props.record, draft => emit('save', draft))
+const startLabel = computed(() => {
+  const value = props.record?.validFrom
+  if (value == null) return undefined
+  const parsed = dayjs(value)
+  return parsed.isValid() ? text('periodFrom', { from: parsed.format('YYYY-MM-DD HH:mm') }) : undefined
+})
+const expiryHelp = computed(() => {
+  if (!dateError.value) return startLabel.value
+  const errorText = text(dateError.value)
+  return dateError.value === 'invalidPeriod' && startLabel.value ? `${errorText} (${startLabel.value})` : errorText
+})
 const options = computed(() => props.names
   .filter(name => name.toLowerCase().includes(draft.name.trim().toLowerCase()))
   .map(value => ({ value })))

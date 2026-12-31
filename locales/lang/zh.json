@@ -153,7 +153,7 @@
         },
         "vision": {
           "title": "开启视觉分析",
-          "desc": "选择视觉场景包并绑定摄像头通道，开启 AI 识别与异常监测任务。",
+          "desc": "选择视觉算法包并绑定摄像头通道，开启 AI 识别与异常监测任务。",
           "noCamera": "未接入摄像头",
           "actionScene": "配置视觉场景",
           "actionVideo": "接入视频"
@@ -215,7 +215,7 @@
         "messages": "消息中心",
         "account": "个人中心",
         "departments": "组织架构",
-        "visualScene": "视觉场景包"
+        "visualScene": "视觉算法包"
       },
       "recentSection": "继续上次配置"
     },
@@ -250,8 +250,8 @@
       "viewAllModels": "查看全部 {count} 个",
       "add": "添加",
       "addNamedModel": "添加「{name}」",
-      "joined": "已加入 {count} 个场景包",
-      "notJoined": "未加入场景包",
+      "joined": "已加入 {count} 个算法包",
+      "notJoined": "未加入算法包",
       "configureAlgorithms": "去配置算法",
       "moreLabel": "模板中心还有",
       "summaryDevice": "设备库 {count}",
@@ -391,6 +391,7 @@
   "Department.organization.newPosition": "新建岗位",
   "Department.organization.editPosition": "编辑岗位",
   "Department.organization.positionName": "岗位名称",
+  "Department.organization.positionId": "岗位 ID",
   "Department.organization.boundRoles": "绑定角色",
   "Department.organization.space": "空间",
   "Department.organization.tree": "树形",
@@ -409,6 +410,14 @@
   "Department.organization.importResult": "成功 {ok} 条，失败 {failed} 条",
   "Department.organization.invalidFile": "文件格式或内容不符合模板",
   "Department.organization.batch": "批量操作",
+  "Department.organization.title": "组织架构",
+  "Department.organization.more": "更多",
+  "Department.organization.selectedCount": "已选 {count} 项",
+  "Department.organization.clearSelection": "清空选择",
+  "Department.organization.deleteFailed": "删除组织失败，请重试",
+  "Department.organization.unbindFailed": "解绑失败，请重试",
+  "Department.organization.usernameRequired": "请输入登录账号",
+  "Department.organization.passwordRequired": "请输入初始密码",
   "Department.person.delete": "删除",
   "Department.person.deleteConfirm": "删除人员「{name}」？",
   "Department.person.deleteImpact": "删除人员档案会同时清除该人员的账号关联和资质记录，系统登录账号仍可使用。",
@@ -3225,7 +3234,7 @@
   "packages.ProjectHome.QuickGuide_step6_desc": "为业务场景建立应用入口",
   "packages.ProjectHome.QuickGuide_step6_action": "去创建",
   "packages.ProjectHome.ApplicationsEmpty": "暂无应用",
-  "packages.ProjectHome.ApplicationsEmptyDesc": "可基于场景包快速创建应用，统一管理项目内的业务系统",
+  "packages.ProjectHome.ApplicationsEmptyDesc": "可基于算法包快速创建应用，统一管理项目内的业务系统",
   "packages.ProjectHome.ApplicationsCreate": "去创建应用",
   "packages.ProjectHome.ApplicationsMore": "查看所有应用",
   "resourceDashboard": {

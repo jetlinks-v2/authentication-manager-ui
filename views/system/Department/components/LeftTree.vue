@@ -1,87 +1,171 @@
 <template>
-  <div class="left-tree-contain">
-    <div class="organization-tree-toolbar">
-      <a-input v-model:value="searchValue" @change="onSearch" :placeholder="$t('components.LeftTree.755653-0')" allow-clear>
-        <template #suffix><AIcon type="SearchOutlined" /></template>
-      </a-input>
-      <j-permission-button class="organization-tree-action" type="text" shape="circle" :has-permission="`${permission}:add`"
-        :tooltip="{ title: $t('Department.organization.importOrganizations'), trigger: ['hover', 'focus'] }"
-        :aria-label="$t('Department.organization.importOrganizations')" @click="batchImportVisible = true">
-        <template #icon><AIcon type="ImportOutlined" /></template>
-      </j-permission-button>
-      <a-dropdown :trigger="['click']" :disabled="!sourceTree.length || exporting">
-        <a-tooltip :title="$t('Department.organization.exportOrganizations')" :trigger="['hover', 'focus']">
-          <a-button class="organization-tree-action" type="text" shape="circle" :disabled="!sourceTree.length"
-            :loading="exporting" :aria-label="$t('Department.organization.exportOrganizations')">
-            <template #icon><AIcon type="ExportOutlined" /></template>
-          </a-button>
-        </a-tooltip>
-        <template #overlay>
-          <a-menu>
-            <a-menu-item key="xlsx" @click="exportOrganizations('xlsx')">XLSX</a-menu-item>
-            <a-menu-item key="csv" @click="exportOrganizations('csv')">CSV</a-menu-item>
-          </a-menu>
-        </template>
-      </a-dropdown>
-    </div>
-    <a-button class="organization-scope" type="text" :class="{ 'organization-scope--active': selectedKeys[0] === ALL }"
-      @click="onSelect([ALL])">
-      <template #icon><ObjectTypeIcon type-id="org" /></template>
-      {{ $t('Department.organization.all') }}
-      <span v-if="totalPeople !== undefined" class="organization-count">{{ totalPeople }}</span>
-      <SkeletonText v-else-if="countsLoading" :width="24" />
-    </a-button>
-    <div class="tree" ref="treeContainer">
-      <a-skeleton v-if="loading && !treeLoaded" active :paragraph="{ rows: 8 }" />
-      <a-alert v-else-if="loadError" type="error" show-icon :message="$t('projectWorkbench.common.loadFailed')">
+  <SplitterPane
+    class="department-org-sidebar"
+    :scroll="false"
+    :padding="0"
+    :aria-label="$t('Department.organization.title')"
+    :aria-busy="loading || countsLoading || undefined"
+  >
+    <template #header>
+      <div class="department-org-sidebar__header">
+        <div class="department-org-sidebar__heading">
+          <h2 class="department-org-sidebar__title">{{ $t('Department.organization.title') }}</h2>
+          <span v-if="treeLoaded" class="department-org-sidebar__total">{{ organizationCount }}</span>
+        </div>
+        <div class="department-org-sidebar__header-actions">
+          <a-dropdown :trigger="['click']" placement="bottomRight">
+            <a-tooltip :title="$t('Department.organization.more')">
+              <a-button
+                class="department-org-sidebar__icon-btn"
+                type="text"
+                size="small"
+                :loading="exporting"
+                :aria-label="$t('Department.organization.more')"
+              >
+                <template #icon><AIcon type="EllipsisOutlined" aria-hidden="true" /></template>
+              </a-button>
+            </a-tooltip>
+            <template #overlay>
+              <a-menu @click="handleHeaderMenuClick">
+                <a-menu-item key="import" :disabled="!canAddOrganization">
+                  <AIcon type="ImportOutlined" /> {{ $t('Department.organization.importOrganizations') }}
+                </a-menu-item>
+                <a-menu-divider />
+                <a-menu-item key="export-xlsx" :disabled="!sourceTree.length || exporting">
+                  <AIcon type="ExportOutlined" /> {{ $t('Department.organization.exportOrganizations') }} (XLSX)
+                </a-menu-item>
+                <a-menu-item key="export-csv" :disabled="!sourceTree.length || exporting">
+                  <AIcon type="ExportOutlined" /> {{ $t('Department.organization.exportOrganizations') }} (CSV)
+                </a-menu-item>
+              </a-menu>
+            </template>
+          </a-dropdown>
+          <slot name="header-action" />
+        </div>
+      </div>
+    </template>
+
+    <div class="department-org-sidebar__body">
+      <nav class="department-org-sidebar__shortcuts" :aria-label="$t('Department.organization.all')">
+        <a-button
+          class="department-org-sidebar__shortcut"
+          type="text"
+          block
+          :class="{ 'is-selected': selectedKeys[0] === ALL }"
+          :aria-pressed="selectedKeys[0] === ALL"
+          @click="onSelect([ALL])"
+        >
+          <span class="department-org-sidebar__shortcut-row">
+            <ObjectTypeIcon type-id="org" class="department-org-sidebar__shortcut-icon" />
+            <span class="department-org-sidebar__shortcut-label">{{ $t('Department.organization.all') }}</span>
+            <span
+              v-if="totalPeople !== undefined"
+              class="department-org-sidebar__count"
+              :class="{ 'is-zero': totalPeople === 0 }"
+            >
+              {{ totalPeople }}
+            </span>
+            <SkeletonText v-else-if="countsLoading" :width="24" />
+          </span>
+        </a-button>
+      </nav>
+
+      <a-skeleton
+        v-if="loading && !treeLoaded"
+        class="department-org-sidebar__skeleton"
+        active
+        :title="false"
+        :paragraph="{ rows: 8 }"
+      />
+      <a-alert
+        v-else-if="loadError"
+        class="department-org-sidebar__alert"
+        type="error"
+        show-icon
+        :message="$t('projectWorkbench.common.loadFailed')"
+      >
         <template #action>
-          <a-button size="small" :loading="loading" @click="getTree()">{{ $t('ProjectApplication.list.retry') }}</a-button>
+          <a-button size="small" :loading="loading" @click="getTree()">
+            {{ $t('ProjectApplication.list.retry') }}
+          </a-button>
         </template>
       </a-alert>
-      <template v-else>
-        <a-tree
-          :tree-data="displayTree"
-          :selected-keys="selectedKeys"
-          v-model:expandedKeys="expandedKeys"
-          :fieldNames="{ key: 'id' }"
-          :virtual="true"
-          :height="treeHeight"
-          @select="onSelect"
-          block-node
-        >
-          <template #switcherIcon="{ expanded, isLeaf }">
-            <AIcon v-if="!isLeaf" :type="expanded ? 'DownOutlined' : 'RightOutlined'" class="organization-switcher" />
+      <NavigationTree
+        v-else
+        class="department-org-sidebar__tree"
+        searchable
+        :tree-data="displayTree"
+        :field-names="{ key: 'id', title: 'name', children: 'children' }"
+        :search-placeholder="$t('components.LeftTree.755653-0')"
+        :search-label="$t('components.LeftTree.755653-0')"
+        :get-search-text="getOrganizationSearchText"
+        :selected-keys="treeSelectedKeys"
+        v-model:expanded-keys="expandedKeys"
+        :default-expand-depth="2"
+        @select="onSelect"
+      >
+        <template #title="node">
+          <span class="department-org-sidebar__node-title">
+            <AIcon v-if="node.isUnassigned" type="UserOutlined" class="department-org-sidebar__node-icon" />
+            <ObjectTypeIcon v-else type-id="org" class="department-org-sidebar__node-icon" />
+            <span class="department-org-sidebar__node-name">{{ node.name }}</span>
+          </span>
+        </template>
+        <template #node-meta="node">
+          <template v-if="node.isUnassigned">
+            <span
+              v-if="unassignedPeople !== undefined"
+              class="department-org-sidebar__count"
+              :class="{ 'is-zero': unassignedPeople === 0 }"
+            >
+              {{ unassignedPeople }}
+            </span>
+            <SkeletonText v-else-if="countsLoading" :width="20" />
           </template>
-          <template #title="{ name, data }">
-            <div v-if="data.id === UNASSIGNED" class="department-tree-item-content">
-              <div class="title">
-                <AIcon type="UserOutlined" class="title-icon" />
-                <span>{{ $t('Department.organization.unassigned') }}</span>
-              </div>
-              <span v-if="unassignedPeople !== undefined" class="organization-count">{{ unassignedPeople }}</span>
-              <SkeletonText v-else-if="countsLoading" :width="24" />
-              <span class="organization-count-spacer" aria-hidden="true" />
-            </div>
-            <div v-else class="department-tree-item-content">
-              <div class="title">
-                <ObjectTypeIcon class="title-icon" type-id="org" />
-                <j-ellipsis class="title-text">
-                  {{ name }}
-                </j-ellipsis>
-              </div>
-              <span v-if="counts[data.id] !== undefined" class="organization-count">{{ counts[data.id] }}</span>
-              <SkeletonText v-else-if="countsLoading" :width="24" />
-              <OrganizationRowActions :name="name" :can-add-child="data.level < 8" @action="runRowAction($event, data)" />
-            </div>
+          <template v-else>
+            <span
+              v-if="counts[String(node.id)] !== undefined"
+              class="department-org-sidebar__count"
+              :class="{ 'is-zero': counts[String(node.id)] === 0 }"
+            >
+              {{ counts[String(node.id)] }}
+            </span>
+            <SkeletonText v-else-if="countsLoading" :width="20" />
           </template>
-        </a-tree>
-      </template>
+        </template>
+        <template #node-suffix="node">
+          <OrganizationRowActions
+            v-if="!node.isUnassigned"
+            :name="String(node.name ?? '')"
+            :can-add-child="Number(node.level ?? 0) < 8"
+            @action="runRowAction($event, node)"
+          />
+        </template>
+        <template #node-menu="node">
+          <OrganizationNodeMenu
+            v-if="!node.isUnassigned"
+            :can-add-child="Number(node.level ?? 0) < 8"
+            @action="runRowAction($event, node)"
+          />
+        </template>
+        <template #empty>
+          <CloudEmpty :description="$t('NavigationTree.noMatches')" />
+        </template>
+      </NavigationTree>
     </div>
-    <div class="left-tree-contain__footer">
-      <j-permission-button :has-permission="`${permission}:add`" type="dashed" block @click="openDialog()">
-        <AIcon type="PlusOutlined" /> {{ $t('Department.organization.newOrganization') }}
+
+    <template #footer>
+      <j-permission-button
+        class="department-org-sidebar__create"
+        :has-permission="`${permission}:add`"
+        block
+        @click="openDialog()"
+      >
+        <template #icon><AIcon type="PlusOutlined" /></template>
+        {{ $t('Department.organization.newOrganization') }}
       </j-permission-button>
-    </div>
+    </template>
+
     <!-- 编辑弹窗 -->
     <Save
       v-if="visible"
@@ -96,38 +180,39 @@
       @close="batchImportVisible = false"
       @saved="getTree()"
     />
-  </div>
+  </SplitterPane>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { NavigationTree, SplitterPane } from '@jetlinks-web-core/components'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import { getTreeData_api, delDepartment_api } from '@authentication-manager-ui/api/system/department'
 import { onlyMessage } from '@jetlinks-web-core/utils'
 import { Modal } from 'ant-design-vue'
-import { debounce, cloneDeep, omit } from 'lodash-es'
+import { cloneDeep, omit } from 'lodash-es'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { usePermission, useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
+import { queryOrgPersonCounts, queryPersons, type PersonOrganization } from '@authentication-manager-ui/api/system/person'
+import type { SheetFormat } from '@authentication-manager-ui/api/system/directoryImport'
 import Save from './Save.vue'
 import OrganizationRowActions from './OrganizationRowActions.vue'
-import { useRoute } from 'vue-router'
-import { ArrayToTree } from '../util'
-import { useI18n } from 'vue-i18n';
-import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
-import { usePermission } from '@jetlinks-web-core/hooks'
-import { queryOrgPersonCounts, queryPersons, type PersonOrganization } from '@authentication-manager-ui/api/system/person'
-import { personPermissions } from '../person/permissions'
+import OrganizationNodeMenu, { type OrganizationNodeAction } from './OrganizationNodeMenu.vue'
 import DirectoryImportDialog from './DirectoryImportDialog.vue'
+import { personPermissions } from '../person/permissions'
 import { downloadSheet } from '../directoryFiles'
-import type { SheetFormat } from '@authentication-manager-ui/api/system/directoryImport'
 import { ALL_ORGANIZATIONS_KEY as ALL, UNASSIGNED_ORGANIZATION_KEY as UNASSIGNED } from '../person/personDetailNavigation'
 
 defineOptions({ name: 'LeftTree' })
 
-const { t: $t } = useI18n();
+const { t: $t } = useI18n()
 const permission = 'system/Department'
 const { hasPerm: canViewPeople } = usePermission(personPermissions.view)
-const route = useRoute();
+const { hasPerm: canAddOrganization } = usePermission(`${permission}:add`)
+const route = useRoute()
 const listRouteName = route.name
-
 const save = route.query.save
 
 const emits = defineEmits<{
@@ -136,50 +221,67 @@ const emits = defineEmits<{
   view: [org: { id: string; name: string }]
   selected: [key: string | undefined]
 }>()
-const searchValue = ref('') // 搜索内容
-const loading = ref(true) // 数据加载状态
+
+const loading = ref(true)
 const loadError = ref(false)
-const sourceTree = ref<any[]>([]) // 源数据
-const treeMap = new Map() // 数据的map版本
-const treeData = ref<any[]>([]) // 展示的数据
-const displayTree = computed(() => [...treeData.value, { id: UNASSIGNED, isLeaf: true }])
+const treeLoaded = ref(false)
+const sourceTree = ref<any[]>([])
+const treeMap = new Map<string, any>()
+const organizationCount = ref(0)
+
+// 「未分配组织」始终位于树节点最末尾，供管理员在组织树末位直接定位未分配成员。
+const displayTree = computed(() => [
+  ...sourceTree.value,
+  {
+    id: UNASSIGNED,
+    name: $t('Department.organization.unassigned'),
+    isLeaf: true,
+    isUnassigned: true,
+  },
+])
+
 const selectedKeys = ref<(string | number)[]>([typeof route.query.id === 'string' ? route.query.id : ALL])
-let treeLoaded = false
+const treeSelectedKeys = computed(() => (selectedKeys.value[0] === ALL ? [] : selectedKeys.value))
 const expandedKeys = ref<(string | number)[]>([])
 let branchKeys = new Set<string>()
-let expandedBeforeSearch: (string | number)[] | undefined
 const countsLoading = ref(false)
 const counts = ref<Record<string, number>>({})
 const totalPeople = ref<number>()
 const unassignedPeople = ref<number>()
 
-// 弹窗
-const visible = ref<boolean>(false)
-//批量导入弹窗
+const visible = ref(false)
 const batchImportVisible = ref(false)
 const current = ref<any>({})
-
-const treeContainer = ref<HTMLElement>()
-const treeHeight = ref<number>(400)
-
+const exporting = ref(false)
 const { onBack } = useTabSaveSuccessBack()
 
-// 计算树的高度
-const calculateTreeHeight = () => {
-  if (treeContainer.value) {
-    const containerHeight = treeContainer.value.clientHeight
-    treeHeight.value = containerHeight
+function getOrganizationSearchText(node: Record<string, any>) {
+  return [node.name, node.code].filter(Boolean).join(' ')
+}
+
+function handleTreeMap(nodes: any[]) {
+  if (!Array.isArray(nodes)) return
+  for (const item of nodes) {
+    treeMap.set(item.id, omit(cloneDeep(item), ['children']))
+    if (Array.isArray(item.children) && item.children.length) {
+      handleTreeMap(item.children)
+    }
   }
 }
 
-// 监听窗口大小变化
-const resizeObserver = new ResizeObserver(() => {
-  calculateTreeHeight()
-})
+const expandParentNodes = (targetId: string) => {
+  if (!targetId || !treeMap.has(targetId)) return []
+  const expandKeys: string[] = []
+  let currentNode = treeMap.get(targetId)
+  while (currentNode && currentNode.parentId) {
+    expandKeys.push(currentNode.parentId)
+    currentNode = treeMap.get(currentNode.parentId)
+  }
+  return expandKeys
+}
 
-// 获取数据
 let treeRevision = 0
-const getTree = (cb?: Function) => {
+const getTree = (cb?: () => void) => {
   const currentRequest = ++treeRevision
   loading.value = true
   loadError.value = false
@@ -197,110 +299,81 @@ const getTree = (cb?: Function) => {
       sourceTree.value = resp.result
       treeMap.clear()
       handleTreeMap(resp.result)
-      treeLoaded = true
+      organizationCount.value = treeMap.size
+      treeLoaded.value = true
+
       const nextBranches = new Set<string>()
-      for (const node of treeMap.values()) if (treeMap.has(node.parentId)) nextBranches.add(node.parentId)
-      const nextExpanded = [...(expandedBeforeSearch ?? expandedKeys.value).filter(key => nextBranches.has(String(key))),
-        ...[...nextBranches].filter(key => !branchKeys.has(key))]
+      for (const node of treeMap.values()) {
+        if (treeMap.has(node.parentId)) nextBranches.add(node.parentId)
+      }
+      const retained = expandedKeys.value.filter((key) => nextBranches.has(String(key)))
+      const newlyAdded = [...nextBranches].filter((key) => !branchKeys.has(key))
+      if (!branchKeys.size && !retained.length) {
+        expandedKeys.value = resp.result.filter((item: any) => item.children?.length).map((item: any) => item.id)
+      } else {
+        expandedKeys.value = [...retained, ...newlyAdded]
+      }
       branchKeys = nextBranches
-      expandedKeys.value = nextExpanded
-      expandedBeforeSearch = undefined
-      treeData.value = resp.result
+
       applyRouteSelection()
-      applySearch()
       emits('tree', sourceTree.value)
       emitScope()
       void refreshCounts()
-      cb && cb()
+      cb?.()
     })
-    .catch(() => { if (currentRequest === treeRevision) loadError.value = true })
+    .catch(() => {
+      if (currentRequest === treeRevision) loadError.value = true
+    })
     .finally(() => {
       if (currentRequest === treeRevision) loading.value = false
     })
 }
-// 按名称筛选组织，并保留和展开命中节点的完整父级路径。
-const onSearch = debounce(applySearch, 300)
-function applySearch() {
-  const key = searchValue.value.trim().toLowerCase()
-  const treeArray = new Map()
-  if (key) {
-    expandedBeforeSearch ??= [...expandedKeys.value]
-    const parentKeys = new Set<string>()
-    treeMap.forEach((item) => {
-      if (item.name.toLowerCase().includes(key) || item.code?.toLowerCase().includes(key)) {
-        treeArray.set(item.id, item)
-        expandParentNodes(item.id).forEach((parentId) => {
-          const parent = treeMap.get(parentId)
-          if (parent) {
-            treeArray.set(parentId, parent)
-            parentKeys.add(parentId)
-          }
-        })
-      }
-    })
-    treeData.value = ArrayToTree(cloneDeep([...treeArray.values()]))
-    expandedKeys.value = [...parentKeys]
-  } else {
-    treeData.value = sourceTree.value
-    if (expandedBeforeSearch) expandedKeys.value = expandedBeforeSearch
-    expandedBeforeSearch = undefined
-  }
-}
 
-// 将树形数组转化为map形式，以便筛选时操作
-function handleTreeMap(_data: any[]) {
-  if (_data) {
-    _data.map((item) => {
-      treeMap.set(item.id, omit(cloneDeep(item), ['children']))
-      if (item.children) {
-        handleTreeMap(item.children)
-      }
-    })
-  }
-}
-
-// 根据目标节点ID展开其所有父级节点
-const expandParentNodes = (targetId: string) => {
-  if (!targetId || !treeMap.has(targetId)) {
-    return []
-  }
-
-  const expandKeys: string[] = []
-  let currentNode = treeMap.get(targetId)
-
-  // 向上查找所有父级节点
-  while (currentNode && currentNode.parentId) {
-    expandKeys.push(currentNode.parentId)
-    currentNode = treeMap.get(currentNode.parentId)
-  }
-
-  return expandKeys
-}
-// 删除部门
 const delDepartment = (id: string) =>
-  delDepartment_api(id).then((resp: { success: boolean }) => {
-    if (resp.success) {
+  delDepartment_api(id)
+    .then((resp: { success?: boolean }) => {
+      if (!resp?.success) {
+        onlyMessage($t('Department.organization.deleteFailed'), 'error')
+        return
+      }
       onlyMessage($t('components.LeftTree.755653-6'))
       getTree(() => {
-        if(selectedKeys.value.includes(id)){
-          selectedKeys.value = selectedKeys.value.filter(i => i !== id)
+        if (selectedKeys.value.includes(id)) {
+          selectedKeys.value = [ALL]
+          emits('selected', undefined)
         }
       })
-    }
-  })
+    })
+    .catch(() => {
+      onlyMessage($t('Department.organization.deleteFailed'), 'error')
+    })
 
-function runRowAction(action: 'view' | 'edit' | 'add' | 'delete', data: any) {
-  if (action === 'view') emits('view', { id: data.id, name: data.name })
-  else if (action === 'edit') openDialog(data)
-  else if (action === 'add') openDialog({ ...data, id: '', parentId: data.id })
-  else Modal.confirm({ title: $t('components.LeftTree.755653-5'), okType: 'danger', onOk: () => delDepartment(data.id) })
+function resolveOrganizationNode(node: Record<string, any>) {
+  const id = String(node.id ?? node.key ?? '')
+  return node.dataRef ?? treeMap.get(id) ?? node
 }
 
-// 刷新
+function runRowAction(action: OrganizationNodeAction, node: Record<string, any>) {
+  const data = resolveOrganizationNode(node)
+  if (!data?.id || data.isUnassigned) return
+  if (action === 'view') {
+    emits('view', { id: data.id, name: data.name })
+  } else if (action === 'edit') {
+    openDialog(data)
+  } else if (action === 'add') {
+    openDialog({ ...data, id: '', parentId: data.id })
+  } else {
+    Modal.confirm({
+      title: $t('components.LeftTree.755653-5'),
+      okType: 'danger',
+      onOk: () => delDepartment(data.id),
+    })
+  }
+}
+
 const onSave = async (id: string) => {
   visible.value = false
   current.value = {}
-
   const isTabBack = await onBack(id)
   if (!isTabBack) {
     getTree()
@@ -308,18 +381,12 @@ const onSave = async (id: string) => {
 }
 
 const openDialog = (row: any = {}) => {
-  // 计算默认排序值，为子列表中最大的排序值+1
   let sortIndex = row.sortIndex || 1
   if (!row.id) {
-    let children = [] as any[]
-    if (row.parentId) {
-      children = row.children
-    } else children = treeData.value
-    const _index =
-      children?.length > 0 ? children?.map((item) => item.sortIndex) : [0]
-    sortIndex = Math.max(..._index) + 1
+    const children: any[] = row.parentId ? row.children : sourceTree.value
+    const indices = children?.length > 0 ? children.map((item) => item.sortIndex || 0) : [0]
+    sortIndex = Math.max(...indices) + 1
   }
-
   current.value = { ...row, sortIndex }
   visible.value = true
 }
@@ -333,36 +400,48 @@ const onSelect = (val: (string | number)[]) => {
 function applyRouteSelection() {
   if (route.name !== listRouteName) return
   const key = typeof route.query.id === 'string' ? route.query.id : ALL
-  const next = key === UNASSIGNED || !treeLoaded || treeMap.has(key) ? key : ALL
+  const next = key === UNASSIGNED || !treeLoaded.value || treeMap.has(key) ? key : ALL
   if (selectedKeys.value[0] === next) return
   selectedKeys.value = [next]
-  if (treeMap.has(next)) expandedKeys.value = [...new Set([...expandedKeys.value, ...expandParentNodes(next)])]
+  if (treeMap.has(next)) {
+    expandedKeys.value = [...new Set([...expandedKeys.value, ...expandParentNodes(next)])]
+  }
 }
 
 function emitScope() {
   const key = String(selectedKeys.value[0] ?? ALL)
   const unassigned = key === UNASSIGNED
   const id = treeMap.has(key) ? key : ''
-  const ids = id ? [id, ...[...treeMap.keys()].filter(other => expandParentNodes(other).includes(id))] : []
-  emits('change', { id, unassigned, ids, size: id ? ids.length : treeMap.size,
-    title: id ? treeMap.get(id).name : $t(unassigned ? 'Department.organization.unassigned' : 'Department.organization.all') })
+  const ids = id ? [id, ...[...treeMap.keys()].filter((other) => expandParentNodes(other).includes(id))] : []
+  emits('change', {
+    id,
+    unassigned,
+    ids,
+    size: id ? ids.length : treeMap.size,
+    title: id
+      ? treeMap.get(id).name
+      : $t(unassigned ? 'Department.organization.unassigned' : 'Department.organization.all'),
+  })
 }
 
 let countRevision = 0
 async function refreshCounts() {
   const revision = ++countRevision
-  const ids = [...treeMap.keys()] as string[]
+  const ids = [...treeMap.keys()]
   countsLoading.value = canViewPeople.value
   if (!canViewPeople.value) {
     counts.value = {}
     totalPeople.value = unassignedPeople.value = undefined
     return
   }
-  const batches = Array.from({ length: Math.ceil(ids.length / 200) }, (_, index) => ids.slice(index * 200, index * 200 + 200))
+  const batches = Array.from(
+    { length: Math.ceil(ids.length / 200) },
+    (_, index) => ids.slice(index * 200, index * 200 + 200),
+  )
   const [all, unassigned, ...organizations] = await Promise.all([
-    queryPersons({ departed: false }, { pageSize: 1 }).then(result => result.result.total).catch(() => undefined),
-    queryPersons({ departed: false, unassigned: true }, { pageSize: 1 }).then(result => result.result.total).catch(() => undefined),
-    ...batches.map(batch => queryOrgPersonCounts(batch).then(result => result.success ? result.result : {}).catch(() => ({}))),
+    queryPersons({ departed: false }, { pageSize: 1 }).then((result) => result.result.total).catch(() => undefined),
+    queryPersons({ departed: false, unassigned: true }, { pageSize: 1 }).then((result) => result.result.total).catch(() => undefined),
+    ...batches.map((batch) => queryOrgPersonCounts(batch).then((result) => (result.success ? result.result : {})).catch(() => ({}))),
   ])
   if (revision !== countRevision) return
   countsLoading.value = false
@@ -371,7 +450,6 @@ async function refreshCounts() {
   counts.value = Object.assign({}, ...organizations)
 }
 
-const exporting = ref(false)
 async function exportOrganizations(format: SheetFormat) {
   if (exporting.value || !sourceTree.value.length) return
   exporting.value = true
@@ -384,6 +462,16 @@ async function exportOrganizations(format: SheetFormat) {
   }
 }
 
+function handleHeaderMenuClick({ key }: { key: string | number }) {
+  if (key === 'import' && canAddOrganization.value) {
+    batchImportVisible.value = true
+  } else if (key === 'export-xlsx') {
+    void exportOrganizations('xlsx')
+  } else if (key === 'export-csv') {
+    void exportOrganizations('csv')
+  }
+}
+
 watch(selectedKeys, emitScope, { immediate: true })
 watch(() => [route.name, route.query.id], applyRouteSelection)
 watch(canViewPeople, () => void refreshCounts())
@@ -391,120 +479,173 @@ defineExpose({ refreshCounts })
 
 onMounted(() => {
   getTree(save ? openDialog : undefined)
-
-  // 初始化高度计算
-  nextTick(() => {
-    calculateTreeHeight()
-    if (treeContainer.value) {
-      resizeObserver.observe(treeContainer.value)
-    }
-  })
 })
 
 onUnmounted(() => {
   treeRevision++
-  onSearch.cancel()
   countRevision++
-  if (treeContainer.value) {
-    resizeObserver.unobserve(treeContainer.value)
-  }
 })
 </script>
 
 <style lang="less" scoped>
-.left-tree-contain {
+.department-org-sidebar {
+  --department-sidebar-pad-x: var(--space-3);
+  --splitter-pane-header-padding: var(--space-3) var(--department-sidebar-pad-x) var(--space-2) var(--space-4);
+  --splitter-pane-footer-padding: var(--space-3) var(--department-sidebar-pad-x);
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: .5rem;
-  padding: .75rem;
-
-  &__footer {
-    flex: 0 0 auto;
-  }
-
-  .tree {
-    flex: 1;
-    position: relative;
-    min-height: 0;
-    overflow: hidden;
-
-    overscroll-behavior: contain;
-  }
+  min-height: 0;
+  overflow: hidden;
 }
-.organization-tree-toolbar {
-  --organization-action-size: 2rem;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, var(--organization-action-size));
-  align-items: center;
-  gap: .25rem;
 
-  :deep(.organization-tree-action.ant-btn) {
-    width: var(--organization-action-size);
-    min-width: 0;
-    height: var(--organization-action-size);
-    padding: 0;
-    border-radius: 50%;
-    background: var(--shell-control-bg);
-    color: var(--shell-btn-icon-ink);
-
-    .anticon { font-size: 1rem; }
-    &:not(:disabled):is(:hover, :focus-visible) {
-      background: var(--shell-control-hover);
-      color: var(--shell-btn-default-ink);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--primary-color);
-      outline-offset: 2px;
-    }
-    &:disabled {
-      background: var(--shell-btn-disabled-bg);
-      color: var(--shell-btn-disabled-ink);
-    }
-  }
-}
-.left-tree-contain__footer :deep(.ant-btn-dashed) { background: transparent; box-shadow: none; }
-.organization-switcher { font-size: var(--fs-12); color: var(--text-color-secondary); }
-.organization-scope {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  justify-content: flex-start;
-}
-.organization-scope--active { background: var(--shell-tree-selected-bg); color: var(--text-color); }
-.organization-count { margin-left: auto; color: var(--text-color-secondary); font-variant-numeric: tabular-nums; }
-.organization-count-spacer { width: 24px; flex: none; }
-.department-tree-item-content {
+.department-org-sidebar__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 1.875rem;
-  gap: .375rem;
-
-  .title {
-    display: flex;
-    align-items: center;
-    flex: 1;
-    min-width: 0;
-    gap: var(--space-1);
-
-    .title-icon {
-      flex: none;
-      color: var(--text-color-secondary);
-    }
-
-    .title-text {
-      flex: 1;
-      min-width: 0;
-    }
-  }
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
 }
 
-:deep(.ant-tree-treenode) {
+.department-org-sidebar__heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.department-org-sidebar__title {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--shell-ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.department-org-sidebar__total {
+  flex: none;
+  font-size: var(--fs-12);
+  color: var(--shell-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.department-org-sidebar__header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.department-org-sidebar__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--shell-ink-2);
+}
+
+.department-org-sidebar__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.department-org-sidebar__shortcuts {
+  flex: none;
+  padding: 0 var(--department-sidebar-pad-x);
+}
+
+.department-org-sidebar__shortcut.ant-btn.ant-btn-text.ant-btn-block {
+  display: block;
+  height: 36px;
+  padding-inline: var(--space-3);
+  border-radius: var(--r-4);
+  color: var(--shell-ink-2);
+  text-align: start;
+}
+
+.department-org-sidebar__shortcut.is-selected,
+.department-org-sidebar__shortcut.is-selected:is(:hover, :active) {
+  color: var(--shell-ink-1);
+  font-weight: 600;
+  background: var(--shell-tree-selected-bg);
+}
+
+.department-org-sidebar__shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   width: 100%;
-  .ant-tree-node-content-wrapper {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
+  min-width: 0;
+}
+
+.department-org-sidebar__shortcut-icon,
+.department-org-sidebar__node-icon {
+  flex: none;
+  color: var(--shell-ink-muted);
+}
+
+.department-org-sidebar__shortcut.is-selected .department-org-sidebar__shortcut-icon {
+  color: var(--shell-ink-2);
+}
+
+.department-org-sidebar__shortcut-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.department-org-sidebar__skeleton,
+.department-org-sidebar__alert {
+  margin-inline: var(--department-sidebar-pad-x);
+}
+
+.department-org-sidebar__tree {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-inline: var(--department-sidebar-pad-x);
+}
+
+.department-org-sidebar__node-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.department-org-sidebar__node-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.department-org-sidebar__count {
+  flex: none;
+  min-width: 24px;
+  text-align: end;
+  font-size: var(--fs-12);
+  color: var(--shell-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.department-org-sidebar__count.is-zero {
+  color: var(--shell-btn-disabled-ink);
+}
+
+.department-org-sidebar__create {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
 }
 </style>

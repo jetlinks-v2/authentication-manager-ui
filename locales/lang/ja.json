@@ -153,7 +153,7 @@
         },
         "vision": {
           "title": "映像分析を開始",
-          "desc": "映像シーンパックを選んでカメラチャネルを紐付け、AI 検知タスクを開始します。",
+          "desc": "映像アルゴリズムパッケージを選んでカメラチャネルを紐付け、AI 検知タスクを開始します。",
           "noCamera": "カメラ未接続",
           "actionScene": "シーンを設定",
           "actionVideo": "映像を接続"
@@ -215,7 +215,7 @@
         "messages": "メッセージセンター",
         "account": "アカウントセンター",
         "departments": "組織構成",
-        "visualScene": "シーンパック"
+        "visualScene": "アルゴリズムパッケージ"
       },
       "recentSection": "前回の設定を続ける"
     },
@@ -250,8 +250,8 @@
       "viewAllModels": "すべて表示（{count} 件）",
       "add": "追加",
       "addNamedModel": "「{name}」を追加",
-      "joined": "シーンパック {count} 件に追加済み",
-      "notJoined": "シーンパック未追加",
+      "joined": "アルゴリズムパッケージ {count} 件に追加済み",
+      "notJoined": "アルゴリズムパッケージ未追加",
       "configureAlgorithms": "アルゴリズムを設定",
       "moreLabel": "その他のテンプレート",
       "summaryDevice": "デバイス {count}",
@@ -391,6 +391,7 @@
   "Department.organization.newPosition": "役職を作成",
   "Department.organization.editPosition": "役職を編集",
   "Department.organization.positionName": "役職名",
+  "Department.organization.positionId": "役職 ID",
   "Department.organization.boundRoles": "ロール",
   "Department.organization.space": "スペース",
   "Department.organization.tree": "ツリー",
@@ -409,6 +410,14 @@
   "Department.organization.importResult": "成功 {ok} 件、失敗 {failed} 件",
   "Department.organization.invalidFile": "ファイルがテンプレートと一致しません",
   "Department.organization.batch": "一括操作",
+  "Department.organization.title": "組織構成",
+  "Department.organization.more": "その他",
+  "Department.organization.selectedCount": "{count} 件選択中",
+  "Department.organization.clearSelection": "選択解除",
+  "Department.organization.deleteFailed": "組織の削除に失敗しました。もう一度お試しください。",
+  "Department.organization.unbindFailed": "紐付け解除に失敗しました。もう一度お試しください。",
+  "Department.organization.usernameRequired": "ログインアカウントを入力してください",
+  "Department.organization.passwordRequired": "初期パスワードを入力してください",
   "Department.person.delete": "削除",
   "Department.person.deleteConfirm": "「{name}」を削除しますか？",
   "Department.person.deleteImpact": "人員情報を削除すると、ユーザーとの関連付けと資格記録も削除されます。ログインアカウントは引き続き利用できます。",
@@ -3025,7 +3034,7 @@
   "packages.ProjectHome.QuickGuide_step4_desc": "ビデオデバイスに認識アルゴリズムをインストールして設定します",
   "packages.ProjectHome.QuickGuide_step4_action": "接続する",
   "packages.ProjectHome.ApplicationsEmpty": "アプリケーションがありません",
-  "packages.ProjectHome.ApplicationsEmptyDesc": "シーンパッケージから素早くアプリケーションを作成し、プロジェクト内の業務システムを一元管理できます",
+  "packages.ProjectHome.ApplicationsEmptyDesc": "アルゴリズムパッケージから素早くアプリケーションを作成し、プロジェクト内の業務システムを一元管理できます",
   "packages.ProjectHome.ApplicationsCreate": "アプリケーションを作成",
   "packages.ProjectHome.ApplicationsMore": "すべてのアプリケーションを表示",
   "resourceDashboard": {

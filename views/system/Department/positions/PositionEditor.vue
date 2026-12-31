@@ -1,6 +1,14 @@
 <template>
-  <a-modal open :title="t(record ? 'Department.organization.editPosition' : 'Department.organization.newPosition')"
-    :ok-button-props="{ disabled: !hasPerm }" :confirm-loading="saving" :maskClosable="false" @ok="submit" @cancel="!saving && emit('close')">
+  <a-modal
+    open
+    width="min(560px, calc(100vw - 48px))"
+    :title="t(record ? 'Department.organization.editPosition' : 'Department.organization.newPosition')"
+    :ok-button-props="{ disabled: !hasPerm }"
+    :confirm-loading="saving"
+    :mask-closable="false"
+    @ok="submit"
+    @cancel="!saving && emit('close')"
+  >
     <a-alert v-if="errorKey" type="error" show-icon :message="t(errorKey)" />
     <a-form ref="form" :model="draft" layout="vertical" :disabled="saving">
       <a-form-item name="name" :label="t('Department.organization.positionName')" :rules="[{ required: true, whitespace: true }]">

@@ -126,7 +126,7 @@ test('embedded organization selection delegates its summary to the host and keep
           return () => vue.h('span', slots.default?.())
         }
       })
-      app.component('a-tree', {
+      app.component('AutoTree', {
         props: { virtual: Boolean, height: Number, checkable: Boolean, selectable: Boolean },
         setup: (props) => {
           trees.push(props)

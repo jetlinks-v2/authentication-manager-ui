@@ -1,18 +1,19 @@
 <template>
   <a-modal
     open
-    :width="640"
+    width="min(640px, calc(100vw - 48px))"
     :title="t(person ? 'Department.person.editTitle' : 'Department.person.add')"
     :confirm-loading="saving"
     :ok-button-props="{ disabled: loadingPositions }"
     :closable="!saving"
-    :maskClosable="false"
+    :mask-closable="false"
     :keyboard="!saving"
     @ok="confirm"
     @cancel="!saving && emit('close')"
   >
+    <div class="person-form__body">
     <a-alert v-if="saveError" type="error" show-icon :message="t(saveError)" />
-    <a-form ref="form" class="person-form" :model="draft" layout="vertical" :disabled="saving" @finish="submit">
+    <a-form ref="form" class="person-form" :model="formModel" layout="vertical" :disabled="saving" @finish="submit">
       <a-form-item name="name" :label="t('Department.person.name')"
         :rules="[{ required: true, whitespace: true, message: t('Department.person.nameRequired') }]">
         <a-input v-model:value="draft.name" :maxlength="128" :placeholder="t('Department.organization.personNameExample')" />
@@ -33,7 +34,7 @@
           :add-label="t('Department.organization.addOrganization')" icon="TeamOutlined"
           :loading="organizationLoading" :disabled="saving || organizationLoadFailed">
           <template #picker="{ setValue }">
-            <a-tree v-if="organizationTree.length" :tree-data="organizationPickerTree"
+            <AutoTree v-if="organizationTree.length" :tree-data="organizationPickerTree"
               v-model:expanded-keys="expandedOrganizations" :selectable="false" checkable check-strictly
               :checked-keys="draft.organizationIds" @check="setValue(Array.isArray($event) ? $event : $event.checked)" />
             <a-empty v-else :image="Empty.PRESENTED_IMAGE_SIMPLE" />
@@ -79,15 +80,24 @@
             :query="findUsers" :placeholder="t('Department.person.chooseUser')" />
         </a-form-item>
         <div v-if="accountMode === 'new'" class="person-form__contact">
-          <a-form-item :label="t('Department.person.username')" required>
+          <a-form-item
+            name="accountUsername"
+            :label="t('Department.person.username')"
+            :rules="[{ required: true, whitespace: true, message: t('Department.organization.usernameRequired') }]"
+          >
             <a-input v-model:value="account.username" autocomplete="off" :placeholder="t('Department.organization.enterUsername')" />
           </a-form-item>
-          <a-form-item :label="t('Department.organization.initialPassword')" required>
+          <a-form-item
+            name="accountPassword"
+            :label="t('Department.organization.initialPassword')"
+            :rules="[{ required: true, message: t('Department.organization.passwordRequired') }]"
+          >
             <a-input-password v-model:value="account.password" autocomplete="new-password" :placeholder="t('Department.organization.enterPassword')" />
           </a-form-item>
         </div>
       </template>
     </a-form>
+    </div>
   </a-modal>
   <PositionEditor v-if="positionOpen" :organizations="organizationTree" :parent-id="draft.organizationIds[0]"
     @close="positionOpen = false" @saved="onPositionSaved" />
@@ -114,6 +124,17 @@ const { t, form, saving, saveError, canBind, draft, trim, confirm, submit, findU
   positionOptions, loadingPositions, positionLoadFailed, organizationLoading, organizationLoadFailed,
   removedPositions, canCreateAccount, accountMode, account, organizationTree, createdPosition, selectedTypeIds, historicalTypes } =
   usePersonForm(props.person, props.context, () => emit('saved'), () => props.types)
+const formModel = new Proxy(draft as Record<string, unknown>, {
+  get(target, prop, receiver) {
+    if (prop === 'accountUsername') return account.username
+    if (prop === 'accountPassword') return account.password
+    return Reflect.get(target, prop, receiver)
+  },
+  has(target, prop) {
+    if (prop === 'accountUsername' || prop === 'accountPassword') return true
+    return Reflect.has(target, prop)
+  },
+})
 const expandedOrganizations = ref<(string | number)[]>([])
 const organizationPickerTree = computed(() => toPickerTree(organizationTree.value))
 const organizationNodes = computed(() => flattenTree(organizationTree.value))
@@ -150,23 +171,52 @@ function onPositionSaved(id?: string) {
 </script>
 
 <style lang="less" scoped>
+.person-form__body {
+  max-height: min(68vh, 40rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 .person-form__history {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   margin-top: 6px;
   color: var(--text-color-secondary);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
-.person-form__history :deep(.ant-tag) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.person-form { margin-top: .75rem; }
-.person-form :deep(.ant-form-item) { margin-bottom: .875rem; }
-.person-form :deep(.ant-form-item-label) { padding-bottom: .375rem; }
-.person-form__account :deep(.ant-radio-group) { display: flex; flex-wrap: wrap; row-gap: .25rem; }
-.person-form__new-position { margin-inline-start: .375rem; }
+
+.person-form__history :deep(.ant-tag) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.person-form {
+  margin-top: var(--space-3);
+}
+
+.person-form :deep(.ant-form-item) {
+  margin-bottom: 0.875rem;
+}
+
+.person-form :deep(.ant-form-item-label) {
+  padding-bottom: 0.375rem;
+}
+
+.person-form__account :deep(.ant-radio-group) {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.person-form__new-position {
+  margin-inline-start: 0.375rem;
+}
+
 .person-form__contact {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0 1rem;
+  gap: 0 var(--space-4);
 }
 </style>

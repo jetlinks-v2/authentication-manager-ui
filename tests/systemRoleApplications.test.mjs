@@ -88,7 +88,7 @@ function mount(t, factory, render = () => h('div')) {
   const passthrough = name => defineComponent({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => h(name, attrs, slots.default?.()) })
   for (const name of ['a-input','a-spin','a-alert','a-button','a-modal','a-form-item','a-select','a-textarea','j-ellipsis','j-permission-button','CloudEmpty','AIcon']) vm.component(name, passthrough(name))
   vm.component('a-form', defineComponent({ setup: (_, { slots, expose }) => { expose({ validate: async () => ({}) }); return () => h('form', slots.default?.()) } }))
-  vm.component('a-tree', defineComponent({ props: ['treeData'], setup: (props, { slots }) => () => h('tree', props.treeData.flatMap(node => [node, ...(node.children || [])]).map(node => h('node', { kind: node.kind }, slots.title?.(node)))) }))
+  vm.component('AutoTree', defineComponent({ props: ['treeData'], setup: (props, { slots }) => () => h('tree', props.treeData.flatMap(node => [node, ...(node.children || [])]).map(node => h('node', { kind: node.kind }, slots.title?.(node)))) }))
   const rootNode = { children: [] }; vm.mount(rootNode)
   t.after(() => vm.unmount())
   return { state, rootNode, stop: () => vm.unmount() }

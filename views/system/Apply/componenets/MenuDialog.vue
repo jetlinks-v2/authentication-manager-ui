@@ -10,12 +10,12 @@
         <p style="margin: 1.25rem 0 0 0" v-show="form.menuTree.length > 0">
             {{ $t('componenets.MenuDialog.599618-2') }}
         </p>
-        <a-tree v-model:checkedKeys="form.checkedMenu" v-model:expandedKeys="form.expandedKeys" checkable
+        <AutoTree v-model:checkedKeys="form.checkedMenu" v-model:expandedKeys="form.expandedKeys" checkable
             :tree-data="form.menuTree" :fieldNames="{ key: 'code', title: 'name' }" @check="treeCheck" :height="300">
             <template #title="{ name }">
                 <span>{{ name }}</span>
             </template>
-        </a-tree>
+        </AutoTree>
     </a-modal>
 </template>
 

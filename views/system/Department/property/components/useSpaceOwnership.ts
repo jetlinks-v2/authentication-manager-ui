@@ -24,7 +24,7 @@ export function useSpaceOwnership(props: { parentId: string; organizations: Pers
     { title: t('Department.organization.spaceCategory'), dataIndex: 'spaceKind', key: 'kind' },
     { title: t('Department.index.945805-1'), dataIndex: 'bindCount', key: 'count', width: 84 },
     { title: t('Department.organization.organization'), key: 'organization' },
-    { title: t('Department.person.actions'), key: 'action', width: 124 },
+    { title: t('Department.person.actions'), key: 'action', fixed: 'right' as const, width: 124 },
   ])
   const orgNames = computed(() => new Map(flat(props.organizations).map(org => [org.id, org.name])))
   const scopeIds = computed(() => {

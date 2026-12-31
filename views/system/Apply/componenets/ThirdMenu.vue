@@ -20,13 +20,14 @@
                         {{ $t('components.ThirdMenu.045501-2') }}
                     </j-permission-button>
                     <div class="treeContainer">
-                        <a-tree
+                        <AutoTree
                             :fieldNames="{
                                 title: 'name',
                                 key: 'id',
                                 children: 'children',
                             }"
                             :treeData="treeData"
+                            :show-line="{ showLeafIcon: false }"
                         >
                             <template #title="data">
                                 <div class="tree-item">
@@ -76,7 +77,7 @@
                                     </div>
                                 </div>
                             </template>
-                        </a-tree>
+                        </AutoTree>
                     </div>
                 </div>
             </div>
