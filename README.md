@@ -23,9 +23,11 @@ thirdPartyLinkPoints: {
 },
 ```
 
-业务页面通过 `moduleRegistry.getResourceItem<Component>('authentication-manager-ui', 'components', 'ThirdPartyLinkButton')` 获取组件，传入 `<ThirdPartyLinkButton v-if="ThirdPartyLinkButton" :point="modelToolbarPoint" />` 即可。组件通过 `useThirdPartyLinkTargets` 加载当前点位，过滤无效地址。无可用应用时隐藏，单个显示「前往 + 应用名称」（如「前往自训练平台」），多个通过「前往第三方平台」按名称下拉选择，查询失败可重试。链接在新标签页打开，保留原地址参数，不追加令牌。
+业务页面通过注册中心的 `hooks.useThirdPartyLinkTargets` 获取跳转目标，传入点位回调 `() => modelToolbarPoint`，返回类型为 Core 的 `ThirdPartyPoint`。Hook 返回 `targets`（包含 `id`、`name`、`url` 的列表引用）、`failed`（失败状态引用）和 `retry()`。业务页面按需声明消费类型，无需引用认证模块的视图文件。
 
-组件使用主账号会话查询跳转点，即使在项目路径下也不携带项目会话、租户域名、应用或组织范围。登录用户调用 `GET /application/sso/third-party-links?code=application%2Fability%2Fmodel&key=toolbar`，无需应用资产或接口权限。`result` 只包含已启用且已发布到该点位的 API 应用。每项的 `configurations` 只含命中链接。
+算法模型目录在 `saas-manager-ui/views/applicationCenter/components/ability/ModelCategoryView.vue` 渲染入口。单个应用点击后直接在新标签页打开，多个应用通过下拉菜单选择。保留 `components.ThirdPartyLinkButton` 供旧页面使用。新页面仅在旧认证模块未注册 Hook 时使用该组件，避免重复查询。
+
+Hook 使用主账号会话查询跳转点，即使在项目路径下也不携带项目会话、租户域名、应用或组织范围。登录用户调用 `GET /application/sso/third-party-links?code=application%2Fability%2Fmodel&key=toolbar`，无需应用资产或接口权限。`result` 只包含已启用且已发布到该点位的 API 应用。每项的 `configurations` 只含命中链接。
 
 ```json
 [{"id":"alpha","name":"自训练平台","configurations":{"thirdPartyLinks":[{"code":"application/ability/model","key":"toolbar","url":"https://alpha.example/models"}]}}]
@@ -33,6 +35,7 @@ thirdPartyLinkPoints: {
 
 ### 验证范围
 
+- 注册 Hook 后，`node --test tests/thirdPartyLinks.test.mjs tests/thirdPartyLinks.browser.mjs` 覆盖主账号查询、地址过滤、失败重试和旧按钮跳转。5 项测试及聚合生产构建通过。新旧模型页与新旧认证模块交叉验证均可打开已发布链接，使用模拟接口。
 - 弹窗共用列标题后，两个组件通过样式检查和脚本打包。用 Vue 服务端渲染核对了单行、多行、移除首行及只读状态，有内容时均只显示一组列标题。
 - 在 `ui/` 使用 Node 22.18.0。7 个变更 Vue 文件通过 `check:ui-style`，项目未提供独立 lint 脚本。本模块执行 `vue-tsc --noEmit -p tsconfig.json` 仍有 484 条既有诊断，修复前后输出一致。
 - `pnpm -F jetlinks-web-core run build` 受 `edge-master-ui` 无法解析 `@device-manager-ui/api/device` 阻塞。使用 `pnpm -F jetlinks-web-core run build -- --exclude-modules edge-master-ui` 构建通过，包含认证和市场模块。
