@@ -29,24 +29,45 @@ import ColorPicker from 'colorpicker-v3'
 import 'colorpicker-v3/style.css'
 import { IconValueEditor, formatIconValueColor, parseIconValue } from '@jetlinks-web-core/components/IconValue'
 
-const props = defineProps({ modelValue: { type: String, default: '' }, fallback: { type: String, default: '' } })
+const DEFAULT_PALETTE_COLOR = '#2563eb'
+
+const props = defineProps({
+  modelValue: { type: String, default: '' },
+  fallback: { type: String, default: '' },
+})
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   cropVisibleChange: [value: boolean]
   cropInteractBusy: [value: boolean]
   libraryVisibleChange: [value: boolean]
 }>()
+
 const parsed = computed(() => parseIconValue(props.modelValue))
-const currentColor = computed(() => parsed.value.kind === 'color' ? parsed.value.color : '#1677ff')
-const hexColor = computed(() => /^#[\da-f]{3,8}$/i.test(currentColor.value) ? currentColor.value : '#1677ff')
+const currentColor = computed(() => (parsed.value.kind === 'color' ? parsed.value.color : DEFAULT_PALETTE_COLOR))
+const hexColor = computed(() => (/^#[\da-f]{3,8}$/i.test(currentColor.value) ? currentColor.value : DEFAULT_PALETTE_COLOR))
+
 // 调色即回填，保留已有色块标签；打开调色板不会自动改写旧图标。
 const selectColor = ({ hex }: { hex: string }) => {
   emit('update:modelValue', formatIconValueColor(hex, parsed.value.kind === 'color' ? parsed.value.label : undefined))
 }
 </script>
 
-<style scoped>
-.template-palette { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-2); }
-.template-palette > span { color: var(--ink-3); font-size: var(--fs-meta); }
-.template-palette :deep(.zs-color-picker-panel__visible) { z-index: 20; }
+<style scoped lang="less">
+.template-palette {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+
+  > span {
+    color: var(--text-color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+  }
+
+  // colorpicker-v3 内联弹层需浮于同表单内后续控件之上，但低于外层弹窗容器。
+  :deep(.zs-color-picker-panel__visible) {
+    z-index: 20;
+  }
+}
 </style>

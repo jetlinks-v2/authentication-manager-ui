@@ -1,13 +1,13 @@
 <template>
   <a-modal
     :open="dialogOpen"
-    :title="$t(editState ? 'ApplicationTemplate.detail.edit' : 'ApplicationTemplate.list.add')"
     :ok-text="$t(editState ? 'ApplicationTemplate.common.save' : 'ApplicationTemplate.common.confirm')"
+    :cancel-text="$t('ApplicationTemplate.common.cancel')"
     :confirm-loading="loading"
-    :width="560"
+    width="min(42rem, calc(100vw - 48px))"
     centered
     :closable="!dialogBusy"
-    :mask-closable="!dialogBusy"
+    :mask-closable="false"
     :keyboard="!dialogBusy"
     :cancel-button-props="{ disabled: dialogBusy }"
     :ok-button-props="{ disabled: disabled || dialogBusy }"
@@ -15,7 +15,23 @@
     @ok="handleOk"
     @cancel="handleCancel"
   >
-    <a-alert v-if="editState?.error.value" type="error" show-icon :message="editState.error.value" class="template-dialog__error" />
+    <template #title>
+      <div class="template-dialog__title">
+        <span class="template-dialog__title-icon" aria-hidden="true">
+          <AIcon :type="editState ? 'EditOutlined' : 'PlusOutlined'" />
+        </span>
+        <span>{{ $t(editState ? 'ApplicationTemplate.detail.edit' : 'ApplicationTemplate.list.add') }}</span>
+      </div>
+    </template>
+
+    <a-alert
+      v-if="dialogError"
+      type="error"
+      show-icon
+      :message="dialogError"
+      class="template-dialog__error"
+    />
+
     <div class="template-dialog__body" :inert="disabled || undefined">
       <a-form :ref="setFormRef" layout="vertical" :model="formData" :rules="rules" :disabled="loading">
         <a-form-item :label="$t('ProjectApplication.create.applicationKind')" name="provider">
@@ -26,9 +42,12 @@
             @update:value="createState.formData.provider = $event"
           >
             <a-radio-button value="official">{{ $t('ProjectApplication.create.businessApplication') }}</a-radio-button>
-            <a-radio-button v-if="thirdPartyApplicationEnabled" value="third-party">{{ $t('ProjectApplication.create.thirdPartyApplication') }}</a-radio-button>
+            <a-radio-button v-if="thirdPartyApplicationEnabled" value="third-party">
+              {{ $t('ProjectApplication.create.thirdPartyApplication') }}
+            </a-radio-button>
           </a-radio-group>
         </a-form-item>
+
         <a-form-item :label="$t('ApplicationTemplate.field.icon')" name="icon">
           <ApplicationTemplateIconEditor
             v-model="formData.icon"
@@ -39,6 +58,7 @@
             @library-visible-change="mediaState.mediaInteraction.iconLibrary = $event"
           />
         </a-form-item>
+
         <a-form-item :label="$t('ApplicationTemplate.field.coverImage')" name="coverImage">
           <div class="template-dialog__cover">
             <div class="template-dialog__cover-upload">
@@ -64,38 +84,50 @@
                 type="link"
                 :disabled="dialogBusy"
                 @click="mediaState.clearCoverImage"
-              >{{ $t('ApplicationTemplate.common.clear') }}</a-button>
+              >
+                {{ $t('ApplicationTemplate.common.clear') }}
+              </a-button>
             </div>
           </div>
         </a-form-item>
-        <a-form-item :label="$t('ApplicationTemplate.field.name')" name="name">
-          <I18nTextField
-            v-model:value="formData.name"
-            v-model:i18nMessages="formData.i18nMessages"
-            field="name"
-            :label="$t('ApplicationTemplate.field.name')"
-            :maxlength="64"
-            :i18n-max-length="64"
-            :disabled="loading"
-            :placeholder="$t('ApplicationTemplate.field.namePlaceholder')"
-          />
-        </a-form-item>
-        <a-form-item :label="$t('ApplicationTemplate.field.code')" name="code">
-          <a-input
-            :value="editState ? editState.detail.value.code : createState.formData.code"
-            :disabled="loading || !!editState"
-            :maxlength="64"
-            :placeholder="$t('ApplicationTemplate.field.codePlaceholder')"
-            @update:value="createState.formData.code = $event"
-          />
-        </a-form-item>
-        <a-form-item v-if="!editState && createState.thirdParty.value" :label="$t('ApplicationTemplate.parameters.redirectUri')" name="redirectUri">
+
+        <div class="template-dialog__grid">
+          <a-form-item :label="$t('ApplicationTemplate.field.name')" name="name">
+            <I18nTextField
+              v-model:value="formData.name"
+              v-model:i18nMessages="formData.i18nMessages"
+              field="name"
+              :label="$t('ApplicationTemplate.field.name')"
+              :maxlength="64"
+              :i18n-max-length="64"
+              :disabled="loading"
+              :placeholder="$t('ApplicationTemplate.field.namePlaceholder')"
+            />
+          </a-form-item>
+
+          <a-form-item :label="$t('ApplicationTemplate.field.code')" name="code">
+            <a-input
+              :value="editState ? editState.detail.value.code : createState.formData.code"
+              :disabled="loading || !!editState"
+              :maxlength="64"
+              :placeholder="$t('ApplicationTemplate.field.codePlaceholder')"
+              @update:value="createState.formData.code = $event"
+            />
+          </a-form-item>
+        </div>
+
+        <a-form-item
+          v-if="!editState && createState.thirdParty.value"
+          :label="$t('ApplicationTemplate.parameters.redirectUri')"
+          name="redirectUri"
+        >
           <a-input
             v-model:value="createState.formData.redirectUri"
             :disabled="loading"
             :placeholder="$t('ApplicationTemplate.parameters.redirectUriPlaceholder')"
           />
         </a-form-item>
+
         <a-form-item :label="$t('ApplicationTemplate.field.description')" name="description">
           <I18nTextField
             v-model:value="formData.description"
@@ -103,8 +135,12 @@
             field="description"
             :label="$t('ApplicationTemplate.field.description')"
             :placeholder="$t('ApplicationTemplate.message.descriptionRequired')"
-            textarea :rows="3" :maxlength="512" :i18n-max-length="512"
-            :disabled="loading" show-count
+            textarea
+            :rows="3"
+            :maxlength="512"
+            :i18n-max-length="512"
+            :disabled="loading"
+            show-count
           />
         </a-form-item>
       </a-form>
@@ -148,8 +184,9 @@ const mediaState = computed(() => props.editState ?? createState)
 const rules = computed(() => props.editState?.rules.value ?? createState.rules.value)
 const loading = computed(() => props.editState?.loading.value ?? createState.loading.value)
 const dialogBusy = computed(() => props.editState?.busy.value ?? createState.busy.value)
-const disabled = computed(() => props.editState?.disabled.value ?? loading.value)
-const handleOk = () => props.editState ? props.editState.save() : createState.handleOk()
+const dialogError = computed(() => props.editState?.error.value ?? createState.error.value)
+const disabled = computed(() => props.editState?.disabled.value ?? (loading.value || !createState.canCreate.value))
+const handleOk = () => (props.editState ? props.editState.save() : createState.handleOk())
 const handleCancel = () => {
   if (dialogBusy.value) return
   if (props.editState) props.editState.cancel()
@@ -161,12 +198,71 @@ const setFormRef = (instance: Element | ComponentPublicInstance | null) => {
 }
 </script>
 
-<style scoped>
-.template-dialog__body { max-height: calc(100vh - 15rem); padding-inline-end: var(--space-2); overflow-y: auto; overscroll-behavior: contain; }
-.template-dialog__error { margin-bottom: var(--space-4); }
-.template-dialog__body .template-dialog__icon-editor { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: start; }
-.template-dialog__cover { display: flex; align-items: center; gap: var(--space-3); }
-.template-dialog__cover-upload { width: 7rem; flex-shrink: 0; }
-.template-dialog__cover-copy { min-width: 0; color: var(--ink-3); font-size: var(--fs-meta); }
-.template-dialog__cover-copy .ant-btn { display: block; padding-inline: 0; }
+<style scoped lang="less">
+.template-dialog__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.template-dialog__title-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r-4);
+  background-color: var(--primary-color-soft);
+  color: var(--primary-color);
+  font-size: var(--fs-14);
+  flex: none;
+}
+
+.template-dialog__error {
+  margin-bottom: var(--space-4);
+}
+
+.template-dialog__body {
+  max-height: min(calc(100vh - 12rem), 72vh);
+  padding-inline-end: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  .template-dialog__icon-editor {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.template-dialog__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-4);
+
+  @media (max-width: 60rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.template-dialog__cover {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.template-dialog__cover-upload {
+  width: 7rem;
+  flex-shrink: 0;
+}
+
+.template-dialog__cover-copy {
+  min-width: 0;
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
+
+  .ant-btn {
+    display: block;
+    padding-inline: 0;
+  }
+}
 </style>

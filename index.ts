@@ -258,6 +258,7 @@ const getMenuFilters = (): MenuFilterDefinition[] => [{
  * 不需要把开关写进 `baseMenu.json` 再重新初始化菜单。
  */
 const getContentPanelOverrides = () => ({
+  'application-center/Template': { padding: 0 },
   'system/Department': { padding: 0 },
   'system/Department/positions/Detail': { padding: 0 },
   'system/Department/person/Detail': { padding: 0 },

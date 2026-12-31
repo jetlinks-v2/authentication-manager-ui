@@ -71,8 +71,11 @@ export const APPLICATION_TEMPLATE_TAG_TARGET_TYPE = 'business-application-templa
 
 const encode = (value: string) => encodeURIComponent(value)
 
-export const queryApplicationTemplates = (data: Record<string, unknown>): Promise<any> =>
-  request.post('/business-application-template/_query', data)
+export const queryApplicationTemplates = (
+  data: Record<string, unknown>,
+  options?: { signal?: AbortSignal },
+): Promise<any> =>
+  request.post('/business-application-template/_query', data, options)
 
 export const getApplicationTemplate = (id: string): Promise<any> =>
   request.get(`/business-application-template/${encode(id)}`)

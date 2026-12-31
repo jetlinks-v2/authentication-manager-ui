@@ -1896,3 +1896,19 @@ core 的 `DocumentHelp` 支持纯说明、复杂内容插槽与按 `code/helpKey
   - `vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false`：`RoleLeft/index.vue` 无诊断，`LeftTree.vue` 修改行无新增诊断（仅保留 28/207/275 行既有类型诊断）；`git diff --check` 通过；未配置独立 lint 脚本。
   - 生效提醒：已部署环境需在菜单管理执行一次菜单同步，角色授权树才会显示新增的“查看”按钮权限；浏览器真实账号交互待验收。
   - Git commit / PR：pending。
+
+## 运行时应用模板页（`/infrastructure/app-template`）标准页面规范改造
+
+- 目标与影响范围：按确认原型与当前版本 `DESIGN.md` / `标准页面规范.md` / `css规范.md` 重构运行时应用模板管理列表页与新增弹窗，归属 `runtime-ui/modules/authentication-manager-ui`；不修改 `ui/`、`jetlinks-web-core`、`baseMenu.json`、独立详情子页 `Template/Save` 或后端接口契约。
+- 关键代码引用：
+  - `index.ts`：`getContentPanelOverrides()` 声明 `'application-center/Template': { padding: 0 }`。
+  - `api/application-center/applicationTemplate.ts`：`queryApplicationTemplates` 透传可选 `{ signal }` 支持 `ProTable` 取消过期请求。
+  - `views/application-center/Template/index.vue`（238 行）、`template-list.less`、`useApplicationTemplateList.ts`：采用 `<FullPage flex transparentBackground>` + `ResponsiveToolbar`（`ConditionFilter` 受控草稿与路由 `q` 编解码回显、唯一主按钮 + 刷新按钮）+ `ProTable(mode="TABLE")`；移除外层 `<a-spin>` 与页内冗余 `h2` 标题，补齐加载骨架 / 报错可重试（不落空态）/ 无数据与筛选无结果四态互斥；首列合并为「`IconValueView` + `EntityNameLink` + 等宽编码复制」双行身份列（整表 5 列并支持横滚与固定操作列），状态列改用无边框 `StatusTag`（`enabled -> success`、`disabled -> disabled`，优先展示枚举 `text`），操作列删除项补 `TableActionsItem separated`，启停与删除接入受控 `JlConfirmDialog`（含防重锁、HTTP 200 `success: false` 判败与目标名称提示）；`provider` 筛选对齐 `application-center/Template:application-types` 隐藏扩展点。
+  - `views/application-center/Template/components/ApplicationTemplateCreateDialog.vue`（268 行）、`ApplicationTemplateIconEditor.vue`（73 行）、`useApplicationTemplateCreate.ts`、`useApplicationTemplateMedia.ts`：固定 `:mask-closable="false"`、响应式宽度与 4K 高度安全、头部语义图标块、名称/编码双列网格；新增提交补齐纯空格与隐藏语言名称长度校验、权限复核、`generation` 会话代次隔离及 HTTP 200 `success: false` 判败保留草稿；样式统一 `<style scoped lang="less">` 与核心语义 Token，`onlyMessage` 迁至 `@jetlinks-web-core/utils`。
+  - `locales/lang/{zh,en,ja}.json`：补齐双行身份列头、编码复制提示与带模板名称的启停/删除确认三语文案。
+- 验证结果与剩余风险：
+  - 单元测试：`node --test tests/applicationTemplateListPermissions.test.mjs tests/applicationTemplateBasicInfo.test.mjs tests/applicationTemplateApiGrants.test.mjs tests/applicationTemplateMenuConfig.test.mjs tests/applicationTemplateParameters.test.mjs tests/applicationTemplateSignature.test.mjs tests/applicationTemplateMenuPreview.test.mjs` 共 98/98 通过。
+  - 静态与类型：`locales/lang/{zh,en,ja}.json` 解析与 `git diff --check` 通过；`pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false` 仍有 679 项工作区既有诊断，本次改动文件无新增诊断（`applicationTemplate.ts` 仅余未改动行 170/173 既有诊断）；工作区与模块未配置独立 lint 脚本。
+  - 生产构建：`pnpm -F jetlinks-web-core build --outDir /tmp/jetlinks-app-template-redesign-build -- --module-name authentication-manager-ui` 通过（8.65 秒）。
+  - 待验证风险：真实登录环境下的浏览器视觉与交互（`960px` / `1440px` / `2K` / `4K`、浅/暗主题、中英日三语、真实接口增删改启停）尚待页面验收；`ui/` 运营端同模块未同步修改。
+  - Git commit / PR：pending。

@@ -1,7 +1,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { UploadChangeParam, UploadFile } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 
 interface TemplateMediaDraft { icon: string; coverImage: string }
 interface CoverUploadResponse { success?: boolean; result?: { id?: string; accessUrl?: string } }

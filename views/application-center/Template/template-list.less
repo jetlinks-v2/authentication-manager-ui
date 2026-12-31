@@ -1,0 +1,111 @@
+.application-template-page__toolbar {
+  flex: none;
+  padding: var(--space-4) var(--space-6) var(--space-3);
+}
+
+.application-template-page__alert {
+  flex: none;
+  margin: 0 var(--space-6) var(--space-3);
+}
+
+.application-template-page__results {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 var(--space-6) var(--space-4);
+}
+
+.application-template-page__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.application-template-page__identity-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.application-template-page__code-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.application-template-page__code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color-muted);
+}
+
+.application-template-page__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-color-placeholder);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    color: var(--color-link);
+    background-color: var(--color-link-soft);
+  }
+}
+
+.application-template-page__identity:hover .application-template-page__copy,
+.application-template-page__identity:focus-within .application-template-page__copy {
+  opacity: 1;
+}
+
+.application-template-page__kind {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-2);
+  background-color: var(--bg-control);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1.8;
+  white-space: nowrap;
+}
+
+.application-template-page__desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-color-secondary);
+
+  &--empty {
+    color: var(--text-color-disabled);
+  }
+}

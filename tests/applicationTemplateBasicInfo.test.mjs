@@ -22,6 +22,7 @@ const { outputFiles } = await build({
       export { useI18nTextField } from '../../jetlinks-web-core/src/components/I18n/hooks/useI18nTextField';
       export { ref, effectScope, nextTick } from 'vue';
       export { api } from '${apiModule}';
+      export { authGrants } from '@jetlinks-web-core/store/auth';
       export { locale } from 'vue-i18n';
     `,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
@@ -40,12 +41,13 @@ const { outputFiles } = await build({
         const script = compileScript(descriptor, { id: args.path, inlineTemplate: true })
         return { contents: script.content, loader: 'ts' }
       })
-      plugin.onResolve({ filter: /^(@authentication-manager-ui\/api\/application-center\/applicationTemplate|@jetlinks-web\/utils|vue-i18n|colorpicker-v3(?:\/style\.css)?|@jetlinks-web-core\/components(?:\/IconValue|\/Upload\/utils)?)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
+      plugin.onResolve({ filter: /^(@authentication-manager-ui\/api\/application-center\/applicationTemplate|@jetlinks-web\/utils|@jetlinks-web-core\/utils|@jetlinks-web-core\/store\/auth|vue-i18n|colorpicker-v3(?:\/style\.css)?|@jetlinks-web-core\/components(?:\/IconValue|\/Upload\/utils|\/DocumentHelp)?)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: args.path === apiModule ? `
         const copy = value => structuredClone(value);
-        export const api = { records: {}, reads: [], writes: [], creates: [], get: null, put: null };
+        export const api = { records: {}, reads: [], writes: [], creates: [], create: null, get: null, put: null };
         export const createApplicationTemplate = async payload => {
           api.creates.push(JSON.parse(JSON.stringify(payload)));
+          if (api.create) return api.create(payload);
           return { success: true, result: { id: 'created-template' } };
         };
         export const getApplicationTemplate = async id => {
@@ -58,11 +60,18 @@ const { outputFiles } = await build({
           if (response?.success !== false) api.records[id] = { ...api.records[id], ...copy(payload) };
           return response;
         };
+      ` : args.path === '@jetlinks-web-core/store/auth' ? `
+        import { ref } from 'vue';
+        export const authGrants = ref(['application-center/Template:add', 'application-center/Template:update']);
+        export const useAuthStore = () => ({ hasPermission: key => authGrants.value.includes(key) });
       ` : args.path === 'vue-i18n' ? `
         import { ref } from 'vue';
         export const locale = ref('zh');
         export const useI18n = () => ({ t: key => key, locale });
-      ` : args.path === 'colorpicker-v3/style.css' ? '' : args.path === 'colorpicker-v3' ? `
+      ` : args.path === 'colorpicker-v3/style.css' ? '' : args.path.endsWith('/DocumentHelp') ? `
+        import { h } from 'vue';
+        export default { props: ['code', 'helpKey'], setup: () => () => h('span') };
+      ` : args.path === 'colorpicker-v3' ? `
         import { h } from 'vue';
         export const palette = { choose: null, color: '' };
         export default { props: ['hex', 'rgba'], emits: ['change'], setup: (props, { emit }) => {
@@ -85,7 +94,7 @@ const { outputFiles } = await build({
   }],
 })
 const { useApplicationTemplateBasicInfo, useApplicationTemplateDetail, useApplicationTemplateParameters,
-  useApplicationTemplateCreate, TemplateIconEditor, palette, SharedDialog, Summary, useI18nTextField, ref, effectScope, nextTick, api, locale } = await import(
+  useApplicationTemplateCreate, TemplateIconEditor, palette, SharedDialog, Summary, useI18nTextField, ref, effectScope, nextTick, api, authGrants, locale } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
 const messages = {
@@ -111,7 +120,8 @@ const settle = async () => { await new Promise(setImmediate); await nextTick() }
 
 async function fixture(t, overrides = {}) {
   api.records = { template: { ...savedTemplate(), ...overrides }, another: savedTemplate('another') }
-  api.reads = []; api.writes = []; api.creates = []; api.get = null; api.put = null
+  api.reads = []; api.writes = []; api.creates = []; api.create = null; api.get = null; api.put = null
+  authGrants.value = ['application-center/Template:add', 'application-center/Template:update']
   locale.value = 'zh'
   const id = ref('template')
   const writable = ref(true)
@@ -440,7 +450,7 @@ async function renderComponent(component, props) {
   const passthrough = { props: ['label'], setup: (p, { slots }) => () => h('section', [p.label, slots.default?.()]) }
   for (const name of ['a-form', 'a-form-item', 'a-alert', 'a-radio-button', 'a-tag', 'a-popconfirm', 'PageActions']) app.component(name, passthrough)
   app.component('AIcon', { render: () => null })
-  app.component('a-modal', { props: ['open', 'title'], setup: (p, { slots }) => () => p.open ? h('dialog', { title: p.title }, slots.default?.()) : null })
+  app.component('a-modal', { props: ['open', 'title'], setup: (p, { slots }) => () => p.open ? h('dialog', { title: p.title }, [slots.title?.(), slots.default?.()]) : null })
   app.component('a-radio-group', { props: ['value', 'disabled'], setup: (p, { slots }) => () => h('div', { role: 'radiogroup', 'aria-disabled': !!p.disabled, 'data-value': p.value }, slots.default?.()) })
   app.component('a-input', { props: ['value', 'disabled'], setup: p => () => h('input', { value: p.value, disabled: p.disabled }) })
   app.component('a-button', { props: ['disabled'], setup: (p, { slots }) => () => h('button', { disabled: p.disabled }, slots.default?.()) })
@@ -451,6 +461,7 @@ test('create and edit both show media and description while editing locks type a
   const { basic } = await fixture(t)
   const createHtml = await renderComponent(SharedDialog, { open: true })
   assert.match(createHtml, /ApplicationTemplate.list.add/)
+  assert.match(createHtml, /mask-closable="false"/)
   assert.match(createHtml, /role="radiogroup" aria-disabled="false"/)
   assert.match(createHtml, /ApplicationTemplate.field.icon|data-icon-editor/)
   assert.match(createHtml, /ApplicationTemplate.field.coverImage/)
@@ -719,4 +730,50 @@ test('form validation errors keep field feedback without reporting a failed serv
   assert.equal(basic.open.value, true)
   assert.equal(basic.busy.value, false)
   assert.deepEqual(api.writes, [])
+})
+
+test('creation rejects blank/overlong i18n names, preserves draft on HTTP 200 success:false, and guards session/permission', async t => {
+  await fixture(t)
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const open = ref(true)
+  const created = []
+  const state = scope.run(() => useApplicationTemplateCreate({
+    open: () => open.value,
+    onOpenChange: value => { open.value = value },
+    onCreated: id => created.push(id),
+  }))
+
+  Object.assign(state.formData, { name: '   ', description: 'Valid description', code: 'blank-name' })
+  await state.handleOk()
+  assert.deepEqual(api.creates, [])
+
+  state.formData.name = 'Valid Name'
+  state.formData.i18nMessages.name = { en: 'n'.repeat(65) }
+  await state.handleOk()
+  assert.deepEqual(api.creates, [])
+
+  state.formData.i18nMessages.name = { en: 'Valid English Name' }
+  api.create = async () => ({ success: false, message: 'duplicate code' })
+  await state.handleOk()
+  assert.equal(open.value, true)
+  assert.equal(state.error.value, 'duplicate code')
+  assert.equal(state.formData.name, 'Valid Name')
+  assert.deepEqual(created, [])
+
+  authGrants.value = []
+  api.create = null
+  const createsBeforeRevoke = api.creates.length
+  await state.handleOk()
+  assert.equal(api.creates.length, createsBeforeRevoke)
+
+  authGrants.value = ['application-center/Template:add']
+  const pending = deferred()
+  api.create = () => pending.promise
+  const submitPromise = state.handleOk()
+  open.value = false
+  await nextTick()
+  pending.resolve({ success: true, result: { id: 'late-id' } })
+  await submitPromise
+  assert.deepEqual(created, [])
 })
