@@ -42,6 +42,24 @@ const apiBundle=await build({entryPoints:[path.join(root,'api/overview.ts')],bun
  // The request and i18n stubs have separate loaders to avoid importing the real application runtime.
  b.onLoad({filter:/.*/,namespace:'stub'},args=>({contents:args.path==='i18n'?'export default {global:{t:key=>key}}':'export const request={post:(...args)=>context.post(...args)}'}))
 }}]})
+test('IoT totals exclude other access types and non-online includes inactive devices', async () => {
+  const records = [
+    ['native', 'online'], ['native', 'offline'], ['native', 'notActive'],
+    ['agent-device-gateway', 'online'], ['fixed-media', 'offline'],
+  ]
+  const context = { post: async (url, { terms }) => {
+    assert.equal(url, '/device/instance/_count')
+    const scope = terms.find(term => term.column === 'productId$product-info')
+    const excluded = /^accessProvider nin \(([^)]+)\)$/.exec(scope.value)[1].split(',')
+    const state = terms.find(term => term.column === 'state')?.value
+    return { result: records.filter(([provider, value]) =>
+      !excluded.includes(provider) && (!state || state === value)).length }
+  } }
+  const mod = { exports: {} }
+  Function('module', 'exports', 'require', 'context', apiBundle.outputFiles[0].text)(mod, mod.exports, require, context)
+  assert.deepEqual(await mod.exports.queryOverviewIotDeviceSummary(), { total: 3, online: 1 })
+})
+
 test('device breakdown reuses IoT asset scope and keeps failed categories unknown',async()=>{
  const calls=[],context={post:async(url,body)=>{calls.push({url,body});const kind=body.terms.find(x=>x.column==='deviceType')?.value;const offline=body.terms.some(x=>x.column==='state');if(kind==='gateway'&&offline)throw Error('offline query failed');if(kind==='childrenDevice'&&offline)return {result:null};return {result:kind==='device'?(offline?2:9):0}}}
  const mod={exports:{}};Function('module','exports','require','context',apiBundle.outputFiles[0].text)(mod,mod.exports,require,context)

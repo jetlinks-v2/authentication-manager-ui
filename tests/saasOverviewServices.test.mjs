@@ -43,6 +43,14 @@ function fixture(codes = []) {
 }
 const byId = rows => Object.fromEntries(rows.map(row => [row.id, row]))
 
+test('device health shows the complement of online within the IoT scope', async () => {
+  const c = fixture(['iot-user-device-list'])
+  c.health = async () => ({ total: 3, online: 1 })
+  const { devices } = byId(await c.api.loadSaasResourceRows())
+  assert.equal(devices.value, 3)
+  assert.deepEqual(devices.statuses.map(status => status.value), [1, 2])
+})
+
 test('unauthorized or unresolved menu tree creates no requests', async () => {
   const c = fixture(['iot-user-device-list', 'iot-user/device/alarm'])
   for (const state of [{ initialized: false, loading: false }, { initialized: true, loading: true }]) {
