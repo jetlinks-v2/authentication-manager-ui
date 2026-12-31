@@ -76,6 +76,7 @@
         <j-pro-table :body-style="{ padding: 0, background: 'transparent' }"
             ref="tableRef"
             class="pro-table__no-padding"
+            flush
             :columns="visibleColumns"
             :request="requestUsers"
             @request-error="loadFailed = true"
@@ -387,7 +388,7 @@ const columns = [
     dataIndex: 'action',
     key: 'action',
     fixed: 'right',
-    width: 100,
+    width: 120,
     scopedSlots: true,
   },
 ];
@@ -581,7 +582,7 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 0 var(--space-6) var(--space-4);
+  padding: 0 0 var(--space-4);
 }
 
 .user-tag {

@@ -126,6 +126,7 @@
       <j-pro-table
         ref="table"
         class="pro-table__no-padding"
+        flush
         mode="TABLE"
         table-layout="fixed"
         row-key="id"
@@ -584,13 +585,14 @@ const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(queryP
 }
 
 .department-person__results {
+  --jtable-flush-inset: var(--space-5);
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 0 var(--space-5) var(--space-3);
+  padding: 0 0 var(--space-3);
 }
 
 .department-person__filter {

@@ -1461,3 +1461,47 @@ test('SSO sandbox test login surfaces BINDING stage errors and userSync badges r
   const stepCounts = syncSteps.map(item => Number(walk(item).find(child => child.tag === 'a-badge')?.props.count || 0))
   assert.deepEqual(stepCounts, [0, 0, 1, 0])
 })
+
+test('SSO sandbox test button is always available regardless of showOnLogin while preview button follows showOnLogin', async t => {
+  let startedAppIds = []
+  const previousStart = globalThis.startSsoTestLogin
+  t.after(() => {
+    globalThis.startSsoTestLogin = previousStart
+  })
+  globalThis.startSsoTestLogin = async (appId) => {
+    startedAppIds.push(appId)
+    return {
+      success: true,
+      result: {
+        testId: 'test-hidden',
+        startUrl: 'http://localhost:9200/api/sso/browser/start/ticket-hidden',
+        appId,
+        appName: 'Hidden OIDC',
+        provider: 'third-party',
+        callbackUrl: 'http://localhost:9200/api/application/sso/app-hidden/notify',
+        expiresAt: Date.now() + 120_000,
+      },
+    }
+  }
+
+  const hiddenForm = await mount(t, oidc({ id: 'app-hidden', showOnLogin: false }))
+  const hiddenPreviewBtn = walk(hiddenForm.root).filter(item => item.tag === 'button' && String(item.props.class || '').includes('method-button'))
+  assert.equal(hiddenPreviewBtn.length, 0)
+  const hiddenStartBtn = hiddenForm.button('ThirdPartyLogin.testStart')
+  assert.ok(hiddenStartBtn)
+
+  globalThis.window.location = { origin: 'http://localhost:9200', href: 'http://localhost:9200/#/system/ThirdPartyLogin/Save?id=app-hidden' }
+  globalThis.window.addEventListener = () => {}
+  globalThis.window.removeEventListener = () => {}
+  globalThis.window.open = () => ({ closed: false, close() {} })
+  await hiddenStartBtn.props.onClick()
+  await settle()
+  assert.deepEqual(startedAppIds, ['app-hidden'])
+  await hiddenForm.button('ThirdPartyLogin.testCancel').props.onClick()
+  await settle()
+
+  const visibleForm = await mount(t, oidc({ id: 'app-visible', showOnLogin: true }))
+  const visiblePreviewBtn = walk(visibleForm.root).filter(item => item.tag === 'button' && String(item.props.class || '').includes('method-button'))
+  assert.equal(visiblePreviewBtn.length, 1)
+  assert.ok(visibleForm.button('ThirdPartyLogin.testStart'))
+})

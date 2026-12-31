@@ -81,9 +81,10 @@
       <j-pro-table
         ref="tableRef"
         class="pro-table__no-padding"
+        flush
         mode="TABLE"
         :body-style="{ padding: 0, background: 'transparent' }"
-        :scroll="{ x: 760 }"
+        :scroll="{ x: 784 }"
         :request="requestPage"
         :params="queryParams"
         :row-selection="{
@@ -343,7 +344,7 @@ const displayColumns = [
   columns[2],
   { title: $t('Department.organization.deviceSpace'), key: 'spaceLabel', scopedSlots: true, ellipsis: true },
   { title: $t('Department.organization.ownerOrg'), key: 'organizationLabel', scopedSlots: true, ellipsis: true },
-  { ...columns.at(-1)!, width: 96, fixed: 'right' as const },
+  { ...columns.at(-1)!, width: 120, fixed: 'right' as const },
 ]
 
 const batchImportVisible = ref(false)
@@ -650,13 +651,14 @@ const { loadedSuccessfully, loadError, requestPage } = useDepartmentTable(table.
 }
 
 .ownership-table-page__results {
+  --jtable-flush-inset: var(--space-5);
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 0 var(--space-5) var(--space-3);
+  padding: 0 0 var(--space-3);
 }
 
 .ownership-name {
