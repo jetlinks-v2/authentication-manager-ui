@@ -23,7 +23,7 @@ thirdPartyLinkPoints: {
 },
 ```
 
-业务页面通过 `moduleRegistry.getResourceItem<Component>('authentication-manager-ui', 'components', 'ThirdPartyLinkButton')` 获取组件，传入 `<ThirdPartyLinkButton v-if="ThirdPartyLinkButton" :point="modelToolbarPoint" />` 即可。组件通过 `useThirdPartyLinkTargets` 加载当前点位，过滤无效地址。无可用应用时隐藏，单个显示「前往 + 应用名称」（如「前往自训练平台」），多个通过「前往第三方平台」按名称下拉选择，查询失败可重试。链接在新标签页打开，保留原地址参数，不追加令牌。
+业务页面通过 `moduleRegistry.getResourceItem<typeof useThirdPartyLinkTargets>('authentication-manager-ui', 'hooks', 'useThirdPartyLinkTargets')` 获取逻辑能力，并传入点位回调。`useThirdPartyLinkTargets` 负责主账号查询、无效地址过滤和失败重试，返回 `targets`、`failed` 和 `retry`。按钮、折页或菜单的展示与打开方式由业务页面决定。当前算法模型目录在 `saas-manager-ui/views/applicationCenter/components/ability/ModelCategoryView.vue` 实现折页入口，链接仍在新标签页打开并保留原地址参数。已注册的 `ThirdPartyLinkButton` 仅作为旧接入的兼容适配，不作为新增页面的展示契约。
 
 组件使用主账号会话查询跳转点，即使在项目路径下也不携带项目会话、租户域名、应用或组织范围。登录用户调用 `GET /application/sso/third-party-links?code=application%2Fability%2Fmodel&key=toolbar`，无需应用资产或接口权限。`result` 只包含已启用且已发布到该点位的 API 应用。每项的 `configurations` 只含命中链接。
 

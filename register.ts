@@ -6,6 +6,7 @@ import { ownershipDimensionFilters } from './views/application-center/ProjectApp
 import objectPresentations from './objectPresentations'
 import { assetRelationMaintainer } from '@jetlinks-web-core/components/AssetRelationEditor'
 import { useSaasRecent } from './visDashboard/Base/Saas/useSaasRecent'
+import { useThirdPartyLinkTargets } from './views/application-center/ThirdPartyApplication/Direct/thirdPartyLinks'
 
 export default {
   objectPresentations,
@@ -17,7 +18,8 @@ export default {
     exportPermission_api
   },
   hooks: {
-    useSaasRecent
+    useSaasRecent,
+    useThirdPartyLinkTargets
   },
   components: {
     ThirdPartyLinkButton: defineAsyncComponent(() => import('./views/application-center/ThirdPartyApplication/Direct/ThirdPartyLinkButton.vue')),
