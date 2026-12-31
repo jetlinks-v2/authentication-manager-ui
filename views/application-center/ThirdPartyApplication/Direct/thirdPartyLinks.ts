@@ -1,23 +1,10 @@
-import type { ApiApplication } from '@authentication-manager-ui/api/application-center/apiApplication'
-import { apiState } from '../applicationUtils'
-
-export interface ThirdPartyPoint {
-  code: string
-  key: string
-}
-
-export interface ThirdPartyLink extends ThirdPartyPoint {
-  url: string
-}
-
-// 详情入口和地址编辑使用同一声明，显示文案变化不影响已有绑定。
-export const applicationDetailPoint: ThirdPartyPoint = {
-  code: 'application-center/ThirdPartyApplication',
-  key: 'home',
-}
-
-const matches = (link: ThirdPartyPoint, point: ThirdPartyPoint) =>
-  link.code === point.code && link.key === point.key
+import { ref, shallowRef, watch } from 'vue'
+import { thirdPartyPointId, type ThirdPartyPoint } from '@jetlinks-web-core/utils/thirdPartyLinkPoints'
+import {
+  getThirdPartyLinkApplications,
+  type ApiApplication,
+  type ThirdPartyLink,
+} from '@authentication-manager-ui/api/application-center/apiApplication'
 
 export function validLink(url: string) {
   if (!/^https?:\/\/[^/\\\s]/i.test(url) || /[\s\\]/.test(url)) return false
@@ -29,29 +16,46 @@ export function validLink(url: string) {
   }
 }
 
-function linksOf(application: ApiApplication): ThirdPartyLink[] {
+export function linksOf(application: ApiApplication): ThirdPartyLink[] {
   const links = application.configurations?.thirdPartyLinks
   return Array.isArray(links) ? links : []
 }
 
-export function linkAt(application: ApiApplication, point: ThirdPartyPoint) {
-  const url = linksOf(application).find(link => link && matches(link, point))?.url
-  return typeof url === 'string' ? url : ''
-}
-
 // 只替换本次编辑的点位。清空 URL 表示解绑，保留其他点位及用户授权等配置。
 export function mergeLinks(application: ApiApplication, changes: ThirdPartyLink[]) {
-  const retained = linksOf(application).filter(link => !link || !changes.some(point => matches(link, point)))
+  const changed = new Set(changes.map(thirdPartyPointId))
+  const retained = linksOf(application).filter(link => !link || !changed.has(thirdPartyPointId(link)))
   return {
     ...application.configurations,
     thirdPartyLinks: [...retained, ...changes.filter(link => link.url)],
   }
 }
 
-export function targetsFor(applications: ApiApplication[], point: ThirdPartyPoint) {
-  return applications.flatMap(application => {
-    if (application.provider !== 'api-application' || apiState(application) !== 'enabled') return []
-    const url = linkAt(application, point)
-    return validLink(url) ? [{ id: application.id, name: application.name, url }] : []
-  })
+export function useThirdPartyLinkTargets(point: () => ThirdPartyPoint) {
+  const targets = shallowRef<Array<{ id: string; name: string; url: string }>>([])
+  const failed = ref(false)
+  const revision = ref(0)
+
+  watch([() => point().code, () => point().key, revision], async ([code, key], _, onCleanup) => {
+    let active = true
+    onCleanup(() => { active = false })
+    targets.value = []
+    failed.value = false
+    try {
+      const response = await getThirdPartyLinkApplications({ code, key })
+      if (!active) return
+      if (!response || response.success === false || !Array.isArray(response.result)) {
+        throw new Error('ThirdPartyApplication.requestError')
+      }
+      // 接口已按点位投影，每个应用只有当前入口的一个地址。
+      targets.value = response.result.flatMap(({ id, name, configurations }) => {
+        const [link] = Array.isArray(configurations?.thirdPartyLinks) ? configurations.thirdPartyLinks : []
+        return link && validLink(link.url) ? [{ id, name, url: link.url }] : []
+      })
+    } catch {
+      if (active) failed.value = true
+    }
+  }, { immediate: true })
+
+  return { targets, failed, retry: () => { revision.value++ } }
 }
