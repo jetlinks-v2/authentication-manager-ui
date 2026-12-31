@@ -112,6 +112,7 @@
             type="link"
             class="ownership-name"
             :has-permission="!!deviceDetailCode"
+            :disabled="!row.id"
             @click="openDeviceDetail(row.id)"
           >
             {{ row.name }}

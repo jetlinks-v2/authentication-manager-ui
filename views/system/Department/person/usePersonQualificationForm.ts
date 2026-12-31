@@ -21,6 +21,7 @@ export function usePersonQualificationForm(
   record: PersonQualification | undefined,
   onSubmit: (draft: PersonQualificationDraft) => void,
 ) {
+  const originalStart = record?.validFrom == null ? undefined : dayjs(record.validFrom)
   const originalExpiry = record?.validTo == null ? undefined : dayjs(record.validTo)
   const draft = reactive({
     name: record?.name ?? '',
@@ -61,6 +62,10 @@ export function usePersonQualificationForm(
     files.value.splice(index, 1, file)
   }
 
+  function disabledExpiryDate(current: Dayjs) {
+    return !!originalStart?.isValid() && current.isBefore(originalStart, 'day')
+  }
+
   function changeExpiry(value: Dayjs | string | null | undefined) {
     const next = value ? dayjs(value) : undefined
     // Keep the exact time on legacy certificates when the displayed date is unchanged.
@@ -94,5 +99,8 @@ export function usePersonQualificationForm(
     })
   }
 
-  return { draft, permanent, files, uploading, uploadFailed, dateError, customRequest, updateFiles, changeExpiry, submit }
+  return {
+    draft, permanent, files, uploading, uploadFailed, dateError, customRequest,
+    updateFiles, changeExpiry, disabledExpiryDate, submit,
+  }
 }

@@ -9,14 +9,19 @@ import { createDashboardLoader, passthrough } from '../../../jetlinks-web-core/t
 
 const load = createDashboardLoader({
   '@jetlinks-web-core/components/Upload/utils': { createFileUploadCustomRequest: () => () => undefined },
-  'vue-i18n': { useI18n: () => ({ t: key => key.split('.').at(-1) }) },
+  'vue-i18n': {
+    useI18n: () => ({
+      t: (key, values) => values?.from ? `${key.split('.').at(-1)}:${values.from}` : key.split('.').at(-1),
+    }),
+  },
 })
 const personFile = name => fileURLToPath(new URL('../views/system/Department/person/' + name, import.meta.url))
 const { usePersonQualificationForm } = load(personFile('usePersonQualificationForm.ts'))
 
-test('create and edit show the same qualification fields in order', async () => {
+test('create and edit show the same qualification fields in order and expose legacy start boundary hint', async () => {
   const Form = load(personFile('PersonQualificationForm.vue')).default
-  for (const record of [undefined, { name: 'Electrician', type: 'Trade', validFrom: 123 }]) {
+  const validFrom = dayjs('2027-01-02 08:00').valueOf()
+  for (const record of [undefined, { name: 'Electrician', type: 'Trade', validFrom }]) {
     const app = createSSRApp(Form, { record, names: [], saving: false })
     for (const name of ['a-form', 'a-form-item', 'a-form-item-rest', 'a-auto-complete', 'a-input',
       'a-date-picker', 'a-checkbox', 'a-upload', 'a-button', 'AIcon', 'a-flex', 'j-permission-button']) {
@@ -25,6 +30,11 @@ test('create and edit show the same qualification fields in order', async () => 
     const html = await renderToString(app)
     assert.deepEqual(Array.from(html.matchAll(/<a-form-item\b[^>]* label="([^"]+)"/g), match => match[1]),
       ['certificate', 'validTo', 'optionalNumber', 'optionalPhoto'])
+    if (record) {
+      assert.match(html, /help="periodFrom:2027-01-02 08:00"/)
+    } else {
+      assert.doesNotMatch(html, /periodFrom:/)
+    }
   }
 })
 
@@ -71,6 +81,10 @@ test('editing a certificate preserves legacy details and validates changed dates
   }
   const form = usePersonQualificationForm(record, draft => saved.push(draft))
   assert.equal(form.permanent.value, false)
+  assert.equal(form.disabledExpiryDate(dayjs('2027-01-01')), true)
+  assert.equal(form.disabledExpiryDate(dayjs('2027-01-02')), false)
+  assert.equal(form.disabledExpiryDate(dayjs('2027-01-03')), false)
+  assert.equal(usePersonQualificationForm(undefined, () => {}).disabledExpiryDate(dayjs('2027-01-01')), false)
   form.changeExpiry(null)
   assert.equal(form.draft.validTo.valueOf(), record.validTo)
   form.changeExpiry(dayjs('2027-01-01'))
