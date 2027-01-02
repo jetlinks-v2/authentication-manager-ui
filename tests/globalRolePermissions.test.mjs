@@ -9,6 +9,10 @@ import { createRenderer, defineComponent, h, nextTick } from 'vue'
 const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const core = fileURLToPath(new URL('../../../jetlinks-web-core/src', import.meta.url))
 const boundaries = {
+  '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields': `
+    export const page = {};
+    export function useAgentPageFields(menu, fields, action) { Object.assign(page, { menu, fields, action }) }
+  `,
   '@jetlinks-web/core': `
     export const http = { calls: [], handler: null };
     export const request = Object.fromEntries(['get', 'post', 'put'].map(method => [method, (url, data, config) => {
@@ -28,6 +32,7 @@ const boundaries = {
 }
 const { outputFiles } = await build({
   stdin: { resolveDir: moduleRoot, contents: `
+    export { page } from '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields';
     export { default as PermissionTree } from './views/system/Role/Detail/components/PermissionTree.vue';
     export { useRolePermission } from './views/system/Role/Detail/Permission/useRolePermission';
     export { http } from '@jetlinks-web/core'; export { route } from 'vue-router'; export { notices } from '@jetlinks-web/utils';
@@ -47,7 +52,7 @@ const { outputFiles } = await build({
     })
   } }],
 })
-const { PermissionTree, useRolePermission, http, route, notices } = await import(
+const { PermissionTree, useRolePermission, http, route, notices, page: agentPage } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`,
 )
 
@@ -331,7 +336,15 @@ test('基础菜单连接最近的同 owner 祖先，撤销时保留中间应用�
 
 test('保存忽略顺序及应用和云菜单变化，基础菜单按钮变化时保留草稿并阻止提交', async t => {
   const { api, tree, save, find, rows } = fixture(t)
+  assert.deepEqual(agentPage.fields(), [])
   await flush()
+  assert.equal(agentPage.menu, 'system/Role')
+  assert.equal(agentPage.action, 'update')
+  assert.deepEqual(agentPage.fields(), [
+    { section: 'Permission.index.071527-0', name: 'components.PermissionTree.954862-0', description: 'Role.globalPermissions.menuHint' },
+    { section: 'Permission.index.071527-0', name: 'components.PermissionTree.954862-6', description: 'Role.globalPermissions.actionHint' },
+    { section: 'Permission.index.071527-0', name: 'components.MenuAssetPermissionEditor.dataPermission', description: 'Role.globalPermissions.dataHint' },
+  ])
   api.user.result.reverse().push(menu('irrelevant', 'cloud'))
   api.user.result.find(item => item.id === 'legacy-app').buttons = []
   assert.ok(await tree.value.onSave())
@@ -343,6 +356,7 @@ test('保存忽略顺序及应用和云菜单变化，基础菜单按钮变化�
   await nextTick()
   assert.equal(tree.value.canSave, false)
   assert.equal(find('a-alert').props.message, notice('scopeChanged'))
+  assert.deepEqual(agentPage.fields(), [])
   assert.equal(rows().find(node => node.id === 'iot-base').granted, false)
   assert.ok(!http.calls.some(call => call.method === 'put'))
 })

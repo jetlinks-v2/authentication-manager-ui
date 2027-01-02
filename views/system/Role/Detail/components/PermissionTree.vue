@@ -35,6 +35,8 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { useAgentPageFields } from '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields'
 import { MenuAssetPermissionEditor } from '@jetlinks-web-core/components'
 import { useGlobalRolePermissions } from './useGlobalRolePermissions'
 
@@ -55,6 +57,22 @@ const {
   groupOptions,
   showGroupSegmented,
 } = useGlobalRolePermissions()
+const { t } = useI18n()
+useAgentPageFields('system/Role', () => {
+  if (!initialized.value || loading.value || scopeChanged.value || !editor.ownerGroups.value[0]?.menus.length) return []
+  const section = t('Permission.index.071527-0')
+  const fields = columns.value
+    .filter(column => (column.key === 'menu' || column.key === 'action') && typeof column.title === 'string')
+    .map(column => ({
+      section, name: column.title,
+      description: t(column.key === 'menu' ? 'Role.globalPermissions.menuHint' : 'Role.globalPermissions.actionHint'),
+    }))
+  if (isNoCommunity) fields.push({
+    section, name: t('components.MenuAssetPermissionEditor.dataPermission'), description: t('Role.globalPermissions.dataHint'),
+  })
+  return fields
+}, 'update')
+
 defineExpose({ onSave, load, canSave, initialized, getSnapshot: editor.getSnapshot })
 </script>
 
