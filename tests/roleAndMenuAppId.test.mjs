@@ -13,6 +13,7 @@ const moduleRoot = fileURLToPath(new URL('..', import.meta.url))
 const core = fileURLToPath(new URL('../../../jetlinks-web-core/src', import.meta.url))
 
 const roleBoundaries = {
+  '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields': 'export const useAgentPageFields = () => {};',
   '@jetlinks-web/core': `
     export const http = { calls: [], handler: null };
     export const request = Object.fromEntries(['get', 'post', 'put'].map(method => [method, (url, data, config) => {
